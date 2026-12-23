@@ -294,15 +294,15 @@ fun TabsBottomSheet(
     ) {
         if (isOrganizingGroups && organizerDraft != null) {
             val draft = organizerDraft!!
+            val suggestedGroupName = stringResource(
+                R.string.tab_group_default_name,
+                draft.groups.size + 1,
+            )
             GroupOrganizerSheetContent(
                 draft = draft,
                 activeTabId = activeTabId,
                 onCreateGroupClick = {
-                    val suggested = context.getString(
-                        R.string.tab_group_default_name,
-                        draft.groups.size + 1,
-                    )
-                    newGroupTitleDraft = suggested
+                    newGroupTitleDraft = suggestedGroupName
                     showCreateGroupDialog = true
                 },
                 onRenameGroupClick = { group ->

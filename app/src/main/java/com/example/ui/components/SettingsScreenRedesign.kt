@@ -101,6 +101,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLocale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -2365,8 +2366,9 @@ private fun SettingsSearchResultsContent(
     onJumpToCategory: (SettingsCategory) -> Unit,
     onOpenEnhancementCenter: () -> Unit = {},
 ) {
-    val q = query.trim().lowercase(Locale.getDefault())
-    fun matches(vararg keywords: String): Boolean = keywords.any { it.lowercase(Locale.getDefault()).contains(q) }
+    val activeLocale = LocalLocale.current.platformLocale
+    val q = query.trim().lowercase(activeLocale)
+    fun matches(vararg keywords: String): Boolean = keywords.any { it.lowercase(activeLocale).contains(q) }
 
     var hitCount = 0
 
