@@ -1,0 +1,31 @@
+{
+  "manifest_version": 2,
+  "name": "TrueSeekr Gecko Bridge",
+  "version": "1.0.0",
+  "description": "Internal built-in bridge for manga page scanning, cosmetic filtering, and media control fallback on GeckoView.",
+  "browser_specific_settings": {
+    "gecko": {
+      "id": "trueseekr-bridge@eteroverseer.internal",
+      "strict_min_version": "113.0"
+    }
+  },
+  "permissions": [
+    "nativeMessaging",
+    "nativeMessagingFromContent",
+    "geckoViewAddons",
+    "tabs",
+    "webRequest",
+    "<all_urls>"
+  ],
+  "background": {
+    "scripts": ["background.js"]
+  },
+  "content_scripts": [
+    {
+      "matches": ["http://*/*", "https://*/*"],
+      "js": ["content.js"],
+      "run_at": "document_start",
+      "all_frames": false
+    }
+  ]
+}

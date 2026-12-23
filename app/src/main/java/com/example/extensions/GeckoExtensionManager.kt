@@ -1,0 +1,727 @@
+package com.example.extensions
+
+import android.content.Context
+import android.content.SharedPreferences
+import android.net.Uri
+import android.util.Log
+import com.example.browser.engine.GeckoRuntimeProvider
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import org.json.JSONArray
+import org.json.JSONObject
+import org.mozilla.geckoview.AllowOrDeny
+import org.mozilla.geckoview.GeckoResult
+import org.mozilla.geckoview.GeckoSession
+import org.mozilla.geckoview.WebExtension
+import org.mozilla.geckoview.WebExtensionController
+import java.io.File
+import java.io.FileOutputStream
+import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
+
+/**
+ * Production Firefox WebExtensions Manager powered directly by Mozilla GeckoView's
+ * [WebExtensionController]. Handles AMO installation, SAF `.xpi` import, permission
+ * confirmation prompts, enable/disable, uninstall, updates, toolbar actions,
+ * options pages, and [GeckoSession]-backed extension popups.
+ */
+class GeckoExtensionManager private constructor(
+    private val context: Context,
+) {
+    companion object {
+        private const val TAG = "GeckoExtensionManager"
+        private const val PREFS_NAME = "trueseekr_gecko_extensions"
+        private const val KEY_SOURCES = "extension_sources_json"
+        private const val KEY_APPROVED_PERMS = "approved_permissions_json"
+        private const val KEY_FAILED_EXTS = "failed_installs_json"
+
+        @Volatile
+        private var instance: GeckoExtensionManager? = null
+
+        fun getInstance(context: Context): GeckoExtensionManager {
+            instance?.let { return it }
+            return synchronized(this) {
+                instance ?: GeckoExtensionManager(context.applicationContext).also { instance = it }
+            }
+        }
+    }
+
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private val prefs: SharedPreferences =
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+
+    val amoClient = AmoApiClient()
+
+    private val controller: WebExtensionController
+        get() = GeckoRuntimeProvider.getOrCreate(context).webExtensionController
+
+    private val liveExtensions = ConcurrentHashMap<String, WebExtension>()
+    private val liveActions = ConcurrentHashMap<String, WebExtension.Action>()
+    private val pendingInstallPromptResults =
+        ConcurrentHashMap<String, GeckoResult<WebExtension.PermissionPromptResponse>>()
+    private val pendingAllowOrDenyResults =
+        ConcurrentHashMap<String, GeckoResult<AllowOrDeny>>()
+    private val sourceMap = ConcurrentHashMap<String, ExtensionInstallSource>()
+    private val approvedPermsMap = ConcurrentHashMap<String, Pair<List<String>, List<String>>>()
+    private val lastErrors = ConcurrentHashMap<String, String>()
+
+    private val _installedExtensions = MutableStateFlow<List<InstalledExtensionItem>>(emptyList())
+    val installedExtensions: StateFlow<List<InstalledExtensionItem>> = _installedExtensions.asStateFlow()
+
+    private val _toolbarActions = MutableStateFlow<List<ExtensionToolbarAction>>(emptyList())
+    val toolbarActions: StateFlow<List<ExtensionToolbarAction>> = _toolbarActions.asStateFlow()
+
+    private val _pendingPrompt = MutableStateFlow<PendingExtensionPermissionPrompt?>(null)
+    val pendingPrompt: StateFlow<PendingExtensionPermissionPrompt?> = _pendingPrompt.asStateFlow()
+
+    private val _amoResults = MutableStateFlow<List<AmoAddonItem>>(emptyList())
+    val amoResults: StateFlow<List<AmoAddonItem>> = _amoResults.asStateFlow()
+
+    private val _amoLoading = MutableStateFlow(false)
+    val amoLoading: StateFlow<Boolean> = _amoLoading.asStateFlow()
+
+    private val _amoError = MutableStateFlow<String?>(null)
+    val amoError: StateFlow<String?> = _amoError.asStateFlow()
+
+    private val _isBusy = MutableStateFlow(false)
+    val isBusy: StateFlow<Boolean> = _isBusy.asStateFlow()
+
+    private val _statusMessage = MutableStateFlow<String?>(null)
+    val statusMessage: StateFlow<String?> = _statusMessage.asStateFlow()
+
+    private val _lastUpdateSummary = MutableStateFlow<ExtensionUpdateSummary?>(null)
+    val lastUpdateSummary: StateFlow<ExtensionUpdateSummary?> = _lastUpdateSummary.asStateFlow()
+
+    private val _activePopup = MutableStateFlow<ExtensionPopupState?>(null)
+    val activePopup: StateFlow<ExtensionPopupState?> = _activePopup.asStateFlow()
+
+    private val _pendingOpenUrl = MutableStateFlow<String?>(null)
+    val pendingOpenUrl: StateFlow<String?> = _pendingOpenUrl.asStateFlow()
+
+    @Volatile
+    private var delegatesAttached = false
+
+    @Volatile
+    private var pendingInstallSource: ExtensionInstallSource = ExtensionInstallSource.AMO
+
+    init {
+        loadPersistedMetadata()
+    }
+
+    fun initializeDelegatesAndRefresh() {
+        if (!delegatesAttached) {
+            delegatesAttached = true
+            try {
+                attachControllerDelegates()
+            } catch (t: Throwable) {
+                Log.w(TAG, "Unable to attach WebExtensionController delegates", t)
+            }
+        }
+        refreshInstalledExtensions()
+    }
+
+    private fun attachControllerDelegates() {
+        controller.promptDelegate = object : WebExtensionController.PromptDelegate {
+            override fun onInstallPromptRequest(
+                extension: WebExtension,
+                permissions: Array<String>,
+                origins: Array<String>,
+                dataCollectionPermissions: Array<String>,
+            ): GeckoResult<WebExtension.PermissionPromptResponse>? {
+                val result = GeckoResult<WebExtension.PermissionPromptResponse>()
+                val requestId = UUID.randomUUID().toString()
+                pendingInstallPromptResults[requestId] = result
+                val allPerms = (permissions.toList() + dataCollectionPermissions.toList()).distinct()
+                _pendingPrompt.value = PendingExtensionPermissionPrompt(
+                    requestId = requestId,
+                    extensionId = extension.id,
+                    extensionName = extension.metaData.name ?: extension.id,
+                    version = extension.metaData.version ?: "?",
+                    source = sourceMap[extension.id] ?: pendingInstallSource,
+                    isUpdate = false,
+                    isOptionalPermissionRequest = false,
+                    requestedPermissions = allPerms.map { ExtensionPermissionExplainer.explainPermission(it) },
+                    requestedOrigins = origins.map { ExtensionPermissionExplainer.explainOrigin(it) },
+                )
+                return result
+            }
+
+            override fun onUpdatePrompt(
+                extension: WebExtension,
+                permissions: Array<String>,
+                origins: Array<String>,
+                dataCollectionPermissions: Array<String>,
+            ): GeckoResult<AllowOrDeny>? {
+                val result = GeckoResult<AllowOrDeny>()
+                val requestId = UUID.randomUUID().toString()
+                pendingAllowOrDenyResults[requestId] = result
+                val allNew = (permissions.toList() + dataCollectionPermissions.toList()).distinct()
+                _pendingPrompt.value = PendingExtensionPermissionPrompt(
+                    requestId = requestId,
+                    extensionId = extension.id,
+                    extensionName = extension.metaData.name ?: extension.id,
+                    version = extension.metaData.version ?: "?",
+                    source = sourceMap[extension.id] ?: ExtensionInstallSource.AMO,
+                    isUpdate = true,
+                    isOptionalPermissionRequest = false,
+                    requestedPermissions = allNew.map { ExtensionPermissionExplainer.explainPermission(it) },
+                    requestedOrigins = origins.map { ExtensionPermissionExplainer.explainOrigin(it) },
+                )
+                return result
+            }
+
+            override fun onOptionalPrompt(
+                extension: WebExtension,
+                permissions: Array<String>,
+                origins: Array<String>,
+                dataCollectionPermissions: Array<String>,
+            ): GeckoResult<AllowOrDeny>? {
+                val result = GeckoResult<AllowOrDeny>()
+                val requestId = UUID.randomUUID().toString()
+                pendingAllowOrDenyResults[requestId] = result
+                val allNew = (permissions.toList() + dataCollectionPermissions.toList()).distinct()
+                _pendingPrompt.value = PendingExtensionPermissionPrompt(
+                    requestId = requestId,
+                    extensionId = extension.id,
+                    extensionName = extension.metaData.name ?: extension.id,
+                    version = extension.metaData.version ?: "?",
+                    source = sourceMap[extension.id] ?: ExtensionInstallSource.UNKNOWN,
+                    isUpdate = false,
+                    isOptionalPermissionRequest = true,
+                    requestedPermissions = allNew.map { ExtensionPermissionExplainer.explainPermission(it) },
+                    requestedOrigins = origins.map { ExtensionPermissionExplainer.explainOrigin(it) },
+                )
+                return result
+            }
+        }
+
+        controller.setAddonManagerDelegate(object : WebExtensionController.AddonManagerDelegate {
+            override fun onInstalled(extension: WebExtension) {
+                registerExtension(extension)
+                refreshInstalledExtensions()
+            }
+
+            override fun onUninstalled(extension: WebExtension) {
+                liveExtensions.remove(extension.id)
+                liveActions.remove(extension.id)
+                sourceMap.remove(extension.id)
+                approvedPermsMap.remove(extension.id)
+                lastErrors.remove(extension.id)
+                persistMetadata()
+                refreshInstalledExtensions()
+            }
+
+            override fun onEnabled(extension: WebExtension) {
+                registerExtension(extension)
+                refreshInstalledExtensions()
+            }
+
+            override fun onDisabled(extension: WebExtension) {
+                registerExtension(extension)
+                refreshInstalledExtensions()
+            }
+
+            override fun onReady(extension: WebExtension) {
+                registerExtension(extension)
+                refreshInstalledExtensions()
+            }
+
+            override fun onInstalling(extension: WebExtension) {
+                _statusMessage.value = "Installing ${extension.metaData.name ?: extension.id}..."
+            }
+
+            override fun onInstallationFailed(extension: WebExtension?, e: WebExtension.InstallException) {
+                val reason = mapInstallException(e)
+                if (extension != null) {
+                    lastErrors[extension.id] = reason
+                }
+                _statusMessage.value = "Install failed: $reason"
+                _isBusy.value = false
+                refreshInstalledExtensions()
+            }
+        })
+    }
+
+    fun resolvePermissionPrompt(approved: Boolean) {
+        val prompt = _pendingPrompt.value ?: return
+        _pendingPrompt.value = null
+        val installResult = pendingInstallPromptResults.remove(prompt.requestId)
+        val allowOrDenyResult = pendingAllowOrDenyResults.remove(prompt.requestId)
+        if (installResult == null && allowOrDenyResult == null) return
+        if (approved) {
+            val prev = approvedPermsMap[prompt.extensionId] ?: (emptyList<String>() to emptyList())
+            val mergedPerms = (prev.first + prompt.requestedPermissions.map { it.rawName }).distinct()
+            val mergedOrigins = (prev.second + prompt.requestedOrigins.map { it.rawName }).distinct()
+            approvedPermsMap[prompt.extensionId] = mergedPerms to mergedOrigins
+            persistMetadata()
+        }
+        installResult?.complete(
+            WebExtension.PermissionPromptResponse(
+                approved,
+                false,
+                false,
+            ),
+        )
+        allowOrDenyResult?.complete(if (approved) AllowOrDeny.ALLOW else AllowOrDeny.DENY)
+    }
+
+    fun refreshInstalledExtensions() {
+        try {
+            controller.list().accept(
+                { extensions ->
+                    val list = extensions.orEmpty()
+                        .filterNot { GeckoRuntimeProvider.isBuiltInBridgeId(it.id) }
+                    liveExtensions.clear()
+                    val mapped = list.map { ext ->
+                        registerExtension(ext)
+                        mapToInstalledItem(ext)
+                    }.sortedBy { it.name.lowercase() }
+                    _installedExtensions.value = mapped
+                    _toolbarActions.value = mapped.filter { it.enabled }.mapNotNull { it.toolbarAction }
+                },
+                { err ->
+                    Log.w(TAG, "Failed listing installed GeckoView extensions", err)
+                },
+            )
+        } catch (t: Throwable) {
+            Log.w(TAG, "WebExtensionController.list() unavailable", t)
+        }
+    }
+
+    private fun registerExtension(extension: WebExtension) {
+        if (GeckoRuntimeProvider.isBuiltInBridgeId(extension.id)) return
+        liveExtensions[extension.id] = extension
+        if (!sourceMap.containsKey(extension.id)) {
+            sourceMap[extension.id] = if (extension.isBuiltIn) {
+                ExtensionInstallSource.BUILT_IN
+            } else {
+                pendingInstallSource
+            }
+            persistMetadata()
+        }
+        val actionDelegate = object : WebExtension.ActionDelegate {
+            override fun onBrowserAction(
+                ext: WebExtension,
+                session: GeckoSession?,
+                action: WebExtension.Action,
+            ) {
+                liveActions[ext.id] = action
+                refreshInstalledExtensions()
+            }
+
+            override fun onPageAction(
+                ext: WebExtension,
+                session: GeckoSession?,
+                action: WebExtension.Action,
+            ) {
+                liveActions[ext.id] = action
+                refreshInstalledExtensions()
+            }
+
+            override fun onOpenPopup(
+                ext: WebExtension,
+                action: WebExtension.Action,
+            ): GeckoResult<GeckoSession>? {
+                val popupSession = GeckoSession()
+                popupSession.open(GeckoRuntimeProvider.getOrCreate(context))
+                _activePopup.value = ExtensionPopupState(
+                    extensionId = ext.id,
+                    title = ext.metaData.name ?: ext.id,
+                    session = popupSession,
+                )
+                return GeckoResult.fromValue(popupSession)
+            }
+        }
+        extension.setActionDelegate(actionDelegate)
+        extension.tabDelegate = object : WebExtension.TabDelegate {
+            override fun onNewTab(
+                source: WebExtension,
+                createDetails: WebExtension.CreateTabDetails,
+            ): GeckoResult<GeckoSession>? {
+                createDetails.url?.let { _pendingOpenUrl.value = it }
+                return null
+            }
+        }
+    }
+
+    private fun mapToInstalledItem(ext: WebExtension): InstalledExtensionItem {
+        val meta = ext.metaData
+        val perms = meta.requiredPermissions?.toList().orEmpty()
+        val origins = meta.requiredOrigins?.toList().orEmpty()
+        val optionalPerms = meta.optionalPermissions?.toList().orEmpty()
+        val (compat, compatNote) = ExtensionPermissionExplainer.assessCompatibility(perms)
+        val approved = approvedPermsMap[ext.id] ?: (perms to origins)
+        val action = liveActions[ext.id]
+        val status = when {
+            lastErrors.containsKey(ext.id) -> ExtensionCompatibilityStatus.INSTALL_FAILED
+            !meta.enabled -> ExtensionCompatibilityStatus.DISABLED
+            else -> compat
+        }
+        return InstalledExtensionItem(
+            id = ext.id,
+            name = meta.name?.takeIf { it.isNotBlank() } ?: ext.id,
+            description = meta.description.orEmpty(),
+            version = meta.version?.takeIf { it.isNotBlank() } ?: "1.0",
+            developer = meta.creatorName?.takeIf { it.isNotBlank() } ?: "Unknown Developer",
+            source = sourceMap[ext.id] ?: if (ext.isBuiltIn) {
+                ExtensionInstallSource.BUILT_IN
+            } else {
+                ExtensionInstallSource.UNKNOWN
+            },
+            enabled = meta.enabled,
+            optionsPageUrl = meta.optionsPageUrl?.takeIf { it.isNotBlank() },
+            optionsPageOpenInTab = meta.openOptionsPageInTab,
+            permissions = perms,
+            origins = origins,
+            optionalPermissions = optionalPerms,
+            approvedPermissions = approved.first,
+            approvedOrigins = approved.second,
+            compatibility = status,
+            compatibilityNote = compatNote,
+            lastError = lastErrors[ext.id],
+            homepageUrl = meta.homepageUrl,
+            toolbarAction = if (action != null) {
+                ExtensionToolbarAction(
+                    extensionId = ext.id,
+                    title = action.title ?: meta.name ?: ext.id,
+                    badgeText = action.badgeText.orEmpty(),
+                    isEnabled = action.enabled != false,
+                )
+            } else {
+                null
+            },
+        )
+    }
+
+    fun installFromAmo(addon: AmoAddonItem) {
+        val xpiUrl = addon.xpiDownloadUrl
+        if (xpiUrl.isNullOrBlank()) {
+            _statusMessage.value = "No downloadable XPI URL provided by AMO for ${addon.name}."
+            return
+        }
+        pendingInstallSource = ExtensionInstallSource.AMO
+        _isBusy.value = true
+        _statusMessage.value = "Downloading & verifying ${addon.name}..."
+        try {
+            controller.install(xpiUrl).accept(
+                { ext ->
+                    _isBusy.value = false
+                    if (ext != null) {
+                        sourceMap[ext.id] = ExtensionInstallSource.AMO
+                        lastErrors.remove(ext.id)
+                        persistMetadata()
+                        _statusMessage.value = "Installed ${ext.metaData.name ?: addon.name}"
+                        refreshInstalledExtensions()
+                    }
+                },
+                { err ->
+                    _isBusy.value = false
+                    val reason = mapThrowable(err)
+                    _statusMessage.value = "Install failed: $reason"
+                },
+            )
+        } catch (t: Throwable) {
+            _isBusy.value = false
+            _statusMessage.value = "Install failed: ${t.message ?: "GeckoView error"}"
+        }
+    }
+
+    fun validateImportedXpi(uri: Uri): XpiValidationResult {
+        return try {
+            val stream = context.contentResolver.openInputStream(uri)
+                ?: return XpiValidationResult.Invalid("Unable to open selected file.")
+            stream.use { XpiValidator.validateStream(it) }
+        } catch (e: Exception) {
+            XpiValidationResult.Invalid("Failed reading XPI: ${e.message ?: "unknown error"}")
+        }
+    }
+
+    fun installFromSafXpi(uri: Uri, preview: XpiManifestPreview) {
+        pendingInstallSource = ExtensionInstallSource.LOCAL_XPI
+        _isBusy.value = true
+        _statusMessage.value = "Installing ${preview.name}..."
+        scope.launch(Dispatchers.IO) {
+            val cacheDir = File(context.cacheDir, "xpi_imports").apply { mkdirs() }
+            val tempFile = File(cacheDir, "${UUID.randomUUID()}.xpi")
+            try {
+                val input = context.contentResolver.openInputStream(uri)
+                    ?: throw IllegalStateException("Cannot open SAF URI stream")
+                input.use { inp ->
+                    FileOutputStream(tempFile).use { out -> inp.copyTo(out) }
+                }
+                val fileUri = Uri.fromFile(tempFile).toString()
+                scope.launch(Dispatchers.Main.immediate) {
+                    try {
+                        controller.install(fileUri).accept(
+                            { ext ->
+                                _isBusy.value = false
+                                tempFile.delete()
+                                if (ext != null) {
+                                    sourceMap[ext.id] = ExtensionInstallSource.LOCAL_XPI
+                                    lastErrors.remove(ext.id)
+                                    persistMetadata()
+                                    _statusMessage.value = "Installed ${ext.metaData.name ?: preview.name}"
+                                    refreshInstalledExtensions()
+                                }
+                            },
+                            { err ->
+                                _isBusy.value = false
+                                tempFile.delete()
+                                _statusMessage.value = "Installation rejected: ${mapThrowable(err)}"
+                            },
+                        )
+                    } catch (t: Throwable) {
+                        _isBusy.value = false
+                        tempFile.delete()
+                        _statusMessage.value = "Installation rejected: ${t.message}"
+                    }
+                }
+            } catch (e: Exception) {
+                tempFile.delete()
+                _isBusy.value = false
+                _statusMessage.value = "Failed copying XPI file: ${e.message}"
+            }
+        }
+    }
+
+    fun setExtensionEnabled(extensionId: String, enabled: Boolean) {
+        val ext = liveExtensions[extensionId] ?: return
+        try {
+            val call = if (enabled) {
+                controller.enable(ext, WebExtensionController.EnableSource.USER)
+            } else {
+                controller.disable(ext, WebExtensionController.EnableSource.USER)
+            }
+            call.accept(
+                {
+                    _statusMessage.value = if (enabled) "Extension enabled" else "Extension disabled"
+                    refreshInstalledExtensions()
+                },
+                { err ->
+                    _statusMessage.value = "Failed updating extension state: ${mapThrowable(err)}"
+                },
+            )
+        } catch (t: Throwable) {
+            _statusMessage.value = "Failed updating extension state: ${t.message}"
+        }
+    }
+
+    fun uninstallExtension(extensionId: String) {
+        val ext = liveExtensions[extensionId] ?: return
+        try {
+            controller.uninstall(ext).accept(
+                {
+                    liveExtensions.remove(extensionId)
+                    liveActions.remove(extensionId)
+                    sourceMap.remove(extensionId)
+                    approvedPermsMap.remove(extensionId)
+                    persistMetadata()
+                    _statusMessage.value = "Uninstalled extension"
+                    refreshInstalledExtensions()
+                },
+                { err ->
+                    _statusMessage.value = "Uninstall failed: ${mapThrowable(err)}"
+                },
+            )
+        } catch (t: Throwable) {
+            _statusMessage.value = "Uninstall failed: ${t.message}"
+        }
+    }
+
+    fun updateExtension(extensionId: String) {
+        val ext = liveExtensions[extensionId] ?: return
+        _isBusy.value = true
+        _statusMessage.value = "Checking update for ${ext.metaData.name ?: extensionId}..."
+        try {
+            controller.update(ext).accept(
+                { updated ->
+                    _isBusy.value = false
+                    if (updated != null) {
+                        _statusMessage.value = "Updated ${updated.metaData.name ?: extensionId} to ${updated.metaData.version}"
+                    } else {
+                        _statusMessage.value = "${ext.metaData.name ?: extensionId} is already up to date"
+                    }
+                    refreshInstalledExtensions()
+                },
+                { err ->
+                    _isBusy.value = false
+                    _statusMessage.value = "Update failed: ${mapThrowable(err)}"
+                },
+            )
+        } catch (t: Throwable) {
+            _isBusy.value = false
+            _statusMessage.value = "Update failed: ${t.message}"
+        }
+    }
+
+    fun checkAllUpdates() {
+        val all = liveExtensions.values.toList()
+        if (all.isEmpty()) {
+            _statusMessage.value = "No installed extensions to check"
+            return
+        }
+        _isBusy.value = true
+        var remaining = all.size
+        var updatedCount = 0
+        val failures = mutableListOf<String>()
+        all.forEach { ext ->
+            try {
+                controller.update(ext).accept(
+                    { updated ->
+                        if (updated != null) updatedCount++
+                        remaining--
+                        if (remaining == 0) finishUpdateAll(all.size, updatedCount, failures)
+                    },
+                    { err ->
+                        failures.add("${ext.metaData.name ?: ext.id}: ${mapThrowable(err)}")
+                        remaining--
+                        if (remaining == 0) finishUpdateAll(all.size, updatedCount, failures)
+                    },
+                )
+            } catch (t: Throwable) {
+                failures.add("${ext.metaData.name ?: ext.id}: ${t.message}")
+                remaining--
+                if (remaining == 0) finishUpdateAll(all.size, updatedCount, failures)
+            }
+        }
+    }
+
+    private fun finishUpdateAll(total: Int, updated: Int, failures: List<String>) {
+        _isBusy.value = false
+        _lastUpdateSummary.value = ExtensionUpdateSummary(
+            checkedCount = total,
+            updatedCount = updated,
+            failedCount = failures.size,
+            failures = failures,
+            checkedAtMs = System.currentTimeMillis(),
+        )
+        _statusMessage.value = "Checked $total extension(s): $updated updated, ${failures.size} failed"
+        refreshInstalledExtensions()
+    }
+
+    fun triggerToolbarAction(extensionId: String) {
+        val action = liveActions[extensionId] ?: return
+        action.click()
+    }
+
+    fun closePopup() {
+        val current = _activePopup.value
+        _activePopup.value = null
+        current?.let {
+            runCatching { it.session.close() }
+        }
+    }
+
+    fun consumePendingOpenUrl(): String? {
+        val url = _pendingOpenUrl.value
+        _pendingOpenUrl.value = null
+        return url
+    }
+
+    fun openOptionsPage(extensionId: String) {
+        val item = _installedExtensions.value.firstOrNull { it.id == extensionId } ?: return
+        val url = item.optionsPageUrl
+        if (url.isNullOrBlank()) {
+            _statusMessage.value = "This extension does not provide an options page"
+            return
+        }
+        _pendingOpenUrl.value = url
+    }
+
+    fun searchAmo(query: String, category: AmoCategory, androidOnly: Boolean = true) {
+        scope.launch {
+            _amoLoading.value = true
+            _amoError.value = null
+            when (val res = amoClient.searchExtensions(query, category, androidOnly)) {
+                is AmoApiClient.AmoResult.Success -> {
+                    _amoResults.value = res.data
+                }
+                is AmoApiClient.AmoResult.Error -> {
+                    _amoError.value = res.message
+                }
+            }
+            _amoLoading.value = false
+        }
+    }
+
+    fun clearStatusMessage() {
+        _statusMessage.value = null
+    }
+
+    private fun mapThrowable(err: Throwable?): String = when (err) {
+        is WebExtension.InstallException -> mapInstallException(err)
+        else -> err?.message ?: "Unknown GeckoView error"
+    }
+
+    private fun mapInstallException(e: WebExtension.InstallException): String = when (e.code) {
+        WebExtension.InstallException.ErrorCodes.ERROR_CORRUPT_FILE ->
+            "Corrupted XPI archive"
+        WebExtension.InstallException.ErrorCodes.ERROR_NETWORK_FAILURE ->
+            "Network failure while downloading extension"
+        WebExtension.InstallException.ErrorCodes.ERROR_INCORRECT_HASH ->
+            "Checksum mismatch during verification"
+        WebExtension.InstallException.ErrorCodes.ERROR_SIGNEDSTATE_REQUIRED ->
+            "Extension is not signed by Mozilla. Standard GeckoView builds require Mozilla-signed extensions."
+        WebExtension.InstallException.ErrorCodes.ERROR_USER_CANCELED ->
+            "Installation cancelled by user"
+        WebExtension.InstallException.ErrorCodes.ERROR_ADMIN_INSTALL_ONLY ->
+            "Blocked by enterprise policy"
+        WebExtension.InstallException.ErrorCodes.ERROR_SOFT_BLOCKED,
+        WebExtension.InstallException.ErrorCodes.ERROR_BLOCKLISTED ->
+            "Extension is blocked by Mozilla for security reasons"
+        else -> "GeckoView install error code ${e.code}"
+    }
+
+    private fun loadPersistedMetadata() {
+        runCatching {
+            val rawSources = prefs.getString(KEY_SOURCES, null) ?: return@runCatching
+            val json = JSONObject(rawSources)
+            val keys = json.keys()
+            while (keys.hasNext()) {
+                val id = keys.next()
+                val srcName = json.optString(id)
+                val parsed = ExtensionInstallSource.entries.firstOrNull { it.name == srcName }
+                if (parsed != null) sourceMap[id] = parsed
+            }
+        }
+        runCatching {
+            val rawPerms = prefs.getString(KEY_APPROVED_PERMS, null) ?: return@runCatching
+            val json = JSONObject(rawPerms)
+            val keys = json.keys()
+            while (keys.hasNext()) {
+                val id = keys.next()
+                val entry = json.optJSONObject(id) ?: continue
+                val perms = jsonArrayToList(entry.optJSONArray("permissions"))
+                val origins = jsonArrayToList(entry.optJSONArray("origins"))
+                approvedPermsMap[id] = perms to origins
+            }
+        }
+    }
+
+    private fun persistMetadata() {
+        val sourcesJson = JSONObject()
+        sourceMap.forEach { (id, src) -> sourcesJson.put(id, src.name) }
+        val permsJson = JSONObject()
+        approvedPermsMap.forEach { (id, pair) ->
+            val obj = JSONObject()
+            obj.put("permissions", JSONArray(pair.first))
+            obj.put("origins", JSONArray(pair.second))
+            permsJson.put(id, obj)
+        }
+        prefs.edit()
+            .putString(KEY_SOURCES, sourcesJson.toString())
+            .putString(KEY_APPROVED_PERMS, permsJson.toString())
+            .apply()
+    }
+
+    private fun jsonArrayToList(array: JSONArray?): List<String> {
+        if (array == null) return emptyList()
+        return (0 until array.length()).mapNotNull { i -> array.optString(i)?.takeIf { it.isNotBlank() } }
+    }
+}

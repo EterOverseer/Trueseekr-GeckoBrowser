@@ -1,0 +1,6 @@
+{
+  "name": "TrueSeekr GeckoBrowser",
+  "description": "TrueSeekr MangaBrowser migrated to Mozilla GeckoView with a Firefox WebExtensions Manager, preserved manga tools, isolated 2seekr-gecko workspace, Process Center, and background media playback.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

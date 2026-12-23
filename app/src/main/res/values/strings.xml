@@ -1,0 +1,1066 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">TrueSeekr GeckoBrowser</string>
+
+    <!-- Address bar & Navigation -->
+    <string name="address_hint">ค้นหาหรือป้อนที่อยู่เว็บ…</string>
+    <string name="cd_back">ย้อนกลับ</string>
+    <string name="cd_forward">ไปข้างหน้า</string>
+    <string name="cd_reload">โหลดซ้ำ</string>
+    <string name="cd_stop">หยุดโหลด</string>
+    <string name="cd_home">หน้าแรก</string>
+    <string name="cd_tabs">แท็บที่เปิดอยู่</string>
+    <string name="cd_menu">เมนูเพิ่มเติม</string>
+    <string name="cd_security_shield">สถานะความปลอดภัยและการบล็อกโฆษณา</string>
+    <string name="cd_clear_address">ล้างข้อความ</string>
+    <string name="cd_bookmark_toggle">บุ๊กมาร์กหน้านี้</string>
+    <string name="cd_close">ปิด</string>
+
+    <!-- Start / Home page -->
+    <string name="home_tagline">ท่องเว็บอย่างเป็นส่วนตัว ปราศจากสิ่งรบกวน</string>
+    <string name="home_search_hint">ค้นหาหรือป้อนที่อยู่เว็บ...</string>
+    <string name="home_search_button">ไป</string>
+    <string name="home_bookmarks_section">บุ๊กมาร์กที่บันทึกไว้</string>
+    <string name="home_no_bookmarks">ยังไม่มีบุ๊กมาร์ก กดไอคอนดาวบนหน้าเว็บเพื่อบันทึก</string>
+    <string name="home_no_bookmarks_title">ยังไม่มีบุ๊กมาร์ก</string>
+    <string name="home_no_bookmarks_subtitle">กดไอคอนดาวบนหน้าเว็บเพื่อบันทึก</string>
+    <string name="home_protection_badge">เปิดระบบป้องกันป๊อปอัปและโฆษณาแล้ว</string>
+    <string name="home_adblock_active_badge">ระบบป้องกันโฆษณาทำงานแล้ว</string>
+    <string name="home_adblock_inactive_badge">ปิดกันโฆษณา</string>
+    <string name="home_quick_convert_title">แปลงด่วน</string>
+    <string name="home_quick_convert_subtitle">Quick Convert</string>
+
+    <!-- Tabs -->
+    <string name="tabs_title">แท็บ (%1$d)</string>
+    <string name="tabs_new">แท็บใหม่</string>
+    <string name="tabs_untitled">หน้าเว็บไม่มีชื่อ</string>
+    <string name="tabs_home_title">หน้าเริ่มต้น</string>
+    <string name="tabs_desktop_badge">เดสก์ท็อป</string>
+    <string name="cd_close_tab">ปิดแท็บ %1$s</string>
+
+    <!-- Menu & Actions -->
+    <string name="menu_title">เมนู</string>
+    <string name="menu_bookmark_add">เพิ่มบุ๊กมาร์ก</string>
+    <string name="menu_bookmark_remove">ลบบุ๊กมาร์ก</string>
+    <string name="menu_bookmarks">บุ๊กมาร์ก</string>
+    <string name="menu_history">ประวัติการเข้าชม</string>
+    <string name="menu_downloads">ดาวน์โหลด</string>
+    <string name="menu_desktop_mode">โหมดเว็บไซต์เดสก์ท็อป</string>
+    <string name="menu_adblock_site">บล็อกโฆษณาสำหรับเว็บนี้</string>
+    <string name="menu_settings">ตั้งค่า</string>
+
+    <!-- Security & Site Shield Sheet -->
+    <string name="shield_title">ความปลอดภัยและการป้องกัน</string>
+    <string name="shield_https_secure">การเชื่อมต่อปลอดภัย (HTTPS)</string>
+    <string name="shield_http_insecure">การเชื่อมต่อไม่ได้เข้ารหัส (HTTP)</string>
+    <string name="shield_local_page">หน้าภายในเบราว์เซอร์</string>
+    <string name="shield_adblock_site_label">บล็อกโฆษณาบน %1$s</string>
+    <string name="shield_adblock_global_off">การบล็อกโฆษณาหลักถูกปิดอยู่ในการตั้งค่า</string>
+    <string name="shield_ads_blocked_count">บล็อกคำขอโฆษณาในแท็บนี้แล้ว %1$d รายการ</string>
+    <string name="shield_popups_blocked_count">บล็อกป๊อปอัป/เปลี่ยนเส้นทางในแท็บนี้แล้ว %1$d รายการ</string>
+
+    <!-- Popup & Redirect Blocker Bar -->
+    <string name="popup_blocked_window">บล็อกหน้าต่างป๊อปอัป</string>
+    <string name="popup_blocked_window_host">บล็อกป๊อปอัปไปยัง %1$s</string>
+    <string name="popup_blocked_redirect_host">บล็อกการเปลี่ยนเส้นทางอัตโนมัติไปยัง %1$s</string>
+    <string name="popup_allow_once">อนุญาตครั้งเดียว</string>
+
+    <!-- SSL & Page Errors -->
+    <string name="ssl_error_title">การเชื่อมต่อไม่ปลอดภัย</string>
+    <string name="ssl_error_message">ใบรับรอง SSL ของ %1$s ไม่ถูกต้องหรือไม่น่าเชื่อถือ เบราว์เซอร์ได้ยกเลิกการโหลดเพื่อความปลอดภัยของคุณ</string>
+    <string name="ssl_error_reason_expired">ใบรับรองหมดอายุแล้ว</string>
+    <string name="ssl_error_reason_untrusted">ผู้ออกใบรับรองไม่น่าเชื่อถือ</string>
+    <string name="ssl_error_reason_mismatch">ชื่อโดเมนไม่ตรงกับใบรับรอง</string>
+    <string name="ssl_error_reason_invalid">ใบรับรองไม่ถูกต้อง</string>
+    <string name="ssl_error_back">กลับไปหน้าปลอดภัย</string>
+    <string name="page_error_title">ไม่สามารถโหลดหน้าเว็บได้</string>
+    <string name="page_error_retry">ลองใหม่</string>
+
+    <!-- Bookmarks -->
+    <string name="bookmarks_title">บุ๊กมาร์ก</string>
+    <string name="bookmarks_search_hint">ค้นหาบุ๊กมาร์ก…</string>
+    <string name="bookmarks_empty">ยังไม่มีบุ๊กมาร์กที่บันทึกไว้</string>
+    <string name="bookmarks_added">บันทึกบุ๊กมาร์กแล้ว</string>
+    <string name="bookmarks_removed">ลบบุ๊กมาร์กแล้ว</string>
+    <string name="cd_delete_bookmark">ลบบุ๊กมาร์ก</string>
+    <string name="cd_open_in_new_tab">เปิดในแท็บใหม่</string>
+
+    <!-- History -->
+    <string name="history_title">ประวัติการเข้าชม</string>
+    <string name="history_search_hint">ค้นหาประวัติ…</string>
+    <string name="history_empty">ยังไม่มีประวัติการเข้าชม</string>
+    <string name="history_clear_all">ล้างทั้งหมด</string>
+    <string name="cd_delete_history">ลบรายการประวัติ</string>
+
+    <!-- Downloads -->
+    <string name="downloads_title">ดาวน์โหลด</string>
+    <string name="downloads_empty">ยังไม่มีไฟล์ดาวน์โหลด</string>
+    <string name="downloads_started">เริ่มดาวน์โหลด: %1$s</string>
+    <string name="downloads_failed_start">ไม่สามารถเริ่มดาวน์โหลดไฟล์นี้ได้</string>
+    <string name="downloads_unsupported_scheme">ไม่รองรับการดาวน์โหลดลิงก์ประเภทนี้ (%1$s)</string>
+    <string name="downloads_status_pending">รอดำเนินการ</string>
+    <string name="downloads_status_running">กำลังดาวน์โหลด (%1$d%%)</string>
+    <string name="downloads_status_running_unknown">กำลังดาวน์โหลด…</string>
+    <string name="downloads_status_paused">หยุดชั่วคราว</string>
+    <string name="downloads_status_success">ดาวน์โหลดเสร็จสิ้น</string>
+    <string name="downloads_status_failed">ดาวน์โหลดล้มเหลว</string>
+    <string name="downloads_open">เปิดไฟล์</string>
+    <string name="downloads_open_error">ไม่พบแอปสำหรับเปิดไฟล์นี้</string>
+    <string name="downloads_view">ดูรายการ</string>
+    <string name="cd_remove_download">ลบออกจากรายการ</string>
+
+    <!-- Settings -->
+    <string name="settings_title">ตั้งค่าเบราว์เซอร์</string>
+    <string name="settings_section_general">ทั่วไป</string>
+    <string name="settings_homepage_label">หน้าแรก</string>
+    <string name="settings_homepage_hint">เว้นว่างเพื่อใช้หน้าเริ่มต้น TrueSeekr</string>
+    <string name="settings_homepage_save">บันทึกหน้าแรก</string>
+    <string name="settings_homepage_saved">บันทึกหน้าแรกแล้ว</string>
+    <string name="settings_search_engine">เครื่องมือค้นหา</string>
+    <string name="settings_section_privacy">ความเป็นส่วนตัวและการป้องกัน</string>
+    <string name="settings_adblock_global">บล็อกโฆษณาเป็นค่าเริ่มต้น</string>
+    <string name="settings_adblock_global_desc">บล็อกโฆษณาและซ่อนองค์ประกอบกวนใจด้วยชุดกฎ Adblock</string>
+    <string name="settings_adblock_section">กันโฆษณา (ชุดกฎฟิลเตอร์)</string>
+    <string name="settings_adblock_update_all">อัปเดตทั้งหมด</string>
+    <string name="settings_adblock_updating">กำลังอัปเดต…</string>
+    <string name="settings_adblock_add_url_label">เพิ่มรายการฟิลเตอร์ด้วย URL</string>
+    <string name="settings_adblock_add_url_hint">https://example.com/filter.txt</string>
+    <string name="settings_adblock_add_button">เพิ่มรายการ</string>
+    <string name="settings_adblock_invalid_url">กรุณาป้อน URL แบบ http:// หรือ https://</string>
+    <string name="settings_adblock_added_msg">เพิ่มรายการฟิลเตอร์และเริ่มดาวน์โหลดแล้ว</string>
+    <string name="settings_adblock_refreshed_msg">มีรายการนี้อยู่แล้ว กำลังอัปเดตให้ใหม่</string>
+    <string name="settings_adblock_update_started">เริ่มอัปเดตรายการฟิลเตอร์ทั้งหมดแล้ว</string>
+    <string name="settings_adblock_fallback_notice">กำลังใช้ตัวกรองโฮสต์พื้นฐานชั่วคราวระหว่างรอดาวน์โหลดรายการครั้งแรก</string>
+    <string name="settings_adblock_last_update">อัปเดตล่าสุด: %1$s</string>
+    <string name="settings_adblock_never_updated">ยังไม่เคยดาวน์โหลด</string>
+    <string name="settings_adblock_status_none">รอดาวน์โหลด</string>
+    <string name="settings_adblock_status_enqueued">อยู่ในคิว…</string>
+    <string name="settings_adblock_status_downloading">กำลังดาวน์โหลด…</string>
+    <string name="settings_adblock_status_installing">กำลังติดตั้งกฎ…</string>
+    <string name="settings_adblock_status_ready">พร้อมใช้งาน (%1$d กฎ)</string>
+    <string name="settings_adblock_status_ready_plain">พร้อมใช้งาน</string>
+    <string name="settings_adblock_status_failed">ดาวน์โหลดไม่สำเร็จ</string>
+    <string name="settings_adblock_status_cancelled">ยกเลิกแล้ว</string>
+    <string name="settings_adblock_retry">ลองใหม่</string>
+    <string name="settings_adblock_remove">ลบรายการ</string>
+    <string name="settings_popup_block">บล็อกป๊อปอัปและการเปลี่ยนเส้นทางอัตโนมัติ</string>
+    <string name="settings_popup_block_desc">บล็อกหน้าต่างใหม่และการเปลี่ยนโดเมนที่ไม่ได้เกิดจากการแตะ</string>
+    <string name="settings_dark_theme">ธีมมืด</string>
+    <string name="settings_section_manga">คลังมังงะ (CBZ)</string>
+    <string name="settings_manga_folder">MangaFolder</string>
+    <string name="settings_manga_folder_desc">โฟลเดอร์หลักสำหรับเก็บ อ่าน และจัดการไฟล์ .cbz</string>
+    <string name="settings_manga_folder_none">ยังไม่ได้เลือกโฟลเดอร์</string>
+    <string name="settings_manga_folder_choose">เลือกโฟลเดอร์</string>
+    <string name="settings_manga_folder_saved">ตั้งค่า MangaFolder แล้ว</string>
+    <string name="settings_section_data">ข้อมูลการท่องเว็บ</string>
+    <string name="settings_clear_history">ล้างประวัติการเข้าชม</string>
+    <string name="settings_clear_cache">ล้างแคช</string>
+    <string name="settings_clear_cookies">ล้างคุกกี้</string>
+    <string name="settings_clear_all">ล้างข้อมูลทั้งหมด (ประวัติ แคช คุกกี้)</string>
+    <string name="settings_cleared_history">ล้างประวัติการเข้าชมแล้ว</string>
+    <string name="settings_cleared_cache">ล้างแคชแล้ว</string>
+    <string name="settings_cleared_cookies">ล้างคุกกี้แล้ว</string>
+    <string name="settings_clear_cookies_failed">ไม่สามารถล้างคุกกี้ได้</string>
+    <string name="settings_cleared_all">ล้างประวัติ แคช และคุกกี้แล้ว</string>
+
+    <!-- Manga Saving Flow -->
+    <string name="manga_save_button">เก็บมังงะ</string>
+    <string name="manga_save_running_badge">กำลังบันทึก %1$d/%2$d</string>
+    <string name="manga_scan_title">เก็บมังงะเป็นไฟล์ CBZ</string>
+    <string name="manga_scan_quick">สแกนหน้าจอ</string>
+    <string name="manga_scan_whole_page">สแกนทั้งหน้า</string>
+    <string name="manga_scan_stop">หยุดสแกน</string>
+    <string name="manga_scan_scrolling">กำลังเลื่อนสแกนทั้งหน้า (ขั้นที่ %1$d)…</string>
+    <string name="manga_scan_probing">กำลังตรวจสอบไฟล์ภาพ (%1$d/%2$d)…</string>
+    <string name="manga_scan_empty">ไม่พบรูปภาพที่ดึงได้ในหน้านี้</string>
+    <string name="manga_scan_uncapturable_canvas_blob">พบองค์ประกอบ Canvas (%1$d) หรือลิงก์แบบ blob: (%2$d) หรือภาพที่แยกชิ้นส่วนซึ่งไม่สามารถดึงไฟล์ภาพต้นฉบับได้โดยตรง</string>
+    <string name="manga_scan_uncapturable_generic">หน้านี้ไม่ได้แสดงไฟล์ภาพโดยตรง (อาจใช้ Canvas, blob URL หรือการเข้ารหัสภาพ)</string>
+    <string name="manga_filter_no_ext">URL ไม่มีนามสกุลไฟล์</string>
+    <string name="manga_filter_other">อื่นๆ</string>
+    <string name="manga_hidden_narrow">ซ่อนไว้ %1$d รูป (กว้าง &lt; 400 px) — แสดงทั้งหมด</string>
+    <string name="manga_showing_narrow">กำลังแสดงรูปกว้าง &lt; 400 px (%1$d รูป) — ซ่อนกลับ</string>
+    <string name="manga_select_all">เลือกทั้งหมด</string>
+    <string name="manga_deselect_all">ไม่เลือกทั้งหมด</string>
+    <string name="manga_dedupe_sha256">ลบภาพซ้ำ (SHA-256)</string>
+    <string name="manga_deduped_count">ลบภาพซ้ำแล้ว %1$d รูป</string>
+    <string name="manga_deduped_none">ไม่พบภาพซ้ำ (SHA-256)</string>
+    <string name="manga_selected_summary">เลือกแล้ว %1$d จาก %2$d รูป • ลากเพื่อเรียงลำดับ</string>
+    <string name="manga_next_form">ถัดไป: กรอกข้อมูล (%1$d หน้า)</string>
+    <string name="manga_drag_hint">กดค้างแล้วลากเพื่อเรียงหน้า</string>
+    <string name="cd_manga_reorder">ลากเพื่อเรียงลำดับหน้า</string>
+
+    <!-- Manga Form -->
+    <string name="manga_form_title">ข้อมูลตอนมังงะ (ComicInfo)</string>
+    <string name="manga_form_saved_series">เลือกจากเรื่องที่เคยบันทึก</string>
+    <string name="manga_form_series">ชื่อเรื่อง (Series) *</string>
+    <string name="manga_form_number">ตอนที่ (Number) *</string>
+    <string name="manga_form_chapter_title">ชื่อตอน (Title)</string>
+    <string name="manga_form_tags">แท็ก (คั่นด้วย ,)</string>
+    <string name="manga_form_suggested_tags">แท็กที่เคยใช้</string>
+    <string name="manga_form_genre">แนว (Genre คั่นด้วย ,)</string>
+    <string name="manga_form_series_group">คอลเลกชัน (SeriesGroup คั่นด้วย ,)</string>
+    <string name="manga_form_rtl">อ่านจากขวาไปซ้าย</string>
+    <string name="manga_form_language">รหัสภาษา (LanguageISO)</string>
+    <string name="manga_form_web">ลิงก์หน้าเว็บ (Web)</string>
+    <string name="manga_form_optional_section">ข้อมูลเพิ่มเติม (ไม่บังคับ)</string>
+    <string name="manga_form_volume">เล่มที่ (Volume)</string>
+    <string name="manga_form_writer">ผู้เขียน (Writer)</string>
+    <string name="manga_form_summary">เรื่องย่อ (Summary)</string>
+    <string name="manga_form_filename_preview">ไฟล์ปลายทาง: %1$s</string>
+    <string name="manga_form_library_folder">โฟลเดอร์คลัง: %1$s</string>
+    <string name="manga_form_choose_folder">เลือกโฟลเดอร์คลัง</string>
+    <string name="manga_form_start_save">ดาวน์โหลดและสร้าง .cbz</string>
+    <string name="manga_form_series_required">กรุณาระบุชื่อเรื่อง</string>
+
+    <!-- Manga Download & CBZ Progress -->
+    <string name="manga_job_title">กำลังบันทึกมังงะ</string>
+    <string name="manga_job_background_hint">สามารถปิดหน้าต่างนี้ได้ ระบบจะทำงานต่อในพื้นหลัง</string>
+    <string name="manga_job_downloading">กำลังดาวน์โหลดภาพ (%1$d/%2$d)…</string>
+    <string name="manga_job_building_cbz">กำลังสร้างไฟล์ .cbz และตรวจสอบความถูกต้อง…</string>
+    <string name="manga_job_saving_saf">กำลังบันทึกลงโฟลเดอร์คลังและตรวจสอบขนาด…</string>
+    <string name="manga_job_success">บันทึกสำเร็จ: %1$s (%2$s)</string>
+    <string name="manga_job_failed_some">ดาวน์โหลดไม่สำเร็จ %1$d รูป กรุณาลองใหม่ก่อนสร้าง CBZ</string>
+    <string name="manga_job_error">เกิดข้อผิดพลาด: %1$s</string>
+    <string name="manga_job_retry_failed">ลองใหม่ทั้งหมดที่ล้มเหลว</string>
+    <string name="manga_job_retry_one">ลองใหม่</string>
+    <string name="manga_job_back_to_form">กลับไปแก้ไข</string>
+    <string name="manga_job_done_close">เสร็จสิ้น</string>
+    <string name="manga_page_status_pending">รอดำเนินการ</string>
+    <string name="manga_page_status_downloading">กำลังโหลด %1$d%%</string>
+    <string name="manga_page_status_downloading_bytes">กำลังโหลด %1$s</string>
+    <string name="manga_page_status_done">พร้อม (%1$s)</string>
+    <string name="manga_page_status_failed">ล้มเหลว (%1$s)</string>
+    <string name="manga_page_invalid_image">ไม่ใช่ไฟล์ภาพที่ถูกต้อง (%1$s)</string>
+    <string name="manga_conflict_title">พบไฟล์ชื่อซ้ำในคลัง</string>
+    <string name="manga_conflict_message">มีไฟล์ "%1$s" อยู่ในโฟลเดอร์เรื่องนี้แล้ว ต้องการดำเนินการอย่างไร?</string>
+    <string name="manga_conflict_replace">เขียนทับ</string>
+    <string name="manga_conflict_keep_both">เก็บทั้งคู่</string>
+    <string name="manga_job_busy_wait">กำลังมีงานบันทึกค้างอยู่ กรุณารอสักครู่</string>
+
+    <!-- Library (คลัง), Reader, Edit CBZ, Import ZIP -->
+    <string name="library_title">คลัง</string>
+    <string name="menu_library">คลังมังงะ</string>
+    <string name="library_import_zip">นำเข้า ZIP</string>
+    <string name="library_import_zip_full">นำเข้าไฟล์ ZIP เป็น CBZ</string>
+    <string name="library_refresh">รีเฟรช</string>
+    <string name="library_counts">%1$d เรื่อง • %2$d ตอน</string>
+    <string name="library_search_hint">ค้นหาเรื่อง ตอน หรือแท็ก…</string>
+    <string name="library_no_folder_title">ยังไม่ได้เลือกโฟลเดอร์คลัง</string>
+    <string name="library_no_folder_desc">เลือกโฟลเดอร์เพื่ออ่านไฟล์ .cbz ที่มีอยู่หรือบันทึกตอนใหม่โดยตรง</string>
+    <string name="library_empty_title">ยังไม่มีไฟล์ .cbz ในโฟลเดอร์คลัง</string>
+    <string name="library_empty_desc">เก็บมังงะจากหน้าเว็บ หรือนำเข้าไฟล์ .zip ของรูปภาพเพื่อเริ่มสร้างคลัง</string>
+    <string name="library_search_empty">ไม่พบมังงะที่ตรงกับคำค้นหา</string>
+    <string name="library_chapter_count">%1$d ตอน</string>
+    <string name="library_pages_count">%1$d หน้า</string>
+    <string name="library_progress_page">อ่านถึงหน้า %1$d/%2$d</string>
+    <string name="library_progress_finished">อ่านจบแล้ว</string>
+    <string name="library_edit_info">แก้ไขข้อมูล</string>
+
+    <!-- Reader -->
+    <string name="reader_loading">กำลังเปิดไฟล์ .cbz…</string>
+    <string name="reader_back_to_library">กลับไปคลัง</string>
+    <string name="reader_fullscreen">เต็มจอ</string>
+    <string name="reader_page_indicator">หน้า %1$d / %2$d</string>
+    <string name="reader_mode_vertical">เลื่อนแนวตั้ง</string>
+    <string name="reader_mode_paged">ทีละหน้า</string>
+    <string name="reader_dir_rtl">ขวาไปซ้าย</string>
+    <string name="reader_dir_ltr">ซ้ายไปขวา</string>
+    <string name="reader_reset_zoom">รีเซ็ตซูม</string>
+    <string name="reader_page_cd">หน้า %1$d</string>
+    <string name="reader_end_of_chapter">อ่านจบตอนแล้ว</string>
+    <string name="reader_end_no_next">จบตอนล่าสุดของเรื่องนี้แล้ว</string>
+    <string name="reader_next_chapter_button">อ่านตอนถัดไป</string>
+
+    <!-- Edit CBZ & Import ZIP -->
+    <string name="cbz_edit_form_title">แก้ไขข้อมูล .cbz</string>
+    <string name="cbz_edit_job_title">กำลังอัปเดตไฟล์ .cbz</string>
+    <string name="cbz_edit_save_button">บันทึกข้อมูลและแทนที่ไฟล์เดิม</string>
+    <string name="zip_import_title">นำเข้า ZIP เป็น CBZ</string>
+    <string name="zip_import_job_title">กำลังสร้างไฟล์ CBZ จาก ZIP</string>
+    <string name="zip_import_source_label">ไฟล์: %1$s</string>
+    <string name="zip_import_natural_order_hint">เรียงเลขหน้าตามลำดับธรรมชาติ (เช่น 2 ก่อน 10) กดค้างเพื่อสลับลำดับได้</string>
+    <string name="zip_import_save_cbz">สร้าง .cbz ลงคลัง</string>
+    <string name="zip_import_no_images">ไม่พบไฟล์ภาพที่รองรับในไฟล์ ZIP นี้</string>
+    <string name="zip_import_unsafe_path">พบเส้นทางไฟล์ไม่ปลอดภัยภายใน ZIP (%1$s) ยกเลิกการนำเข้า</string>
+    <string name="zip_import_failed">ไม่สามารถอ่านไฟล์ ZIP ได้: %1$s</string>
+
+    <!-- Quick Converter & System Directory Role Settings -->
+    <string name="quick_converter_button">Quick CBZ Converter</string>
+    <string name="quick_converter_title">Quick CBZ Converter</string>
+    <string name="quick_converter_scanning">กำลังสแกนไฟล์ ZIP (%1$d ไฟล์)…</string>
+    <string name="quick_converter_source_label">ต้นทาง: %1$s</string>
+    <string name="quick_converter_output_label">ปลายทาง: %1$s</string>
+    <string name="quick_converter_fixed_destination_label">ปลายทาง (FIXED): CBZ Converter Path — %1$s</string>
+    <string name="quick_converter_change_source">เปลี่ยนโฟลเดอร์ต้นทาง</string>
+    <string name="quick_converter_change_output">เปลี่ยนปลายทาง</string>
+    <string name="quick_converter_preview_count">เลือกแล้ว %1$d จาก %2$d ไฟล์</string>
+    <string name="quick_converter_no_zips">ไม่พบไฟล์ .zip ในโฟลเดอร์ที่เลือก</string>
+    <string name="quick_converter_start_button">แปลงเป็น .cbz (%1$d ไฟล์)</string>
+    <string name="quick_converter_chapter_badge">ตอนที่ %1$s</string>
+    <string name="quick_converter_standalone_badge">เล่มเดียว / ไม่มีเลขตอน</string>
+    <string name="quick_converter_progress">กำลังแปลง %1$d / %2$d ไฟล์…</string>
+    <string name="quick_converter_run_background">ซ่อนไว้ทำงานเบื้องหลัง</string>
+    <string name="quick_converter_done_title">แปลงไฟล์เสร็จสิ้น</string>
+    <string name="quick_converter_cancelled_title">ยกเลิกการแปลงแล้ว</string>
+    <string name="quick_converter_report_counts">สำเร็จ %1$d • ข้าม %2$d • ล้มเหลว %3$d</string>
+    <string name="quick_converter_section_converted">แปลงสำเร็จ (%1$d)</string>
+    <string name="quick_converter_section_skipped">ข้ามแล้ว (%1$d)</string>
+    <string name="quick_converter_section_failed">ล้มเหลว (%1$d)</string>
+    <string name="quick_converter_reason_exists">มีไฟล์ปลายทางอยู่แล้ว (ไม่เขียนทับ)</string>
+    <string name="quick_converter_reason_duplicate_in_batch">มีตอนเดียวกันในชุดนี้แล้ว (แปลงไฟล์แรกและข้ามไฟล์ซ้ำ)</string>
+    <string name="quick_converter_reason_permission">ไม่มีสิทธิ์เขียนลงโฟลเดอร์ปลายทาง</string>
+    <string name="quick_converter_pick_another">เลือกโฟลเดอร์อื่น</string>
+    <string name="quick_converter_summary_toast">Quick CBZ Converter: สำเร็จ %1$d, ข้าม %2$d, ล้มเหลว %3$d</string>
+    <string name="settings_converter_output_folder">CBZ Converter Path</string>
+    <string name="settings_converter_output_desc">โฟลเดอร์ปลายทางถาวรสำหรับไฟล์ .cbz จาก Converter, Re-Fix และเป็นต้นทางของ Re-Formatted (สนใจเฉพาะไฟล์ .cbz)</string>
+    <string name="settings_converter_output_default">ยังไม่ได้เลือกโฟลเดอร์</string>
+    <string name="settings_converter_output_default_with_path">%1$s</string>
+    <string name="settings_converter_output_reset">รีเซ็ตเป็นค่าเริ่มต้น</string>
+    <string name="settings_converter_output_saved">ตั้งค่า CBZ Converter Path แล้ว</string>
+    <string name="settings_converter_output_reset_done">ล้างการตั้งค่า CBZ Converter Path แล้ว</string>
+    <string name="settings_excluder_manga_folder">Excluder Manga</string>
+    <string name="settings_excluder_manga_desc">โฟลเดอร์เก็บไฟล์ต้นฉบับที่แปลงไม่สำเร็จ ภาพที่กู้คืนได้ และเป็นต้นทางสำหรับ Re-Fix (จำเป็นก่อนเปิดใช้ Converter และ Re-Fix)</string>
+    <string name="settings_excluder_manga_saved">ตั้งค่า Excluder Manga แล้ว</string>
+    <string name="excluder_manga_required_notice">ต้องตั้งค่าและอนุญาตสิทธิ์ Excluder Manga ในตั้งค่าก่อนจึงจะใช้งาน Quick CBZ Converter และ Re-Fix ได้</string>
+
+    <!-- Edit Whole Series (แก้ทั้งเรื่อง) -->
+    <string name="library_edit_series">แก้ทั้งเรื่อง</string>
+    <string name="series_edit_title">แก้ทั้งเรื่อง</string>
+    <string name="series_edit_subtitle">จำนวน %1$d ไฟล์ในเรื่องนี้</string>
+    <string name="series_edit_mixed_value">หลายค่า</string>
+    <string name="series_edit_mixed_hint">หลายค่า (พิมพ์เพื่อแทนที่ทุกไฟล์)</string>
+    <string name="series_edit_mixed_unchanged_note">ช่องที่แสดง \"หลายค่า\" และไม่ได้แก้ไข จะคงค่าเดิมของแต่ละไฟล์ไว้</string>
+    <string name="series_edit_keep_per_chapter_note">คงค่า ตอนที่ (Number), ชื่อตอน (Title) และ เล่มที่ (Volume) เดิมของแต่ละไฟล์</string>
+    <string name="series_edit_rtl_mixed_keep">หลายค่า (ไม่เปลี่ยน)</string>
+    <string name="series_edit_edited_badge">แก้ไขแล้ว</string>
+    <string name="series_edit_reset_field">คืนค่าเดิม</string>
+    <string name="series_edit_no_changes">ยังไม่ได้แก้ไขข้อมูลใด ๆ</string>
+    <string name="series_edit_save_button">บันทึกการแก้ไข (%1$d ไฟล์)</string>
+    <string name="series_edit_confirm_title">ยืนยันการแก้ทั้งเรื่อง</string>
+    <string name="series_edit_confirm_message">ต้องการแก้ไขข้อมูลใน %1$d ไฟล์หรือไม่? ระบบจะอัปเดตเฉพาะช่องที่คุณแก้ไข และคงค่า Number, Title และ Volume เดิมไว้</string>
+    <string name="series_edit_confirm_rename_note">จะย้ายและเปลี่ยนชื่อไฟล์ทั้งหมดไปที่โฟลเดอร์ \"%1$s\" โดยไม่เขียนทับไฟล์ที่มีอยู่แล้ว</string>
+    <string name="series_edit_progress">กำลังอัปเดต %1$d / %2$d ไฟล์…</string>
+    <string name="series_edit_done_title">แก้ทั้งเรื่องเสร็จสิ้น</string>
+    <string name="series_edit_report_counts">อัปเดต %1$d • ชื่อซ้ำ/ข้าม %2$d • ล้มเหลว %3$d</string>
+    <string name="series_edit_section_updated">อัปเดตสำเร็จ (%1$d)</string>
+    <string name="series_edit_section_conflicts">ข้ามเพราะมีไฟล์ปลายทางอยู่แล้ว (%1$d)</string>
+    <string name="series_edit_section_failed">ล้มเหลว (%1$d)</string>
+    <string name="series_edit_reason_conflict">มีไฟล์ชื่อเดียวกันในโฟลเดอร์ปลายทางแล้ว (ไม่เขียนทับ)</string>
+    <string name="series_edit_summary_toast">แก้ทั้งเรื่อง: อัปเดต %1$d, ข้าม %2$d, ล้มเหลว %3$d</string>
+
+    <!-- Title Rename Warning -->
+    <string name="cbz_edit_title_rename_exists">มีไฟล์ \"%1$s\" อยู่แล้ว ระบบจึงไม่ได้เขียนทับ กรุณาเปลี่ยน Title อื่น</string>
+
+    <!-- CBZ Re-Formatted -->
+    <string name="cbz_reformat_button">Re-Formatted</string>
+    <string name="cbz_reformat_title">Re-Formatted (CBZ Converter Path)</string>
+    <string name="cbz_reformat_pick_folder_prompt">กรุณาตั้งค่า CBZ Converter Path ก่อนใช้งาน Re-Formatted</string>
+    <string name="cbz_reformat_scanning_dirs">กำลังค้นหาไฟล์ .cbz และโฟลเดอร์ย่อย…</string>
+    <string name="cbz_reformat_scanning_progress">กำลังอ่านข้อมูล ComicInfo (%1$d / %2$d ไฟล์)…</string>
+    <string name="cbz_reformat_folder_label">โฟลเดอร์: %1$s</string>
+    <string name="cbz_reformat_none_found">ไม่พบไฟล์ .cbz ในโฟลเดอร์ที่เลือก</string>
+    <string name="cbz_reformat_already_organized">ไฟล์ .cbz ทั้งหมด %1$d ไฟล์ถูกจัดระเบียบเรียบร้อยแล้ว</string>
+    <string name="cbz_reformat_preview_count">เลือกแล้ว %1$d จาก %2$d ไฟล์ที่ต้องจัดระเบียบ</string>
+    <string name="cbz_reformat_start_button">จัดระเบียบ (%1$d ไฟล์)</string>
+    <string name="cbz_reformat_badge_other">ย้ายไป Other (ไม่แก้ไฟล์)</string>
+    <string name="cbz_reformat_badge_organize">จัดระเบียบ &amp; อัปเดตข้อมูล</string>
+    <string name="cbz_reformat_second_confirm_title">ยืนยันอีกครั้ง</string>
+    <string name="cbz_reformat_second_confirm_msg">ยืนยันการจัดระเบียบไฟล์ .cbz จำนวน %1$d ไฟล์ที่เลือกหรือไม่? ระบบจะตรวจสอบไฟล์ใหม่ให้สมบูรณ์ก่อนลบไฟล์ต้นฉบับ และจะไม่เขียนทับไฟล์ที่มีอยู่แล้ว</string>
+    <string name="cbz_reformat_progress">กำลังดำเนินการ %1$d / %2$d ไฟล์…</string>
+    <string name="cbz_reformat_stop_after_current">หยุดหลังจบไฟล์นี้</string>
+    <string name="cbz_reformat_stopping_after_current">จะหยุดหลังจบไฟล์ปัจจุบัน…</string>
+    <string name="cbz_reformat_done_title">จัดระเบียบไฟล์เสร็จสิ้น</string>
+    <string name="cbz_reformat_stopped_title">หยุดการทำงานหลังจบไฟล์ปัจจุบันแล้ว</string>
+    <string name="cbz_reformat_report_counts">ย้าย/จัดระเบียบ %1$d • ข้าม %2$d • ล้มเหลว %3$d</string>
+    <string name="cbz_reformat_deleted_folders">ลบโฟลเดอร์ว่างที่เกิดจากการย้ายแล้ว %1$d โฟลเดอร์</string>
+    <string name="cbz_reformat_section_moved">ย้ายและจัดระเบียบแล้ว (%1$d)</string>
+    <string name="cbz_reformat_section_skipped">ข้ามแล้ว (%1$d)</string>
+    <string name="cbz_reformat_section_failed">ล้มเหลว (%1$d)</string>
+    <string name="cbz_reformat_reason_conflict">มีไฟล์ปลายทางอยู่แล้ว (ไม่เขียนทับ)</string>
+    <string name="cbz_reformat_reason_stopped">หยุดงานตามคำสั่งก่อนถึงไฟล์นี้</string>
+    <string name="cbz_reformat_summary_toast">CBZ Re-Formatted: สำเร็จ %1$d, ข้าม %2$d, ล้มเหลว %3$d</string>
+
+    <!-- WebView Long-Press Context Menu & Site-Scoped Blocking -->
+    <string name="long_press_section_link">ลิงก์</string>
+    <string name="long_press_section_image">รูปภาพ</string>
+    <string name="long_press_image_url_subline">รูปภาพ: %1$s</string>
+    <string name="long_press_open_new_tab">เปิดในแท็บใหม่</string>
+    <string name="long_press_open_bg_tab">เปิดในแท็บใหม่เบื้องหลัง</string>
+    <string name="long_press_copy_link">คัดลอกลิงก์</string>
+    <string name="long_press_share_link">แชร์ลิงก์</string>
+    <string name="long_press_save_bookmark">บันทึกบุ๊กมาร์ก</string>
+    <string name="long_press_open_image_new_tab">เปิดรูปในแท็บใหม่</string>
+    <string name="long_press_download_image">ดาวน์โหลดรูป</string>
+    <string name="long_press_copy_image_link">คัดลอกลิงก์รูป</string>
+    <string name="long_press_capture_manga">เก็บมังงะ</string>
+    <string name="long_press_block_this_image">บล็อกรูปนี้</string>
+    <string name="long_press_block_dialog_title">เลือกรูปแบบการบล็อก (เฉพาะเว็บนี้)</string>
+    <string name="long_press_block_host_warning">การบล็อกนี้จะมีผลเฉพาะกับเว็บไซต์นี้เท่านั้น คำเตือน: รูปหน้ามังงะอาจมาจากโฮสต์เดียวกัน หากบล็อกทั้งโฮสต์อาจทำให้รูปมังงะหายไปด้วย</string>
+    <string name="long_press_block_exact_image">เฉพาะรูปนี้</string>
+    <string name="long_press_block_entire_host">ทุกอย่างจาก %1$s</string>
+    <string name="long_press_opened_bg_tab">เปิดในแท็บเบื้องหลังแล้ว</string>
+    <string name="long_press_switch_tab">สลับ</string>
+    <string name="long_press_copied_msg">คัดลอกลิงก์แล้ว</string>
+    <string name="long_press_already_bookmarked">หน้านี้ถูกบันทึกในบุ๊กมาร์กแล้ว</string>
+    <string name="long_press_image_saved">บันทึกรูปภาพแล้ว: %1$s</string>
+    <string name="long_press_image_save_invalid">ไฟล์ที่โหลดไม่ใช่รูปภาพที่รองรับ</string>
+    <string name="long_press_image_save_failed">ไม่สามารถดาวน์โหลดรูปภาพนี้ได้</string>
+    <string name="long_press_blocked_msg">ซ่อนและบล็อกรูปภาพบนเว็บนี้แล้ว</string>
+    <string name="long_press_undo">เลิกทำ</string>
+    <string name="long_press_unblocked_msg">ยกเลิกการบล็อกแล้ว</string>
+    <string name="settings_adblock_custom_rules_title">กฎบล็อกรูปเฉพาะเว็บไซต์ (%1$d)</string>
+    <string name="settings_adblock_custom_rule_host">ทุกอย่างจากโฮสต์: %1$s</string>
+    <string name="settings_adblock_custom_rule_site">ใช้เฉพาะบนเว็บ: %1$s</string>
+
+    <!-- General -->
+    <string name="action_cancel">ยกเลิก</string>
+    <string name="action_confirm">ยืนยัน</string>
+    <string name="action_back">ย้อนกลับ</string>
+    <string name="action_close">ปิด</string>
+    <string name="confirm_clear_title">ยืนยันการล้างข้อมูล</string>
+    <string name="confirm_clear_history_msg">ต้องการล้างประวัติการเข้าชมทั้งหมดหรือไม่?</string>
+    <string name="confirm_clear_all_msg">ต้องการล้างประวัติการเข้าชม แคช และคุกกี้ทั้งหมดหรือไม่?</string>
+    <string name="desktop_mode_on">เปิดโหมดเดสก์ท็อปแล้ว</string>
+    <string name="desktop_mode_off">สลับเป็นโหมดมือถือแล้ว</string>
+
+    <!-- New Menu, Tab Strip, Grouping, Custom Layout & Design, Library Grid -->
+    <string name="menu_bookmark_merged">Bookmark</string>
+    <string name="menu_adblock_collapsed">กันโฆษณา</string>
+    <string name="menu_adblock_expanded_on">เปิดใช้งานอยู่</string>
+    <string name="menu_adblock_expanded_off">ปิดอยู่</string>
+    <string name="menu_adblock_global_label">บล็อกโฆษณาหลัก (ทุกเว็บ)</string>
+    <string name="menu_adblock_open_shield">รายละเอียดและสถิติการบล็อก</string>
+    <string name="settings_menu_style">รูปแบบเมนู</string>
+    <string name="settings_menu_style_card">การ์ด (2 คอลัมน์)</string>
+    <string name="settings_menu_style_list">รายการ</string>
+    <string name="settings_section_layout">หน้าตาและการจัดวาง</string>
+    <string name="settings_custom_layout">Custom Layout (เลือกปุ่ม)</string>
+    <string name="settings_custom_layout_desc">เลือกและเรียงลำดับปุ่มในแถบด้านล่างและเมนู</string>
+    <string name="settings_custom_design">Custom Design (ตำแหน่งแถบ)</string>
+    <string name="settings_custom_design_desc">จัดวางแถบแท็บ แถบที่อยู่ และแถบปุ่มด้านบน/ด้านล่าง</string>
+
+    <string name="tab_group_default_name">กลุ่ม %1$d</string>
+    <string name="tab_group_chip_label">%1$s (%2$d)</string>
+    <string name="tab_group_rename">เปลี่ยนชื่อกลุ่ม</string>
+    <string name="tab_group_rename_hint">ชื่อกลุ่มแท็บ</string>
+    <string name="tab_group_ungroup">ยกเลิกกลุ่ม</string>
+    <string name="tab_group_close">ปิดทั้งกลุ่ม</string>
+    <string name="tab_group_options">ตัวเลือกกลุ่มแท็บ</string>
+    <string name="tab_strip_drag_hint">กดค้างแล้วลากเพื่อเรียงหรือรวมกลุ่ม</string>
+
+    <string name="custom_layout_title">Custom Layout</string>
+    <string name="custom_layout_bottom_bar_section">แถบปุ่มด้านล่าง (%1$d / 6)</string>
+    <string name="custom_layout_bottom_bar_available">ปุ่มที่เพิ่มลงแถบด้านล่างได้</string>
+    <string name="custom_layout_menu_section">รายการในเมนู (%1$d)</string>
+    <string name="custom_layout_menu_available">รายการที่เพิ่มลงเมนูได้</string>
+    <string name="custom_layout_locked_badge">ล็อกไว้</string>
+    <string name="custom_layout_max_bottom_hint">แถบปุ่มด้านล่างใส่ได้สูงสุด 6 ปุ่ม</string>
+    <string name="custom_layout_reset_default">คืนค่าเริ่มต้น</string>
+    <string name="custom_layout_saved">บันทึก Custom Layout แล้ว</string>
+
+    <string name="custom_design_title">Custom Design</string>
+    <string name="custom_design_top_zone">โซนด้านบน (Top Zone)</string>
+    <string name="custom_design_bottom_zone">โซนด้านล่าง (Bottom Zone)</string>
+    <string name="custom_design_empty_zone">ลากแถบมาวางในโซนนี้ได้</string>
+    <string name="custom_design_button_bar_locked">แถบปุ่มต้องอยู่ในโซนด้านล่างเท่านั้น</string>
+    <string name="custom_design_webview_preview">พื้นที่แสดงหน้าเว็บ (GeckoView)</string>
+    <string name="custom_design_reset">รีเซ็ต</string>
+    <string name="custom_design_save">บันทึก</string>
+    <string name="custom_design_saved">บันทึกตำแหน่งแถบแล้ว</string>
+    <string name="custom_design_hint">กดค้างแล้วลากเพื่อสลับโซนบน/ล่าง หรือเรียงลำดับ แถบปุ่มจะอยู่ด้านล่างเสมอ</string>
+    <string name="layout_block_tab_strip">แถบแท็บ</string>
+    <string name="layout_block_address_bar">แถบที่อยู่</string>
+    <string name="layout_block_button_bar">แถบปุ่ม</string>
+
+    <string name="library_view_grid">มุมมองการ์ด (Grid)</string>
+    <string name="library_view_list">มุมมองรายการ (List)</string>
+
+    <!-- Manga Library Directory Selector & Management -->
+    <string name="library_dir_selector_label">โฟลเดอร์ที่แสดง</string>
+    <string name="library_dir_none_selected">ยังไม่มีโฟลเดอร์</string>
+    <string name="library_dir_add">เพิ่มโฟลเดอร์</string>
+    <string name="library_dir_edit">แก้ไขโฟลเดอร์</string>
+    <string name="library_dir_remove">นำโฟลเดอร์ออก</string>
+    <string name="library_dir_add_dialog_title">ตั้งชื่อโฟลเดอร์ใหม่</string>
+    <string name="library_dir_edit_dialog_title">แก้ไขโฟลเดอร์</string>
+    <string name="library_dir_name_label">ชื่อที่แสดง</string>
+    <string name="library_dir_name_hint">เช่น มังงะดิบ, โฟลเดอร์สำรอง</string>
+    <string name="library_dir_change_location">เปลี่ยนตำแหน่งโฟลเดอร์</string>
+    <string name="library_dir_location_updated">เลือกตำแหน่งโฟลเดอร์ใหม่แล้ว</string>
+    <string name="library_dir_remove_confirm_title">นำโฟลเดอร์ออกจากรายการ?</string>
+    <string name="library_dir_remove_confirm_msg">ต้องการนำ \"%1$s\" ออกจากรายการโฟลเดอร์ในแอปหรือไม่? ไฟล์และโฟลเดอร์จริงในเครื่องจะไม่ถูกลบ</string>
+    <string name="library_dir_added_msg">เพิ่มโฟลเดอร์ \"%1$s\" แล้ว</string>
+    <string name="library_dir_updated_msg">บันทึกการแก้ไขโฟลเดอร์แล้ว</string>
+    <string name="library_dir_removed_msg">นำ \"%1$s\" ออกจากรายการแล้ว (ไฟล์ในเครื่องยังคงอยู่)</string>
+    <string name="library_dir_duplicate_error">โฟลเดอร์นี้มีอยู่ในรายการแล้ว</string>
+    <string name="library_dir_invalid_name">กรุณาระบุชื่อที่แสดง</string>
+    <string name="library_directory_inaccessible">ไม่สามารถเข้าถึงโฟลเดอร์นี้ได้หรือสิทธิ์ถูกเพิกถอน กรุณาเลือกโฟลเดอร์ใหม่</string>
+    <string name="library_dir_save">บันทึก</string>
+    <string name="library_dir_remove_action">นำออก</string>
+
+    <!-- Menu Animation Settings & Collapsible Filter Rules -->
+    <string name="settings_menu_animation_enable">แอนิเมชันเปิด/ปิดเมนู</string>
+    <string name="settings_menu_animation_enable_desc">แสดงแอนิเมชันเมื่อเปิดหรือปิดเมนูปุ่มขวาล่าง</string>
+    <string name="settings_menu_animation_speed">ความเร็วแอนิเมชันเมนู</string>
+    <string name="settings_menu_animation_slow">ช้า (Slow)</string>
+    <string name="settings_menu_animation_normal">ปกติ (Normal)</string>
+    <string name="settings_menu_animation_fast">เร็ว (Fast)</string>
+    <string name="settings_adblock_filter_summary">เปิดใช้ %1$d จาก %2$d ชุดกฎ</string>
+    <string name="settings_adblock_expand_cd">ขยายหรือยุบชุดกฎฟิลเตอร์</string>
+
+    <!-- Group Management & Exit Confirmation -->
+    <string name="group_management_open">จัด Group</string>
+    <string name="group_management_title">จัด Group แท็บ</string>
+    <string name="group_management_close_cd">ปิดการจัด Group</string>
+    <string name="group_management_save">บันทึก</string>
+    <string name="group_management_create_new">+ สร้าง Group ใหม่</string>
+    <string name="group_management_create_dialog_title">สร้าง Group ใหม่</string>
+    <string name="group_management_create_hint">ชื่อ Group</string>
+    <string name="group_management_no_group">ไม่มี Group</string>
+    <string name="group_management_tab_move_hint">แตะปุ่มทางขวาของแท็บเพื่อย้ายเข้า/ออกจาก Group</string>
+    <string name="group_management_empty_group_hint">ยังไม่มีแท็บใน Group นี้ (แตะไอคอนย้ายที่แท็บด้านล่างเพื่อเพิ่ม)</string>
+    <string name="group_management_assign_title">ย้ายแท็บไปที่ Group</string>
+    <string name="group_exit_confirm_title">ออกจากการจัด Group?</string>
+    <string name="group_exit_confirm_message">คุณต้องการออกจากการจัด Group หรือไม่? การเปลี่ยนแปลงที่ยังไม่ได้บันทึกอาจสูญหาย</string>
+    <string name="group_exit_confirm_stay">กลับไปจัด Group ต่อ</string>
+    <string name="group_exit_confirm_leave">ยืนยันออก</string>
+    <string name="settings_confirm_exit_group">ยืนยันก่อนออกจากการจัด Group</string>
+    <string name="settings_confirm_exit_group_desc">แสดงหน้าต่างยืนยันเมื่อกดปุ่ม X ระหว่างจัด Group</string>
+
+    <!-- Backup Export & Import -->
+    <string name="settings_backup_section">สำรองและนำเข้าข้อมูล (Backup &amp; Restore)</string>
+    <string name="settings_backup_section_desc">ส่งออกหรือนำเข้าไฟล์ .zip ที่มีประวัติการเข้าชม บุ๊กมาร์ก แท็บ กลุ่มแท็บ การตั้งค่า รายการโฟลเดอร์มังงะ ฟิลเตอร์กันโฆษณา และข้อมูลเรื่อง (ไม่รวมรหัสผ่าน/คุกกี้/โทเค็น)</string>
+    <string name="settings_export_data">ส่งออกข้อมูล (Export)</string>
+    <string name="settings_import_data">นำเข้าข้อมูล (Import)</string>
+    <string name="backup_export_success">ส่งออกข้อมูลสำรอง (.zip) เรียบร้อยแล้ว</string>
+    <string name="backup_export_failed">ไม่สามารถส่งออกข้อมูลได้ กรุณาลองใหม่หรือเลือกตำแหน่งอื่น</string>
+    <string name="backup_import_read_failed">ไม่สามารถอ่านไฟล์ที่เลือกได้</string>
+    <string name="backup_import_invalid_malformed">ไฟล์สำรองเสียหายหรือไม่สมบูรณ์ (JSON/ZIP ไม่ถูกต้อง) ไม่มีการเปลี่ยนแปลงข้อมูลเดิม</string>
+    <string name="backup_import_invalid_structure">รูปแบบไฟล์สำรองไม่ถูกต้องหรือไม่ใช่ไฟล์จาก TrueSeekr Browser</string>
+    <string name="backup_import_invalid_version">เวอร์ชันไฟล์สำรองไม่รองรับ กรุณาอัปเดตแอปก่อนนำเข้า</string>
+    <string name="backup_import_invalid_checksum">การตรวจสอบความถูกต้องของข้อมูลล้มเหลว (SHA-256 ไม่ตรงกัน) ยกเลิกการนำเข้าเพื่อความปลอดภัย</string>
+    <string name="backup_import_empty">ไม่พบข้อมูลที่นำเข้าได้ในไฟล์นี้</string>
+    <string name="backup_import_confirm_title">ยืนยันการนำเข้าข้อมูล</string>
+    <string name="backup_import_confirm_file">ไฟล์: %1$s</string>
+    <string name="backup_import_summary_bookmarks">บุ๊กมาร์ก: %1$d • ประวัติ: %2$d รายการ</string>
+    <string name="backup_import_summary_tabs_groups">แท็บ: %1$d • Group: %2$d</string>
+    <string name="backup_import_summary_manga">รายการเรื่อง: %1$d • แท็ก: %2$d • ความคืบหน้าอ่าน: %3$d</string>
+    <string name="backup_import_summary_directories_filters">โฟลเดอร์มังงะ: %1$d • ฟิลเตอร์: %2$d</string>
+    <string name="backup_import_summary_rules_settings">กฎเฉพาะเว็บ: %1$d • การตั้งค่า: %2$d รายการ</string>
+    <string name="backup_import_directory_reconnect_warning">หมายเหตุ: โฟลเดอร์มังงะ %1$d รายการต้องขอสิทธิ์เข้าถึงจาก Android ใหม่หลังนำเข้า (ชื่อและการจัดเรียงจะยังคงอยู่)</string>
+    <string name="backup_import_settings_yes">รวมอยู่ด้วย</string>
+    <string name="backup_import_settings_no">ไม่มี</string>
+    <string name="backup_import_mode_hint">เลือกรูปแบบการนำเข้า (ข้อมูลเดิมจะไม่ถูกเขียนทับโดยอัตโนมัติ และไม่ลบไฟล์มังงะจริง)</string>
+    <string name="backup_import_merge">ผสานกับข้อมูลเดิม (Merge)</string>
+    <string name="backup_import_replace">แทนที่ข้อมูลเดิมทั้งหมด (Replace)</string>
+    <string name="backup_import_success">นำเข้าข้อมูลแล้ว: บุ๊กมาร์ก %1$d, แท็บ %2$d, ประวัติ %3$d, ข้อมูลเรื่อง %4$d</string>
+    <string name="backup_import_apply_failed">เกิดข้อผิดพลาดระหว่างนำเข้าข้อมูล</string>
+
+    <!-- Manga Library Overflow Menu & Directory Reconnection -->
+    <string name="cd_library_more_actions">เมนูจัดการคลังเพิ่มเติม</string>
+    <string name="library_directory_reconnect_title">โฟลเดอร์ \"%1$s\" ต้องเชื่อมต่อสิทธิ์ใหม่</string>
+    <string name="library_directory_reconnect_desc">ข้อมูลโฟลเดอร์ถูกกู้คืนจากไฟล์สำรองหรือย้ายเครื่อง กรุณาเลือกโฟลเดอร์นี้ใหม่เพื่อให้แอปอ่านไฟล์ .cbz ได้</string>
+    <string name="library_directory_reconnect_action">เชื่อมต่อโฟลเดอร์ใหม่</string>
+    <string name="library_directory_reconnect_badge">ต้องเชื่อมต่อใหม่</string>
+
+    <!-- Registered Bar Height Settings -->
+    <string name="custom_design_bar_heights_section">ความสูงของแต่ละแถบ (dp)</string>
+    <string name="custom_design_bar_height_title">ความสูง %1$s</string>
+    <string name="custom_design_bar_height_value">%1$d dp</string>
+    <string name="custom_design_bar_height_dp">%1$d dp</string>
+    <string name="custom_design_bar_height_reset">รีเซ็ต (%1$d dp)</string>
+
+    <!-- Directory Roles, Status Badges & Lock / Unlock -->
+    <string name="dir_status_configured">Configured</string>
+    <string name="dir_status_access_granted">Access Granted</string>
+    <string name="dir_status_access_missing">Access Missing</string>
+    <string name="dir_status_needs_reconnection">Needs Reconnection</string>
+    <string name="library_dir_lock_unlock_title">Lock / Unlock Folder</string>
+    <string name="library_dir_lock_unlock_desc">เมื่อเปิดล็อก จะไม่สามารถนำโฟลเดอร์นี้ออกจากรายการได้จนกว่าจะปลดล็อก (ไม่แก้สิทธิ์ไฟล์ในเครื่อง)</string>
+    <string name="library_dir_system_protected_badge">ระบบ (ปกป้อง)</string>
+    <string name="library_dir_system_protected_note">โฟลเดอร์ระบบถาวร ไม่สามารถลบหรือปลดล็อกได้</string>
+    <string name="library_dir_locked_badge">ล็อกอยู่</string>
+    <string name="library_dir_locked_cannot_remove">โฟลเดอร์ \"%1$s\" ถูกล็อกอยู่ กรุณาปลดล็อกในหน้าแก้ไข (ดินสอ) ก่อนนำออก</string>
+    <string name="library_dir_system_cannot_remove">โฟลเดอร์ระบบ \"%1$s\" เป็นโฟลเดอร์หลักที่ได้รับการปกป้อง ไม่สามารถนำออกได้</string>
+
+    <!-- First-Launch Permission & Directory Setup -->
+    <string name="setup_root_folder_title">เลือกโฟลเดอร์หลักครั้งเดียว</string>
+    <string name="setup_root_folder_desc">TrueSeekr GeckoBrowser จะตรวจหา MangaFolder, CBZ Converter Path, Excluder Manga และ 2seekr-gecko Workspace ในตำแหน่งนี้ หากมีอยู่แล้วจะใช้โฟลเดอร์เดิม หากไม่พบจะสร้างเฉพาะโฟลเดอร์ที่ขาด Workspace แยกจากรุ่น WebView เดิมเพื่อป้องกันข้อมูลชนกัน</string>
+    <string name="setup_root_folder_button">เลือกโฟลเดอร์หลัก</string>
+    <string name="setup_root_folder_ready">ตรวจพบหรือสร้าง MangaFolder, CBZ Converter Path, Excluder Manga และ 2seekr-gecko Workspace เรียบร้อยแล้ว</string>
+    <string name="setup_root_folder_creation_failed">สร้างหรือเข้าถึงโฟลเดอร์ระบบไม่ครบ กรุณาตรวจสอบสิทธิ์ของโฟลเดอร์หลักแล้วลองอีกครั้ง</string>
+    <string name="workspace_settings_title">2seekr-gecko Workspace</string>
+    <string name="workspace_desc">เลือกโฟลเดอร์หลักเดียวกับที่วาง MangaFolder ระบบจะค้นหาหรือสร้างโฟลเดอร์ 2seekr-gecko ภายในนั้น (แยกจากโฟลเดอร์ 2seekr เดิมของรุ่น WebView) เพื่อเก็บ Settings, History, Bookmarks, Tabs และข้อมูล Comic เป็น JSON พร้อมโฟลเดอร์ Cache หน้าปก</string>
+    <string name="workspace_not_configured">ยังไม่ได้เชื่อมต่อ Workspace</string>
+    <string name="workspace_location">Workspace: %1$s</string>
+    <string name="workspace_choose">เลือกโฟลเดอร์หลักของ Workspace</string>
+    <string name="workspace_change">เปลี่ยนโฟลเดอร์หลักของ Workspace</string>
+    <string name="workspace_created_notice">ไม่พบโฟลเดอร์ 2seekr-gecko ในโฟลเดอร์ที่เลือก ระบบสร้างโฟลเดอร์ 2seekr-gecko ให้แล้วเพื่อใช้เป็น Workspace แยกสำหรับ TrueSeekr GeckoBrowser</string>
+    <string name="workspace_connected_notice">เชื่อมต่อ Workspace 2seekr-gecko แล้ว — บันทึกข้อมูลอัตโนมัติ</string>
+    <string name="setup_root_folder_ready_workspace_created">ตั้งค่าโฟลเดอร์หลักเรียบร้อยแล้ว — ไม่พบ 2seekr-gecko เดิม จึงสร้างโฟลเดอร์ 2seekr-gecko สำหรับเก็บ Workspace แยกให้แล้ว</string>
+    <string name="setup_title">ตั้งค่าโฟลเดอร์และสิทธิ์เริ่มต้น</string>
+    <string name="setup_subtitle">กรุณาเลือกโฟลเดอร์หลักทั้ง 3 ตำแหน่งด้วย Storage Access Framework เพื่อใช้งานคลังมังงะ การแปลงไฟล์ และระบบกู้คืนอย่างปลอดภัย</string>
+    <string name="setup_reconnect_subtitle">ตรวจพบว่าสิทธิ์เข้าถึงโฟลเดอร์บางส่วนขาดหายหรือถูกเพิกถอน กรุณาเชื่อมต่อโฟลเดอร์ที่จำเป็นใหม่ก่อนทำงานต่อ</string>
+    <string name="setup_notifications_title">การแจ้งเตือนการทำงานเบื้องหลัง</string>
+    <string name="setup_notifications_desc">Android 13+ ใช้สิทธิ์แจ้งเตือนเพื่อแสดงแถบความคืบหน้าของ Quick CBZ Converter และ Re-Fix เมื่อทำงานในพื้นหลัง (ไม่ขอสิทธิ์เข้าถึงไฟล์ทั้งหมดของเครื่อง)</string>
+    <string name="setup_notifications_granted">อนุญาตการแจ้งเตือนแล้ว</string>
+    <string name="setup_notifications_grant_button">อนุญาตการแจ้งเตือน</string>
+    <string name="setup_notifications_denied_note">ยังไม่ได้อนุญาตการแจ้งเตือน ระบบจะยังแปลงไฟล์ได้ แต่จะไม่แสดงการแจ้งเตือนบนแถบสถานะ</string>
+    <string name="setup_choose_folder_button">เลือกโฟลเดอร์</string>
+    <string name="setup_reconnect_folder_button">เชื่อมต่อใหม่</string>
+    <string name="setup_continue_button">เริ่มใช้งานแอป</string>
+    <string name="setup_continue_limited_button">เข้าสู่แอป (ยังไม่ตั้งค่า Excluder Manga)</string>
+    <string name="setup_required_hint">ต้องอนุญาตสิทธิ์ MangaFolder และ CBZ Converter Path ก่อนเข้าสู่หน้าหลัก (และต้องตั้งค่า Excluder Manga ก่อนใช้ Converter/Re-Fix)</string>
+
+    <!-- Quick CBZ Converter Queue, Multi-Folder, 3-Stage Delete & Excluder -->
+    <string name="qc_source_folders_section">Source Folders (%1$d)</string>
+    <string name="qc_source_folders_hint">แตะ + เพิ่มเข้าคิว หรือกดค้างแล้วลากมาวางใน Conversion Queue ด้านล่าง</string>
+    <string name="qc_queue_section">Conversion Queue (%1$d โฟลเดอร์)</string>
+    <string name="qc_queue_drop_hint">ลากโฟลเดอร์มาวางที่นี่ หรือแตะ \"เพิ่มเข้าคิว\"</string>
+    <string name="qc_add_to_queue">เพิ่มเข้าคิว</string>
+    <string name="qc_remove_from_queue">ออกจากคิว</string>
+    <string name="qc_scan_queue_button">สแกนโฟลเดอร์ในคิว (%1$d)</string>
+    <string name="qc_rescan_queue">กลับไปเลือกโฟลเดอร์ / คิว</string>
+    <string name="qc_ignored_files_note">ข้ามไฟล์ที่ไม่รองรับ (นอกเหนือจาก .zip, .pdf, .cbz) ออกอย่างปลอดภัย %1$d ไฟล์</string>
+    <string name="qc_delete_after_converted_label">Delete After Converted</string>
+    <string name="qc_delete_after_converted_desc">ลบไฟล์ต้นฉบับเฉพาะไฟล์ที่แปลงเป็น .cbz สำเร็จ ตรวจสอบโครงสร้าง ZIP และอ่านไฟล์ภาพปลายทางได้ครบเท่านั้น (ค่าเริ่มต้นปิด)</string>
+    <string name="qc_delete_approve_button">Approve</string>
+    <string name="qc_delete_approved_badge">ยืนยันครบ 3 ขั้นตอนแล้ว — จะลบเฉพาะไฟล์ต้นฉบับที่แปลงสำเร็จ</string>
+    <string name="qc_delete_stage1_title">ยืนยันการลบต้นฉบับ (ขั้นที่ 1/3)</string>
+    <string name="qc_delete_stage1_msg">การเปิดใช้ Delete After Converted อาจลบไฟล์ต้นฉบับออกจากเครื่องหลังแปลงเป็น .cbz สำเร็จ คุณต้องการดำเนินการต่อหรือไม่?</string>
+    <string name="qc_delete_stage2_title">ยืนยันการลบต้นฉบับ (ขั้นที่ 2/3)</string>
+    <string name="qc_delete_stage2_msg">ไฟล์ที่แปลงล้มเหลวจะไม่ถูกลบและจะถูกเก็บสำรองใน Excluder Manga เฉพาะไฟล์ที่ตรวจสอบปลายทางผ่านแล้วเท่านั้นจึงจะถูกลบ</string>
+    <string name="qc_delete_stage3_title">ยืนยันขั้นสุดท้าย (ขั้นที่ 3/3)</string>
+    <string name="qc_delete_stage3_msg">การลบไฟล์ต้นฉบับไม่สามารถย้อนกลับได้ กรุณายืนยันครั้งสุดท้ายเพื่อเปิดใช้การลบหลังแปลงสำหรับงานนี้</string>
+    <string name="qc_delete_proceed_button">ดำเนินการต่อ</string>
+    <string name="qc_delete_final_approve_button">ยืนยันเปิดใช้งานลบต้นฉบับ</string>
+    <string name="qc_folder_progress_label">โฟลเดอร์ %1$d / %2$d: %3$s (%4$d/%5$d)</string>
+    <string name="qc_remaining_count">คงเหลือ %1$d รายการ</string>
+    <string name="qc_excluder_saved_note">ย้าย/สำรองไปยัง Excluder Manga แล้ว (%1$s)</string>
+    <string name="qc_deleted_sources_count">ลบไฟล์ต้นฉบับที่แปลงและตรวจผ่านแล้ว %1$d ไฟล์</string>
+    <string name="qc_duplicate_job_running">มีงานแปลงหรือ Re-Fix กำลังทำงานอยู่แล้ว กรุณารอให้งานเดิมเสร็จสิ้น</string>
+
+    <!-- Automatic Batch Re-Fix -->
+    <string name="refix_button">Re-Fix</string>
+    <string name="refix_title">Re-Fix (กู้คืนจาก Excluder Manga)</string>
+    <string name="refix_subtitle">สแกนทุกโฟลเดอร์ระดับบนใน Excluder Manga อัตโนมัติ: 1 โฟลเดอร์ระดับบน = 1 ไฟล์ .cbz ไปยัง CBZ Converter Path</string>
+    <string name="refix_scanning">กำลังสแกน Excluder Manga (%1$d โฟลเดอร์)…</string>
+    <string name="refix_empty_excluder">ไม่พบโฟลเดอร์หรือไฟล์สำหรับกู้คืนใน Excluder Manga</string>
+    <string name="refix_start_button">เริ่ม Re-Fix ทั้งหมด (%1$d โฟลเดอร์)</string>
+    <string name="refix_progress">กำลังกู้คืนโฟลเดอร์ %1$d / %2$d…</string>
+    <string name="refix_cleanup_option">Delete source folders whose CBZ was successfully recovered</string>
+    <string name="refix_cleanup_desc">ปิดเป็นค่าเริ่มต้น — จะลบเฉพาะโฟลเดอร์ต้นฉบับระดับบนที่สร้าง .cbz และตรวจสอบภาพสำเร็จ 100% เท่านั้น (ไม่ลบโฟลเดอร์ที่ล้มเหลวหรือ Excluder Manga)</string>
+    <string name="refix_done_title">ผลการทำ Automatic Batch Re-Fix</string>
+    <string name="refix_cancelled_title">หยุดการทำ Re-Fix แล้ว</string>
+    <string name="refix_stat_folders">โฟลเดอร์ที่สแกน: %1$d • สำเร็จ: %2$d • ล้มเหลว: %3$d</string>
+    <string name="refix_stat_media">ภาพที่กู้คืน: %1$d • หน้า PDF ที่แปลง: %2$d • ไฟล์อ่านไม่ได้: %3$d</string>
+    <string name="refix_stat_deleted">ลบโฟลเดอร์ต้นฉบับที่กู้คืนสำเร็จแล้ว: %1$d โฟลเดอร์</string>
+    <string name="refix_zero_images_warning">ไม่พบภาพหรือหน้า PDF ที่อ่านได้ในโฟลเดอร์นี้ กรุณาตรวจสอบและลบด้วยตนเองหากไม่ต้องการ (ระบบจะไม่ลบอัตโนมัติ)</string>
+    <string name="refix_status_verified">%1$s — Verified</string>
+    <string name="refix_status_failed">%1$s — Failed: %2$s</string>
+    <string name="refix_summary_toast">Re-Fix: สำเร็จ %1$d โฟลเดอร์, ล้มเหลว %2$d โฟลเดอร์</string>
+    <string name="refix_excluder_source_label">ต้นทาง (FIXED): Excluder Manga — %1$s</string>
+    <string name="refix_discover_count">พบโฟลเดอร์ระดับบนใน Excluder Manga จำนวน %1$d โฟลเดอร์ (1 โฟลเดอร์ = 1 .cbz)</string>
+    <string name="refix_archive_size_limit_title">ขนาด Archive สูงสุด</string>
+    <string name="refix_archive_size_limit_desc">กำหนดขนาดสูงสุดของ CBZ/ZIP แต่ละไฟล์ รวมถึง ZIP ที่ซ้อนอยู่ ส่วนขนาดข้อมูลที่แตกออกมา จำนวน Entry และ Compression Ratio ยังมีขีดจำกัดป้องกันเหมือนเดิม</string>
+    <string name="refix_archive_size_limit_mb">%1$d MB</string>
+    <string name="refix_archive_size_limit_1gb">1 GB</string>
+    <string name="refix_folder_file_count">%1$d ไฟล์ภายในโฟลเดอร์</string>
+    <string name="refix_folder_media_breakdown">ภาพ: %1$d • หน้า PDF: %2$d • อ่านไม่ได้: %3$d</string>
+    <string name="refix_folder_source_deleted_badge">ลบโฟลเดอร์ต้นฉบับที่กู้คืนสำเร็จแล้ว</string>
+    <string name="refix_delete_verified_now_button">ลบเฉพาะโฟลเดอร์ต้นฉบับที่กู้คืนสำเร็จ</string>
+    <string name="refix_delete_verified_confirm_title">ยืนยันลบโฟลเดอร์ต้นฉบับที่กู้คืนสำเร็จ?</string>
+    <string name="refix_delete_verified_confirm_msg">ระบบจะลบเฉพาะโฟลเดอร์ระดับบนใน Excluder Manga ที่สร้างและตรวจสอบ .cbz สำเร็จแล้วเท่านั้น (ไม่ลบโฟลเดอร์ที่ล้มเหลวหรือ Excluder Manga)</string>
+
+    <!-- Background Work Notification -->
+    <string name="bg_work_channel_name">การทำงานพื้นหลัง (CBZ Converter &amp; Re-Fix)</string>
+    <string name="bg_work_channel_desc">แสดงความคืบหน้าของการแปลงไฟล์เป็น CBZ และการทำ Re-Fix ในพื้นหลัง</string>
+    <string name="bg_work_running_title">%1$s (%2$d/%3$d)</string>
+    <string name="bg_work_cancel_action">ยกเลิก</string>
+
+    <!-- Manga Library File Status Badges & Quick Converter Kind Badges -->
+    <string name="library_status_ready_to_read">Ready to Read</string>
+    <string name="library_status_awaiting_conversion">Awaiting Conversion</string>
+    <string name="library_status_valid_cbz">Valid CBZ</string>
+    <string name="library_status_needs_validation">Needs Validation</string>
+    <string name="library_status_failed">Failed</string>
+    <string name="qc_kind_cbz_relocate">CBZ • Relocate</string>
+    <string name="qc_kind_pdf_rasterize">PDF • Convert</string>
+    <string name="qc_kind_zip_convert">ZIP • Convert</string>
+
+    <!-- Excluder Manga Viewer -->
+    <string name="excluder_viewer_menu_item">Excluder Manga Viewer</string>
+    <string name="excluder_viewer_title">Excluder Manga Viewer</string>
+    <string name="excluder_viewer_not_configured">กรุณาตั้งค่าและอนุญาตสิทธิ์โฟลเดอร์ Excluder Manga ก่อนเปิดดู</string>
+    <string name="excluder_viewer_empty">ยังไม่มีรายการในโฟลเดอร์นี้</string>
+    <string name="excluder_viewer_empty_desc">ไฟล์หรือโฟลเดอร์ที่แปลงไม่สำเร็จจะถูกเก็บไว้ที่นี่เพื่อตรวจสอบหรือกู้คืนด้วย Re-Fix</string>
+    <string name="excluder_viewer_file_count">%1$d ไฟล์</string>
+    <string name="excluder_viewer_image_count">%1$d ภาพกู้ได้</string>
+    <string name="excluder_viewer_details_title">รายละเอียดรายการ</string>
+    <string name="excluder_viewer_delete_action">ลบรายการนี้</string>
+    <string name="excluder_viewer_delete_confirm_title">ยืนยันการลบรายการ?</string>
+    <string name="excluder_viewer_delete_confirm_msg">คุณต้องการลบ \"%1$s\" ออกจาก Excluder Manga หรือไม่? การลบนี้ไม่สามารถย้อนกลับได้</string>
+    <string name="excluder_viewer_deleted_toast">ลบ \"%1$s\" แล้ว</string>
+    <string name="excluder_viewer_delete_failed">ไม่สามารถลบ \"%1$s\" ได้</string>
+    <string name="excluder_viewer_preview_failed">ไม่สามารถเปิดดูภาพ \"%1$s\" ได้</string>
+    <string name="excluder_viewer_preview_loading">กำลังโหลดภาพตัวอย่าง…</string>
+    <string name="excluder_filter_all">All</string>
+    <string name="excluder_filter_recoverable">Recoverable</string>
+    <string name="excluder_filter_failed">Failed</string>
+    <string name="excluder_filter_partial_recovery">Partial Recovery</string>
+    <string name="excluder_filter_ready_for_refix">Ready for Re-Fix</string>
+    <string name="excluder_status_recoverable">Recoverable</string>
+    <string name="excluder_status_failed">Failed</string>
+    <string name="excluder_status_partial_recovery">Partial Recovery</string>
+    <string name="excluder_status_ready_for_refix">Ready for Re-Fix</string>
+    <string name="excluder_meta_size">ขนาดไฟล์</string>
+    <string name="excluder_meta_extension">นามสกุล</string>
+    <string name="excluder_meta_modified">แก้ไขล่าสุด</string>
+    <string name="excluder_meta_recoverable_images">จำนวนภาพที่กู้ได้</string>
+    <string name="excluder_meta_source_folder">โฟลเดอร์ต้นทาง</string>
+    <string name="excluder_meta_source_path">พาธสัมพัทธ์ต้นทาง</string>
+    <string name="excluder_meta_original_file">ชื่อไฟล์ต้นฉบับ</string>
+    <string name="excluder_meta_file_type">ประเภทไฟล์</string>
+    <string name="excluder_meta_failure_reason">สาเหตุที่ล้มเหลว</string>
+    <string name="excluder_meta_timestamp">เวลาบันทึก</string>
+    <string name="excluder_action_open_folder">เปิดดูไฟล์ภายในโฟลเดอร์</string>
+    <string name="excluder_action_preview_image">ดูภาพตัวอย่าง</string>
+    <string name="excluder_action_open_file">เปิดอ่านไฟล์</string>
+
+    <!-- Settings Redesign -->
+    <string name="settings_search_hint">ค้นหาการตั้งค่า (เช่น โฆษณา, แคช, มังงะ, เมนู)…</string>
+    <string name="settings_search_empty">ไม่พบการตั้งค่าที่ตรงกับ \"%1$s\"</string>
+    <string name="settings_search_clear_cd">ล้างคำค้นหา</string>
+    <string name="settings_status_overview_title">สถานะระบบโดยรวม</string>
+    <string name="settings_status_adblock_on">เปิด (%1$d ชุดกฎ)</string>
+    <string name="settings_status_adblock_off">ปิดอยู่</string>
+    <string name="settings_status_manga_ready">พร้อม (%1$d/3)</string>
+    <string name="settings_status_manga_attention">ต้องตรวจสอบ (%1$d/3)</string>
+    <string name="settings_status_cache_label">ขนาดแคช</string>
+    <string name="settings_status_cache_calculating">กำลังคำนวณ…</string>
+    <string name="settings_cat_general_title">ทั่วไป</string>
+    <string name="settings_cat_general_desc">หน้าแรก, เครื่องมือค้นหา, โหมดมืด</string>
+    <string name="settings_cat_appearance_title">หน้าตาและเมนู</string>
+    <string name="settings_cat_appearance_desc">รูปแบบเมนู, แอนิเมชัน, Custom Layout &amp; Design</string>
+    <string name="settings_cat_privacy_title">ความเป็นส่วนตัวและโฆษณา</string>
+    <string name="settings_cat_privacy_desc">กันโฆษณา, ป๊อปอัป, ชุดกฎฟิลเตอร์และกฎเฉพาะเว็บ</string>
+    <string name="settings_cat_manga_title">คลังมังงะ (CBZ)</string>
+    <string name="settings_cat_manga_desc">MangaFolder, CBZ Converter Path, Excluder Manga</string>
+    <string name="settings_cat_data_title">ข้อมูลและการสำรอง</string>
+    <string name="settings_cat_data_desc">สำรอง/นำเข้า .zip, ล้างแคชและข้อมูล</string>
+    <string name="settings_backup_included_title">ข้อมูลที่รวมอยู่ในไฟล์สำรอง (.zip)</string>
+    <string name="settings_backup_included_note">ไฟล์สำรองไม่รวมรหัสผ่าน คุกกี้ หรือโทเค็นส่วนตัว</string>
+    <string name="settings_backup_chip_history">ประวัติ</string>
+    <string name="settings_backup_chip_bookmarks">บุ๊กมาร์ก</string>
+    <string name="settings_backup_chip_tabs">แท็บและกลุ่ม</string>
+    <string name="settings_backup_chip_settings">การตั้งค่า &amp; ดีไซน์</string>
+    <string name="settings_backup_chip_dirs">โฟลเดอร์มังงะ</string>
+    <string name="settings_backup_chip_filters">ฟิลเตอร์โฆษณา</string>
+    <string name="settings_clear_cache_with_size">ล้างแคช (%1$s)</string>
+    <string name="settings_danger_zone_title">พื้นที่อันตราย (Danger Zone)</string>
+    <string name="settings_danger_zone_desc">ลบประวัติการเข้าชม แคช และคุกกี้ทั้งหมดออกจากอุปกรณ์ ไม่ลบไฟล์มังงะจริง</string>
+    <string name="settings_danger_hold_label">กดค้าง 1.5 วินาทีเพื่อล้างข้อมูลทั้งหมด</string>
+    <string name="settings_danger_hold_progress">กำลังยืนยัน… %1$d%%</string>
+    <string name="settings_danger_hold_hint">ปล่อยก่อนครบเวลาเพื่อยกเลิกอย่างปลอดภัย</string>
+    <string name="settings_theme_dark_label">โหมดมืด</string>
+    <string name="settings_theme_light_label">โหมดสว่าง</string>
+    <string name="settings_subtitle_brand">TrueSeekr Browser</string>
+
+    <!-- Compare & Delete -->
+    <string name="compare_delete_menu_item">Compare &amp; Delete</string>
+    <string name="compare_delete_title">Compare &amp; Delete</string>
+    <string name="compare_filter_exact">Exact Matches (%1$d)</string>
+    <string name="compare_filter_probable">Probable Matches (%1$d)</string>
+    <string name="compare_filter_inspection">Inspection (%1$d)</string>
+    <string name="compare_filter_no_match">No Match (%1$d)</string>
+    <string name="compare_status_exact">Exact Content Match</string>
+    <string name="compare_status_probable">Probable Match</string>
+    <string name="compare_status_inspection">Inspection Required</string>
+    <string name="compare_status_no_match">No Match</string>
+    <string name="compare_select_all_exact">เลือก Exact ทั้งหมด</string>
+    <string name="compare_delete_selected_button">ลบต้นฉบับ (%1$d)</string>
+    <string name="compare_delete_confirm_title">ยืนยันลบไฟล์ต้นฉบับ?</string>
+    <string name="compare_delete_confirm_msg">ระบบจะลบเฉพาะไฟล์ต้นฉบับที่เลือกใน MangaFolder จำนวน %1$d ไฟล์ หลังจากตรวจสอบซ้ำว่าไฟล์ CBZ ปลายทางยังเปิดอ่านได้และมีเนื้อหาตรงกัน 100%% เท่านั้น (ไม่ลบไฟล์ CBZ ใน CBZ Converter Path)</string>
+    <string name="compare_delete_confirm_action">ยืนยันลบต้นฉบับ</string>
+    <string name="compare_delete_summary_title">สรุปผลการลบไฟล์ต้นฉบับ</string>
+    <string name="compare_delete_summary_counts">ลบสำเร็จ: %1$d ไฟล์ • ล้มเหลว/ยกเลิก: %2$d ไฟล์</string>
+    <string name="compare_preview_button">ดูตัวอย่างเทียบ</string>
+    <string name="compare_preview_title">ตัวอย่างเปรียบเทียบหน้าแรก</string>
+    <string name="compare_preview_source_label">ต้นฉบับ (MangaFolder)</string>
+    <string name="compare_preview_dest_label">ปลายทาง (CBZ)</string>
+    <string name="compare_empty_filter">ไม่มีรายการในหมวดนี้</string>
+    <string name="compare_probable_safety_note">เพื่อความปลอดภัย ไม่อนุญาตให้ลบอัตโนมัติจากความคล้ายเพียงอย่างเดียว กรุณาตรวจสอบก่อน</string>
+    <string name="compare_rescan_action">สแกนใหม่</string>
+
+    <!-- Quick Move Failed File -->
+    <string name="quick_move_failed_menu_item">Quick Move Failed File</string>
+    <string name="quick_move_failed_title">Quick Move Failed File</string>
+    <string name="quick_move_failed_disabled_excluder">ไม่สามารถใช้ใน Excluder Manga ได้</string>
+    <string name="quick_move_failed_disabled_inaccessible">ไม่สามารถเข้าถึงโฟลเดอร์นี้ได้</string>
+    <string name="quick_move_failed_summary_header">โฟลเดอร์ที่สแกน: %1$s</string>
+    <string name="quick_move_failed_counts">สแกนแล้ว: %1$d ไฟล์ • เสียหาย: %2$d ไฟล์</string>
+    <string name="quick_move_failed_skipped_io">ข้ามเนื่องจากปัญหาสิทธิ์/I/O: %1$d ไฟล์</string>
+    <string name="quick_move_failed_none_found">ไม่พบไฟล์ที่เสียหายในโฟลเดอร์นี้</string>
+    <string name="quick_move_failed_confirm_action">ย้ายไป Excluder Manga (%1$d)</string>
+    <string name="quick_move_failed_result_title">สรุปการย้ายไฟล์เสีย</string>
+    <string name="quick_move_failed_result_counts">ย้ายสำเร็จ: %1$d ไฟล์ • ล้มเหลว: %2$d ไฟล์</string>
+
+    <!-- Multi-select, Move & Create As Series (CAS) -->
+    <string name="library_multiselect_cd">โหมดเลือกหลายไฟล์ CBZ</string>
+    <string name="library_multiselect_count">เลือก %1$d CBZ</string>
+    <string name="library_multiselect_select_all">เลือก CBZ ทั้งหมด</string>
+    <string name="library_multiselect_move">Move</string>
+    <string name="library_multiselect_cas">CAS</string>
+    <string name="library_multiselect_cancel">ยกเลิก</string>
+    <string name="library_move_dialog_title">ย้ายไปโฟลเดอร์ซีรีส์ (Move)</string>
+    <string name="library_move_dialog_subtitle">เลือกโฟลเดอร์ซีรีส์ปลายทางสำหรับ %1$d ไฟล์ CBZ (อัปเดตเฉพาะ Series ใน ComicInfo.xml)</string>
+    <string name="library_move_no_folders">ยังไม่มีโฟลเดอร์ซีรีส์ในรากที่เข้าถึงได้ กรุณาใช้ Create As Series หรือเชื่อมต่อโฟลเดอร์</string>
+    <string name="library_cas_dialog_title">Create As Series (CAS)</string>
+    <string name="library_cas_dialog_subtitle">สร้างโฟลเดอร์ซีรีส์ใหม่และคัดลอก %1$d ไฟล์ CBZ เข้าไปพร้อมอัปเดต Series ใน ComicInfo.xml</string>
+    <string name="library_cas_name_label">ชื่อซีรีส์ใหม่</string>
+    <string name="library_cas_name_hint">เช่น One Piece</string>
+    <string name="library_cas_root_label">เลือกโฟลเดอร์รากปลายทาง</string>
+    <string name="library_cas_confirm_create">สร้าง Series</string>
+    <string name="cas_preparing">กำลังตรวจสอบไฟล์และเตรียม CAS…</string>
+    <string name="cas_delete_source_after_title">Delete Source After CAS</string>
+    <string name="cas_delete_source_after_hint">ลบไฟล์ต้นฉบับหลังจากไฟล์ปลายทางผ่านการตรวจสอบแล้วเท่านั้น หากไม่เลือก ระบบจะเก็บต้นฉบับไว้</string>
+    <string name="library_cas_merge_existing">ย้ายรวมเข้าโฟลเดอร์เดิม</string>
+    <string name="library_conflict_title">พบชื่อไฟล์ซ้ำในปลายทาง</string>
+    <string name="library_conflict_msg">ในซีรีส์ \"%1$s\" มีไฟล์ \"%2$s\" อยู่แล้ว กรุณาเลือกวิธีจัดการ</string>
+    <string name="library_conflict_rename">เปลี่ยนชื่อ (%1$s)</string>
+    <string name="library_conflict_skip">ข้ามไฟล์นี้</string>
+    <string name="library_conflict_apply_all">ใช้ตัวเลือกนี้กับไฟล์ที่เหลือ</string>
+    <string name="library_batch_summary_title">สรุปผล %1$s</string>
+    <string name="library_batch_summary_dest">ซีรีส์ปลายทาง: %1$s</string>
+    <string name="library_batch_summary_counts">สำเร็จ: %1$d • ล้มเหลว: %2$d • ข้าม: %3$d</string>
+    <string name="library_batch_processing_title">กำลังดำเนินการ (%1$d/%2$d)</string>
+    <string name="library_open_saf_folder">เลือกโฟลเดอร์ผ่านระบบ (SAF)</string>
+    <!-- Global Process Center -->
+    <string name="pc_title">Process Center</string>
+    <string name="pc_subtitle_active">%1$d active task(s) running</string>
+    <string name="pc_subtitle_idle">No active background tasks</string>
+    <string name="pc_capsule_active_multi">%1$d tasks active</string>
+    <string name="pc_capsule_attention">Needs review</string>
+    <string name="pc_capsule_completed">%1$d done</string>
+    <string name="pc_capsule_idle">Processes</string>
+    <string name="pc_capsule_running">Running…</string>
+    <string name="pc_status_needs_attention">Needs Attention</string>
+    <string name="pc_tab_active">Active</string>
+    <string name="pc_tab_logs">Logs</string>
+    <string name="pc_tab_history">History</string>
+    <string name="pc_active_empty">All caught up — no running tasks</string>
+    <string name="pc_hide_note">Hiding or closing this panel never cancels tasks</string>
+    <string name="pc_action_expand">Expand Process Center</string>
+    <string name="pc_action_minimize">Minimize panel</string>
+    <string name="pc_action_hide">Hide floating capsule</string>
+    <string name="pc_action_pause">Pause</string>
+    <string name="pc_action_resume">Resume</string>
+    <string name="pc_action_continue">Continue</string>
+    <string name="pc_action_cancel_job">Cancel Job</string>
+    <string name="pc_action_keep_running">Keep Running</string>
+    <string name="pc_action_view_logs">View Logs</string>
+    <string name="pc_action_view_report">Report</string>
+    <string name="pc_action_clear">Clear</string>
+    <string name="pc_action_clear_search">Clear search</string>
+    <string name="pc_action_clear_job_filter">Clear job filter</string>
+    <string name="pc_cancel_confirm_title">Cancel background job?</string>
+    <string name="pc_cancel_confirm_body">Stop \"%1$s\" safely after the current step? Files already verified will not be lost.</string>
+    <string name="pc_logs_search_hint">Search logs, file, Job ID, result…</string>
+    <string name="pc_logs_debug_toggle">Debug</string>
+    <string name="pc_logs_export">Export activity logs</string>
+    <string name="pc_logs_clear_finished">Clear finished logs</string>
+    <string name="pc_logs_empty">No matching activity logs</string>
+    <string name="pc_logs_clear_confirm_title">Clear finished activity logs?</string>
+    <string name="pc_logs_clear_confirm_body">Logs belonging to active or Needs Attention jobs will be preserved.</string>
+    <string name="pc_logs_export_success">Activity logs exported</string>
+    <string name="pc_logs_export_failed">Could not export activity logs</string>
+    <string name="pc_history_count">%1$d recorded job(s)</string>
+    <string name="pc_history_empty">No completed job history yet</string>
+    <string name="pc_history_clear_finished">Clear history</string>
+    <string name="pc_history_clear_confirm_title">Clear finished job history?</string>
+    <string name="pc_history_clear_confirm_body">Active and Needs Attention jobs will be preserved.</string>
+    <string name="pc_settings_title">Global Process Center</string>
+    <string name="pc_settings_enabled">Enable floating Process Center</string>
+    <string name="pc_settings_enabled_desc">Show background job progress, logs, and history</string>
+    <string name="pc_settings_idle_capsule">Show capsule when idle</string>
+    <string name="pc_settings_idle_capsule_desc">Keep quick-access floating capsule visible with no active tasks</string>
+    <string name="pc_settings_glass">Glass panel style</string>
+    <string name="pc_settings_glass_desc">Translucent glass surface (off uses existing theme surface)</string>
+    <string name="pc_settings_compact">Compact row density</string>
+    <string name="pc_settings_compact_desc">Fit more jobs and terminal log rows on screen</string>
+    <string name="pc_settings_auto_collapse">Auto-collapse on complete</string>
+    <string name="pc_settings_auto_collapse_desc">Collapse panel to capsule when all jobs finish cleanly</string>
+    <string name="pc_settings_completed_count">Show completed count in capsule</string>
+    <string name="pc_settings_completed_count_desc">Display finished job count when idle</string>
+    <string name="pc_settings_animations">Smooth widget animations</string>
+    <string name="pc_settings_animations_desc">Animate Mini Process Widget and Process Center transitions</string>
+    <string name="pc_settings_retention">Log retention: %1$d days</string>
+    <string name="pc_settings_open_now">Open Process Center</string>
+    <string name="pc_settings_integrated_enabled">Enable Process Center</string>
+    <string name="pc_settings_integrated_desc">Manage background jobs, queue, logs, and history from bottom navigation</string>
+    <string name="pc_widget_mode_label">Mini Process Widget Size</string>
+    <string name="pc_widget_mode_compact">Compact</string>
+    <string name="pc_widget_mode_standard">Standard</string>
+    <string name="pc_widget_mode_expanded">Expanded</string>
+    <string name="pc_widget_mode_hint">Preview how the integrated widget fits inside its navigation slot.</string>
+    <string name="pc_widget_status_idle">No active jobs</string>
+    <string name="pc_widget_status_running">%1$s, %2$d%%</string>
+    <string name="pc_widget_status_indeterminate">%1$s, running</string>
+    <string name="pc_widget_status_completed">%1$s completed</string>
+    <string name="pc_widget_status_warning">Needs attention</string>
+    <string name="pc_widget_status_error">Job error</string>
+    <string name="pc_widget_sample_job">Convert</string>
+    <string name="pc_tab_queue">Queue</string>
+    <string name="pc_queue_empty">No queued jobs waiting</string>
+    <string name="pc_badge_active_one">1 active job</string>
+    <string name="pc_badge_active_multi">%1$d active jobs</string>
+    <string name="pc_badge_warning">Needs attention or warnings</string>
+    <string name="pc_badge_error">Unread process errors</string>
+    <string name="nav_action_tab_groups">Tab Groups</string>
+    <string name="nav_action_process_center">Process Center</string>
+    <string name="nav_action_process_logs">Process Logs</string>
+    <string name="nav_action_recent_pages">Recent Pages</string>
+    <string name="nav_action_none">None</string>
+    <string name="nav_profile_section">Navigation Profiles</string>
+    <string name="nav_profile_default">Default</string>
+    <string name="nav_profile_reading">Reading</string>
+    <string name="nav_profile_custom">Custom</string>
+    <string name="nav_profile_restore_default">Restore Default</string>
+    <string name="nav_profile_hint">Profiles save independently — switching never overwrites your Custom layout.</string>
+    <string name="nav_preview_title">Live Bar Preview</string>
+    <string name="nav_preview_hint">Tap a button to configure its Short Press and Long Press actions. Long Press is disabled in Edit Mode.</string>
+    <string name="nav_editor_selected">Selected: %1$s</string>
+    <string name="nav_editor_position">Position %1$d of %2$d</string>
+    <string name="nav_editor_move_left">Move left</string>
+    <string name="nav_editor_move_right">Move right</string>
+    <string name="nav_editor_short_press">Short Press Action</string>
+    <string name="nav_editor_long_press">Long Press Action</string>
+    <string name="nav_editor_preview_tap">Tap = %1$s</string>
+    <string name="nav_editor_preview_hold">Hold = %1$s</string>
+    <string name="nav_editor_haptics">Haptic feedback on Long Press</string>
+    <string name="nav_editor_haptics_desc">Subtle vibration when a secondary hold action triggers</string>
+    <string name="nav_editor_hold_indicator">Hold progress indicator</string>
+    <string name="nav_editor_hold_indicator_desc">Show a circular ring while holding a button</string>
+    <string name="nav_app_icon_menu_cd">TrueSeekr menu</string>
+
+    <!-- Background Work & Initial Setup Import Backup -->
+    <string name="bg_work_run_in_background">Run in background</string>
+    <string name="setup_import_backup_title">มีไฟล์สำรองข้อมูลอยู่แล้ว?</string>
+    <string name="setup_import_backup_desc">นำเข้าไฟล์สำรอง (.zip หรือ .json) เพื่อกู้คืนการตั้งค่า แท็บ บุ๊กมาร์ก และรายการโฟลเดอร์ได้ทันที</string>
+    <string name="setup_import_backup_button">Import Backup</string>
+
+    <!-- Manga Image Enhancer -->
+    <string name="library_multiselect_enhance">Enhance</string>
+    <string name="enhancer_title">Manga Image Enhancer</string>
+    <string name="enhancer_subtitle">Offline CBZ upscaling &amp; line-art cleanup</string>
+    <string name="enhancer_entry_settings_title">Manga Image Enhancer</string>
+    <string name="enhancer_entry_settings_desc">Offline upscaling, hardware check, models &amp; enhancement presets</string>
+    <string name="enhancer_capabilities_title">Device Capabilities</string>
+    <string name="enhancer_models_title">Engines &amp; Model Manager</string>
+    <string name="enhancer_presets_title">Presets &amp; Settings</string>
+    <string name="enhancer_queue_title">Queue &amp; Candidates</string>
+    <string name="enhancer_start_button">Start Enhancement (%1$d CBZ)</string>
+    <string name="enhancer_preview_title">Before / After Comparison</string>
+    <string name="enhancer_preview_before">Before</string>
+    <string name="enhancer_preview_after">After</string>
+    <string name="enhancer_replace_original">Replace Original</string>
+    <string name="enhancer_keep_original">Keep Original</string>
+    <string name="enhancer_replace_confirm_title">Replace original CBZ?</string>
+    <string name="enhancer_replace_confirm_body">\"%1$s\" will be verified via SHA-256 and backed up before replacing the original archive. You can cancel to keep the original untouched.</string>
+    <string name="enhancer_open_process_center">Process Center</string>
+    <string name="pc_action_retry">Retry</string>
+
+    <!-- Patch 1: Tab Restore & Re-Fix Diagnostics -->
+    <string name="tabs_restore_closed_cd">New tab (hold to restore closed tab)</string>
+    <string name="tabs_restore_empty">No recently closed tabs</string>
+    <string name="tabs_restored_msg">Restored: %1$s</string>
+    <string name="refix_summary_breakdown">Supported: %1$d • Unsupported: %2$d • Corrupted: %3$d</string>
+    <string name="refix_root_files_group">(Root Files)</string>
+
+    <!-- Patch 2: Advanced Ad/Popup Blocking -->
+    <string name="adblock_mode_title">Blocking Protection Mode</string>
+    <string name="adblock_mode_balanced">Balanced</string>
+    <string name="adblock_mode_aggressive">Aggressive</string>
+    <string name="adblock_mode_maximum">Maximum</string>
+    <string name="adblock_mode_balanced_desc">Blocks ads, trackers, and unrequested popups while allowing normal redirects</string>
+    <string name="adblock_mode_aggressive_desc">Recommended: blocks ads, trackers, popups, aggressive redirects, and unwanted external schemes</string>
+    <string name="adblock_mode_maximum_desc">Strictest protection: blocks nearly all new windows, redirects, and third-party trackers</string>
+    <string name="adblock_filter_frequency_title">Filter Update Frequency</string>
+    <string name="adblock_filter_freq_daily">Daily</string>
+    <string name="adblock_filter_freq_weekly">Weekly</string>
+    <string name="adblock_filter_freq_manual">Manual</string>
+    <string name="adblock_blocking_log_title">Recent Blocking Log</string>
+    <string name="adblock_blocking_log_empty">No blocked events recorded yet</string>
+    <string name="adblock_blocking_log_clear">Clear log</string>
+    <string name="adblock_cosmetic_filtering">Cosmetic Element Filtering</string>
+    <string name="adblock_tracking_protection">Tracking Protection</string>
+    <string name="adblock_redirect_blocking">Redirect Blocking</string>
+    <string name="adblock_external_app_blocking">Block External App Launches</string>
+
+    <!-- Patch 2: Integrated Media Player -->
+    <string name="nav_action_media_player">Media Player</string>
+    <string name="media_player_title">Media Player</string>
+    <string name="media_player_idle">No Media Playing</string>
+    <string name="media_player_idle_desc">Start audio or video inside a browser tab to control playback here. DRM-protected or custom MSE streams may remain controlled by the webpage itself.</string>
+    <string name="media_player_play">Play</string>
+    <string name="media_player_pause">Pause</string>
+    <string name="media_player_prev">Previous</string>
+    <string name="media_player_next">Next</string>
+    <string name="media_player_stop">Stop</string>
+    <string name="media_player_open_source_tab">Source Tab</string>
+    <string name="media_player_pip">Picture-in-Picture</string>
+    <string name="media_player_speed">Speed: %1$s</string>
+    <string name="media_player_queue">Playback Queue</string>
+    <string name="media_player_queue_empty">Queue is empty</string>
+    <string name="media_player_error_prefix">Playback error: %1$s</string>
+    <string name="media_player_settings_title">Media Player Settings</string>
+    <string name="media_player_auto_detect">Auto-detect browser media</string>
+    <string name="media_player_background_play">Continue playback in background</string>
+    <string name="media_player_mini_controls">Show controls in Mini Player</string>
+    <string name="media_player_limitations_note">Platform note: Media playback uses Mozilla GeckoView native MediaSession and HTML5 media. Encrypted DRM (Widevine) and some restricted players depend on site policies and device codec support.</string>
+
+    <!-- Patch 2: Modular Navigation Widgets -->
+    <string name="nav_display_mode_label">Display Style</string>
+    <string name="nav_display_mode_icon_only">Icon Only</string>
+    <string name="nav_display_mode_mini_widget">Mini Widget</string>
+    <string name="nav_display_mode_process_bar">Process Bar</string>
+    <string name="nav_display_mode_combined">Combined Widget</string>
+    <string name="nav_widget_idle_process">No Active Process</string>
+    <string name="nav_widget_idle_media">No Media Playing</string>
+    <string name="nav_widget_idle_generic">Idle</string>
+
+    <!-- Patch 3: CBZ Duplicate Scanner & CAS Protection -->
+    <string name="dup_scanner_button">Duplicate Scanner</string>
+    <string name="dup_scanner_title">CBZ Duplicate Scanner</string>
+    <string name="dup_scanner_subtitle">Scans strictly inside CBZ Converter Path only</string>
+    <string name="dup_scanner_scanning">Scanning CBZ files (%1$d/%2$d)…</string>
+    <string name="dup_scanner_empty">No duplicate CBZ files found</string>
+    <string name="dup_scanner_group_exact_content">Exact File Content</string>
+    <string name="dup_scanner_group_page_content">Matching Page Content</string>
+    <string name="dup_scanner_group_exact_filename">Exact Filename Pattern</string>
+    <string name="dup_scanner_group_visual_similarity">Visual Similarity (Review)</string>
+    <string name="dup_scanner_group_similar_filename">Similar Filename (Review)</string>
+    <string name="dup_scanner_delete_selected">Delete Selected (%1$d)</string>
+    <string name="dup_scanner_confirm_delete_title">Delete selected duplicate CBZ files?</string>
+    <string name="dup_scanner_confirm_delete_body">Each selected file will be re-verified before deletion. You will keep at least one copy untouched.</string>
+    <string name="dup_scanner_recovery_summary">Deleted %1$d file(s) • Reclaimed %2$s • Failed %3$d</string>
+    <string name="dup_scanner_rescan">Rescan</string>
+    <string name="dup_scanner_potential_badge">Potential — manual review required</string>
+    <string name="dup_scanner_exact_badge">Exact Match</string>
+    <string name="dup_scanner_keep">Keep</string>
+    <string name="dup_scanner_delete">Delete</string>
+    <string name="dup_scanner_compare">Compare</string>
+    <string name="dup_scanner_compare_title">Compare CBZ Pages</string>
+    <string name="cas_dup_warning_title">Possible Duplicates Detected</string>
+    <string name="cas_dup_warning_body">Found %1$d possible duplicate(s) in your selection or existing CBZ Converter Path. Originals are never automatically deleted or discarded.</string>
+    <string name="cas_dup_continue">Proceed Anyway</string>
+    <string name="duplicate_manager_title">Duplicate Manager</string>
+    <string name="cas_post_prompt_title">Open Duplicate Manager?</string>
+    <string name="cas_post_prompt_body">Series creation finished. Would you like to scan CBZ Converter Path in Duplicate Manager now?</string>
+    <string name="cas_post_prompt_scan">Open Duplicate Manager</string>
+    <string name="cas_post_prompt_later">Later</string>
+    <!-- Firefox WebExtensions Manager -->
+    <string name="nav_action_extensions">Extensions</string>
+    <string name="extensions_title">Firefox Extensions</string>
+    <string name="extensions_subtitle">Mozilla GeckoView WebExtensions Manager</string>
+</resources>

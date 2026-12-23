@@ -1,0 +1,216 @@
+package com.example.browser.engine
+
+import android.content.Context
+import android.util.Log
+import com.example.manga.InterceptedImageRegistry
+import org.json.JSONObject
+import org.mozilla.geckoview.ContentBlocking
+import org.mozilla.geckoview.GeckoRuntime
+import org.mozilla.geckoview.GeckoRuntimeSettings
+import org.mozilla.geckoview.StorageController
+import org.mozilla.geckoview.WebExtension
+import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicBoolean
+
+/**
+ * Singleton owner of the Mozilla [GeckoRuntime] process for TrueSeekr GeckoBrowser.
+ * Also manages the internal built-in bridge WebExtension (`trueseekr_bridge`)
+ * used strictly for manga page scanning, cosmetic hide rules, and media fallback.
+ */
+object GeckoRuntimeProvider {
+    private const val TAG = "GeckoRuntimeProvider"
+    const val GECKOVIEW_VERSION = "162.0.20261218144139"
+    const val GECKOVIEW_CHANNEL = "Release (Stable)"
+    private const val BRIDGE_EXTENSION_URI = "resource://android/assets/trueseekr_bridge/"
+    private const val BRIDGE_EXTENSION_ID = "trueseekr-bridge@eteroverseer.internal"
+    private const val BRIDGE_NATIVE_APP = "trueseekr_bridge"
+
+    @Volatile
+    private var runtime: GeckoRuntime? = null
+
+    @Volatile
+    private var bridgeExtension: WebExtension? = null
+
+    @Volatile
+    private var bridgePort: WebExtension.Port? = null
+
+    private val bridgeInstalled = AtomicBoolean(false)
+    private val pendingEvalCallbacks = ConcurrentHashMap<String, (String?) -> Unit>()
+
+    fun getOrCreate(context: Context): GeckoRuntime {
+        runtime?.let { return it }
+        return synchronized(this) {
+            runtime?.let { return@synchronized it }
+            val appContext = context.applicationContext
+            val blockingSettings = ContentBlocking.Settings.Builder()
+                .antiTracking(
+                    ContentBlocking.AntiTracking.DEFAULT or
+                        ContentBlocking.AntiTracking.STP,
+                )
+                .safeBrowsing(ContentBlocking.SafeBrowsing.DEFAULT)
+                .cookieBehavior(ContentBlocking.CookieBehavior.ACCEPT_NON_TRACKERS)
+                .enhancedTrackingProtectionLevel(ContentBlocking.EtpLevel.DEFAULT)
+                .build()
+
+            val settings = GeckoRuntimeSettings.Builder()
+                .javaScriptEnabled(true)
+                .webFontsEnabled(true)
+                .automaticFontSizeAdjustment(true)
+                .aboutConfigEnabled(false)
+                .consoleOutput(false)
+                .debugLogging(false)
+                .contentBlocking(blockingSettings)
+                .build()
+
+            val created = GeckoRuntime.create(appContext, settings)
+            runtime = created
+            installBuiltInBridge(created)
+            created
+        }
+    }
+
+    fun getIfCreated(): GeckoRuntime? = runtime
+
+    private fun installBuiltInBridge(geckoRuntime: GeckoRuntime) {
+        if (!bridgeInstalled.compareAndSet(false, true)) return
+        try {
+            geckoRuntime.webExtensionController
+                .installBuiltIn(BRIDGE_EXTENSION_URI)
+                .accept(
+                    { ext ->
+                        if (ext != null) {
+                            bridgeExtension = ext
+                            attachBridgePortDelegate(ext)
+                            Log.i(TAG, "Built-in TrueSeekr Gecko bridge installed: ${ext.id}")
+                        }
+                    },
+                    { err ->
+                        bridgeInstalled.set(false)
+                        Log.w(TAG, "Failed to install built-in bridge extension", err)
+                    },
+                )
+        } catch (t: Throwable) {
+            bridgeInstalled.set(false)
+            Log.w(TAG, "installBuiltIn unavailable in this runtime environment", t)
+        }
+    }
+
+    private fun attachBridgePortDelegate(extension: WebExtension) {
+        val portDelegate = object : WebExtension.PortDelegate {
+            override fun onPortMessage(message: Any, port: WebExtension.Port) {
+                val json = when (message) {
+                    is JSONObject -> message
+                    is String -> runCatching { JSONObject(message) }.getOrNull()
+                    else -> null
+                } ?: return
+
+                when (json.optString("type")) {
+                    "evalResult" -> {
+                        val reqId = json.optString("requestId")
+                        val callback = pendingEvalCallbacks.remove(reqId) ?: return
+                        if (json.has("error") && !json.isNull("error")) {
+                            callback(null)
+                        } else {
+                            callback(if (json.isNull("result")) null else json.optString("result"))
+                        }
+                    }
+
+                    "imageRequest" -> {
+                        val imageUrl = json.optString("url")
+                        val docUrl = json.optString("documentUrl")
+                        if (imageUrl.isNotBlank()) {
+                            InterceptedImageRegistry.recordServiceWorkerRequest(imageUrl, docUrl)
+                        }
+                    }
+                }
+            }
+
+            override fun onDisconnect(port: WebExtension.Port) {
+                if (bridgePort === port) {
+                    bridgePort = null
+                }
+            }
+        }
+
+        val messageDelegate = object : WebExtension.MessageDelegate {
+            override fun onConnect(port: WebExtension.Port) {
+                bridgePort = port
+                port.setDelegate(portDelegate)
+            }
+        }
+
+        extension.setMessageDelegate(messageDelegate, BRIDGE_NATIVE_APP)
+    }
+
+    fun evaluateScriptViaBridge(script: String, callback: ((String?) -> Unit)? = null) {
+        val port = bridgePort
+        if (port == null) {
+            callback?.invoke(null)
+            return
+        }
+        val requestId = UUID.randomUUID().toString()
+        if (callback != null) {
+            pendingEvalCallbacks[requestId] = callback
+        }
+        try {
+            val payload = JSONObject()
+                .put("type", "eval")
+                .put("requestId", requestId)
+                .put("script", script)
+            port.postMessage(payload)
+        } catch (t: Throwable) {
+            pendingEvalCallbacks.remove(requestId)
+            callback?.invoke(null)
+        }
+    }
+
+    fun injectCssViaBridge(css: String) {
+        val port = bridgePort ?: return
+        try {
+            val payload = JSONObject()
+                .put("type", "injectCss")
+                .put("css", css)
+            port.postMessage(payload)
+        } catch (_: Throwable) {
+        }
+    }
+
+    fun clearData(
+        clearCookies: Boolean = true,
+        clearCache: Boolean = true,
+        clearSiteData: Boolean = true,
+        onComplete: ((Boolean) -> Unit)? = null,
+    ) {
+        val rt = runtime
+        if (rt == null) {
+            onComplete?.invoke(true)
+            return
+        }
+        var flags = 0L
+        if (clearCookies) flags = flags or StorageController.ClearFlags.COOKIES
+        if (clearCache) flags = flags or StorageController.ClearFlags.ALL_CACHES
+        if (clearSiteData) {
+            flags = flags or
+                StorageController.ClearFlags.SITE_DATA or
+                StorageController.ClearFlags.DOM_STORAGES
+        }
+        if (flags == 0L) {
+            onComplete?.invoke(true)
+            return
+        }
+        rt.storageController.clearData(flags).accept(
+            { onComplete?.invoke(true) },
+            { err ->
+                Log.w(TAG, "Failed clearing GeckoView storage data", err)
+                onComplete?.invoke(false)
+            },
+        )
+    }
+
+    fun setJavaScriptEnabled(enabled: Boolean) {
+        runtime?.settings?.javaScriptEnabled = enabled
+    }
+
+    fun isBuiltInBridgeId(extensionId: String): Boolean = extensionId == BRIDGE_EXTENSION_ID
+}
