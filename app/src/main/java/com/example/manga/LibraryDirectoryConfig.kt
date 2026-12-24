@@ -337,7 +337,7 @@ object LibraryDirectoryManager {
     }
 
     fun browsableEntries(config: LibraryDirectoryConfig): List<LibraryDirectoryEntry> =
-        config.entries
+        config.entries.filterNot { it.defaultKind == DefaultDirectoryKind.EXCLUDER_MANGA }
 
     fun customSourceEntries(config: LibraryDirectoryConfig): List<LibraryDirectoryEntry> =
         config.entries.filter { !it.isSystemProtected }

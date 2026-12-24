@@ -284,10 +284,6 @@ fun ExtensionManagerScreen(
                 detailItem = null
                 onOpenUrlInBrowser(url)
             },
-            onOptions = {
-                detailItem = null
-                manager.openOptionsPage(item.id)
-            },
             onUpdate = {
                 detailItem = null
                 manager.updateExtension(item.id)
@@ -342,7 +338,7 @@ fun ExtensionManagerScreen(
 }
 
 @Composable
-private fun InstalledExtensionsList(
+internal fun InstalledExtensionsList(
     items: List<InstalledExtensionItem>,
     onToggle: (String, Boolean) -> Unit,
     onDetails: (InstalledExtensionItem) -> Unit,
@@ -490,7 +486,10 @@ private fun InstalledExtensionsList(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
                             IconButton(
                                 onClick = { onDetails(ext) },
                                 modifier = Modifier.testTag("ext_details_${ext.id}"),
@@ -500,33 +499,40 @@ private fun InstalledExtensionsList(
                                     contentDescription = "Extension details and permissions",
                                 )
                             }
-                            IconButton(
-                                onClick = { onOptions(ext) },
-                                enabled = ext.hasOptionsPage,
-                                modifier = Modifier.testTag("ext_settings_${ext.id}"),
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.Settings,
-                                    contentDescription = if (ext.hasOptionsPage) {
-                                        "Open extension settings"
-                                    } else {
-                                        "No options page available"
-                                    },
-                                    tint = if (ext.hasOptionsPage) {
-                                        MaterialTheme.colorScheme.onSurface
-                                    } else {
-                                        MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.38f)
-                                    },
-                                )
-                            }
-                            if (ext.toolbarAction != null) {
-                                Spacer(modifier = Modifier.width(4.dp))
-                                TextButton(
-                                    onClick = { onTriggerPopup(ext) },
-                                    enabled = ext.enabled && ext.toolbarAction.isEnabled,
-                                    modifier = Modifier.testTag("ext_open_action_${ext.id}"),
-                                ) {
-                                    Text("Open")
+                            when (val primary = ExtensionActionPolicy.resolvePrimaryAction(ext)) {
+                                is ExtensionPrimaryAction.OpenAction -> {
+                                    TextButton(
+                                        onClick = { onTriggerPopup(ext) },
+                                        enabled = primary.enabled,
+                                        modifier = Modifier.testTag("ext_primary_action_${ext.id}"),
+                                    ) {
+                                        Text(primary.label)
+                                    }
+                                }
+                                is ExtensionPrimaryAction.OpenSettings -> {
+                                    TextButton(
+                                        onClick = { onOptions(ext) },
+                                        enabled = primary.enabled,
+                                        modifier = Modifier.testTag("ext_primary_action_${ext.id}"),
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Settings,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(16.dp),
+                                        )
+                                        Spacer(modifier = Modifier.width(4.dp))
+                                        Text(primary.label)
+                                    }
+                                }
+                                is ExtensionPrimaryAction.Unavailable -> {
+                                    Text(
+                                        text = primary.message,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier
+                                            .padding(horizontal = 6.dp)
+                                            .testTag("ext_primary_unavailable_${ext.id}"),
+                                    )
                                 }
                             }
                         }
@@ -975,7 +981,6 @@ private fun ExtensionDetailsDialog(
     item: InstalledExtensionItem,
     onDismiss: () -> Unit,
     onOpenHomepage: (String) -> Unit,
-    onOptions: () -> Unit,
     onUpdate: () -> Unit,
     onUninstall: () -> Unit,
 ) {
@@ -1007,11 +1012,6 @@ private fun ExtensionDetailsDialog(
                 item.homepageUrl?.takeIf { it.startsWith("http") }?.let { home ->
                     TextButton(onClick = { onOpenHomepage(home) }) {
                         Text("Open Homepage")
-                    }
-                }
-                if (item.hasOptionsPage) {
-                    TextButton(onClick = onOptions) {
-                        Text("Open Options Page")
                     }
                 }
             }

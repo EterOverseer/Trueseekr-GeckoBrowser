@@ -12,6 +12,7 @@ enum class ExtensionManagerTab {
 enum class ExtensionInstallSource(val label: String) {
     AMO("Mozilla Add-ons (AMO)"),
     LOCAL_XPI("Imported .xpi"),
+    BUNDLED("Bundled with App"),
     BUILT_IN("Built-in System"),
     UNKNOWN("Unknown Source"),
 }
@@ -173,6 +174,16 @@ sealed interface ExtensionSettingsDecision {
 }
 
 /**
+ * Single primary action displayed on an Extension Manager card.
+ * Guarantees an extension NEVER shows both Settings and Open simultaneously.
+ */
+sealed interface ExtensionPrimaryAction {
+    data class OpenAction(val enabled: Boolean, val label: String = "Open") : ExtensionPrimaryAction
+    data class OpenSettings(val enabled: Boolean, val label: String = "Settings") : ExtensionPrimaryAction
+    data class Unavailable(val message: String) : ExtensionPrimaryAction
+}
+
+/**
  * Pure-Kotlin action routing rules guaranteeing that:
  * - "Open" only invokes a live WebExtension toolbar action on an enabled extension, and NEVER redirects to Settings.
  * - "Settings" only opens a declared moz-extension options page, and NEVER falls back to a popup or homepage.
@@ -218,5 +229,17 @@ object ExtensionActionPolicy {
         changedExtensionId: String,
         removedOrDisabled: Boolean,
     ): Boolean = removedOrDisabled && activePopupExtensionId != null && activePopupExtensionId == changedExtensionId
+
+    fun resolvePrimaryAction(item: InstalledExtensionItem): ExtensionPrimaryAction = when {
+        item.toolbarAction != null -> ExtensionPrimaryAction.OpenAction(
+            enabled = item.enabled && item.toolbarAction.isEnabled,
+        )
+        item.hasOptionsPage -> ExtensionPrimaryAction.OpenSettings(
+            enabled = item.enabled,
+        )
+        else -> ExtensionPrimaryAction.Unavailable(
+            message = "No popup or settings",
+        )
+    }
 }
 

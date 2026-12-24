@@ -307,8 +307,9 @@ class AdvancedMangaManagementUnitTest {
         )
 
         val entries = LibraryDirectoryManager.browsableEntries(config)
-        assertEquals(3, entries.size)
-        assertTrue(entries.any { it.defaultKind == DefaultDirectoryKind.EXCLUDER_MANGA })
+        assertEquals(2, entries.size)
+        assertTrue(entries.none { it.defaultKind == DefaultDirectoryKind.EXCLUDER_MANGA })
+        assertTrue(config.entries.any { it.defaultKind == DefaultDirectoryKind.EXCLUDER_MANGA })
     }
 
     @Test

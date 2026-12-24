@@ -4,6 +4,21 @@
 const NATIVE_APP = "trueseekr_bridge";
 let nativePort = null;
 
+// Tracks desired background playback keep-alive state keyed by host appTabId
+// and normalized page URL fallback so Gecko tabIds stay synced across navigations.
+const keepAliveByAppTab = new Map(); // appTabId -> { url, enabled, geckoTabId }
+const keepAliveByGeckoTab = new Map(); // geckoTabId -> boolean
+
+function normalizeUrlKey(raw) {
+  if (!raw || typeof raw !== "string") return "";
+  try {
+    const u = new URL(raw);
+    return u.origin + u.pathname;
+  } catch (e) {
+    return raw.trim();
+  }
+}
+
 function ensureNativePort() {
   if (nativePort) return nativePort;
   try {
@@ -28,20 +43,109 @@ function sendToNative(payload) {
   }
 }
 
+async function resolveGeckoTabId(message) {
+  if (typeof message.geckoTabId === "number") {
+    return message.geckoTabId;
+  }
+  if (message.appTabId !== undefined && keepAliveByAppTab.has(message.appTabId)) {
+    const entry = keepAliveByAppTab.get(message.appTabId);
+    if (entry && typeof entry.geckoTabId === "number") {
+      return entry.geckoTabId;
+    }
+  }
+  const urlHint = typeof message.pageUrl === "string" ? message.pageUrl.trim() : "";
+  if (urlHint) {
+    try {
+      const targetKey = normalizeUrlKey(urlHint);
+      const allTabs = await browser.tabs.query({});
+      const exact = allTabs.find((t) => t.url === urlHint);
+      if (exact) return exact.id;
+      const byPath = allTabs.find((t) => t.url && normalizeUrlKey(t.url) === targetKey);
+      if (byPath) return byPath.id;
+    } catch (e) {}
+  }
+  if (typeof message.tabId === "number") {
+    try {
+      const tab = await browser.tabs.get(message.tabId);
+      if (tab && typeof tab.id === "number") return tab.id;
+    } catch (e) {}
+  }
+  const tabs = await browser.tabs.query({ active: true });
+  return tabs && tabs.length > 0 ? tabs[0].id : undefined;
+}
+
+async function pushKeepAliveToGeckoTab(geckoTabId, enabled) {
+  if (geckoTabId === undefined) return false;
+  keepAliveByGeckoTab.set(geckoTabId, !!enabled);
+  try {
+    await browser.tabs.sendMessage(geckoTabId, {
+      type: "setBgKeepAlive",
+      enabled: !!enabled,
+    });
+    return true;
+  } catch (e) {
+    // Fallback if content script message listener isn't ready yet.
+    try {
+      const flag = enabled ? "true" : "false";
+      await browser.tabs.executeScript(geckoTabId, {
+        code:
+          "(function(){" +
+          "window.__tsBgPlaybackKeepAlive=" + flag + ";" +
+          "try{var d=typeof cloneInto==='function'?cloneInto({enabled:" + flag + "},window):{enabled:" + flag + "};" +
+          "window.dispatchEvent(new CustomEvent('__ts_gecko_bg_keepalive_event',{detail:d}));}catch(e){}" +
+          "try{if(window.wrappedJSObject){window.wrappedJSObject.__tsBgPlaybackKeepAlive=" + flag + ";}}catch(e){}" +
+          "'ok';})();",
+        runAt: "document_start",
+      });
+      return true;
+    } catch (err) {
+      return false;
+    }
+  }
+}
+
 async function handleNativeMessage(message) {
   if (!message || typeof message !== "object") return;
+
+  if (message.type === "setKeepAlive") {
+    const appTabId = message.appTabId;
+    const pageUrl = typeof message.pageUrl === "string" ? message.pageUrl : "";
+    const enabled = !!message.enabled;
+    const resolvedId = await resolveGeckoTabId(message);
+
+    if (enabled) {
+      if (appTabId !== undefined) {
+        keepAliveByAppTab.set(appTabId, {
+          url: pageUrl,
+          urlKey: normalizeUrlKey(pageUrl),
+          enabled: true,
+          geckoTabId: resolvedId,
+        });
+      }
+      if (resolvedId !== undefined) {
+        await pushKeepAliveToGeckoTab(resolvedId, true);
+      }
+    } else {
+      const prev = appTabId !== undefined ? keepAliveByAppTab.get(appTabId) : null;
+      if (appTabId !== undefined) {
+        keepAliveByAppTab.delete(appTabId);
+      }
+      const targetId = prev && typeof prev.geckoTabId === "number" ? prev.geckoTabId : resolvedId;
+      if (targetId !== undefined) {
+        keepAliveByGeckoTab.delete(targetId);
+        await pushKeepAliveToGeckoTab(targetId, false);
+      }
+    }
+    return;
+  }
+
   if (message.type === "eval") {
     const requestId = message.requestId || "";
     const script = message.script || "";
-    const tabId = typeof message.tabId === "number" ? message.tabId : undefined;
     try {
-      let targetTabId = tabId;
+      const targetTabId = await resolveGeckoTabId(message);
       if (targetTabId === undefined) {
-        const tabs = await browser.tabs.query({ active: true });
-        if (tabs && tabs.length > 0) targetTabId = tabs[0].id;
-      }
-      if (targetTabId === undefined) {
-        sendToNative({ type: "evalResult", requestId, error: "No active tab" });
+        sendToNative({ type: "evalResult", requestId, error: "No matching tab" });
         return;
       }
       const results = await browser.tabs.executeScript(targetTabId, {
@@ -63,14 +167,9 @@ async function handleNativeMessage(message) {
     }
   } else if (message.type === "injectCss") {
     const css = message.css || "";
-    const tabId = typeof message.tabId === "number" ? message.tabId : undefined;
     if (!css) return;
     try {
-      let targetTabId = tabId;
-      if (targetTabId === undefined) {
-        const tabs = await browser.tabs.query({ active: true });
-        if (tabs && tabs.length > 0) targetTabId = tabs[0].id;
-      }
+      const targetTabId = await resolveGeckoTabId(message);
       if (targetTabId !== undefined) {
         await browser.tabs.insertCSS(targetTabId, { code: css });
       }
@@ -78,6 +177,52 @@ async function handleNativeMessage(message) {
       // Ignore CSS injection failures on restricted pages
     }
   }
+}
+
+// Respond to document_start queries from content.js so newly loaded pages get
+// their exact keep-alive state without waiting for the next native message.
+if (browser.runtime && browser.runtime.onMessage) {
+  browser.runtime.onMessage.addListener((msg, sender) => {
+    if (!msg || msg.type !== "queryBgKeepAlive") return undefined;
+    const senderTabId = sender && sender.tab ? sender.tab.id : undefined;
+    const senderUrlKey = normalizeUrlKey(msg.url || (sender && sender.tab ? sender.tab.url : ""));
+    if (senderTabId !== undefined && keepAliveByGeckoTab.get(senderTabId) === true) {
+      return Promise.resolve({ enabled: true });
+    }
+    for (const entry of keepAliveByAppTab.values()) {
+      if (!entry.enabled) continue;
+      if (senderTabId !== undefined && entry.geckoTabId === senderTabId) {
+        return Promise.resolve({ enabled: true });
+      }
+      if (senderUrlKey && entry.urlKey && senderUrlKey === entry.urlKey) {
+        if (senderTabId !== undefined) entry.geckoTabId = senderTabId;
+        keepAliveByGeckoTab.set(senderTabId, true);
+        return Promise.resolve({ enabled: true });
+      }
+    }
+    return Promise.resolve({ enabled: false });
+  });
+}
+
+if (browser.tabs && browser.tabs.onRemoved) {
+  browser.tabs.onRemoved.addListener((removedTabId) => {
+    keepAliveByGeckoTab.delete(removedTabId);
+    for (const [appTabId, entry] of keepAliveByAppTab.entries()) {
+      if (entry.geckoTabId === removedTabId) {
+        keepAliveByAppTab.delete(appTabId);
+      }
+    }
+  });
+}
+
+if (browser.tabs && browser.tabs.onUpdated) {
+  browser.tabs.onUpdated.addListener((tabId, changeInfo) => {
+    if (changeInfo.status === "loading" || changeInfo.status === "complete") {
+      if (keepAliveByGeckoTab.get(tabId) === true) {
+        pushKeepAliveToGeckoTab(tabId, true);
+      }
+    }
+  });
 }
 
 // Forward image requests so MangaCaptureCoordinator sees dynamically loaded images

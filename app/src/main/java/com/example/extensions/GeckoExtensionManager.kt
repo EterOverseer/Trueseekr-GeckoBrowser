@@ -41,6 +41,8 @@ class GeckoExtensionManager private constructor(
         private const val KEY_SOURCES = "extension_sources_json"
         private const val KEY_APPROVED_PERMS = "approved_permissions_json"
         private const val KEY_FAILED_EXTS = "failed_installs_json"
+        private const val KEY_BUNDLED_UBLOCK_PROVISIONED = "bundled_ublock_provisioned_v1"
+        private const val KEY_BUNDLED_UBLOCK_USER_REMOVED = "bundled_ublock_user_removed_v1"
         private const val ICON_SIZE_PX = 96
 
         @Volatile
@@ -116,6 +118,12 @@ class GeckoExtensionManager private constructor(
     @Volatile
     private var pendingInstallSource: ExtensionInstallSource = ExtensionInstallSource.AMO
 
+    @Volatile
+    private var provisioningBundledUBlock = false
+
+    @Volatile
+    private var bundledProvisionAttemptedThisSession = false
+
     init {
         loadPersistedMetadata()
     }
@@ -140,6 +148,29 @@ class GeckoExtensionManager private constructor(
                 origins: Array<String>,
                 dataCollectionPermissions: Array<String>,
             ): GeckoResult<WebExtension.PermissionPromptResponse>? {
+                // Only auto-approve the exact reviewed permissions for our bundled signed uBlock Origin XPI.
+                if (BundledUBlockOriginSpec.isReviewedInstallPrompt(
+                        extensionId = extension.id,
+                        isProvisioningBundledUBlock = provisioningBundledUBlock,
+                        permissions = permissions.toList(),
+                        origins = origins.toList(),
+                        dataCollectionPermissions = dataCollectionPermissions.toList(),
+                    )
+                ) {
+                    val approvedPerms = permissions.toList().distinct()
+                    val approvedOrigins = origins.toList().distinct()
+                    approvedPermsMap[extension.id] = approvedPerms to approvedOrigins
+                    sourceMap[extension.id] = ExtensionInstallSource.BUNDLED
+                    persistMetadata()
+                    return GeckoResult.fromValue(
+                        WebExtension.PermissionPromptResponse(
+                            true,
+                            false,
+                            false,
+                        ),
+                    )
+                }
+
                 val result = GeckoResult<WebExtension.PermissionPromptResponse>()
                 val requestId = UUID.randomUUID().toString()
                 pendingInstallPromptResults[requestId] = result
@@ -322,9 +353,14 @@ class GeckoExtensionManager private constructor(
                         ) {
                             closePopup()
                         }
+                        if (ext.id == BundledUBlockOriginSpec.EXTENSION_ID && !sourceMap.containsKey(ext.id)) {
+                            sourceMap[ext.id] = ExtensionInstallSource.BUNDLED
+                            persistMetadata()
+                        }
                         registerExtension(ext)
                     }
                     publishSnapshot()
+                    maybeProvisionBundledUBlock(presentIds)
                 },
                 { err ->
                     Log.w(TAG, "Failed listing installed GeckoView extensions", err)
@@ -332,6 +368,94 @@ class GeckoExtensionManager private constructor(
             )
         } catch (t: Throwable) {
             Log.w(TAG, "WebExtensionController.list() unavailable", t)
+        }
+    }
+
+    private fun maybeProvisionBundledUBlock(presentIds: Set<String>) {
+        if (BundledUBlockOriginSpec.EXTENSION_ID in presentIds) {
+            // Already installed: respect existing version, settings, and user enabled/disabled state.
+            if (!prefs.getBoolean(KEY_BUNDLED_UBLOCK_PROVISIONED, false)) {
+                prefs.edit().putBoolean(KEY_BUNDLED_UBLOCK_PROVISIONED, true).apply()
+            }
+            return
+        }
+        val alreadyProvisioned = prefs.getBoolean(KEY_BUNDLED_UBLOCK_PROVISIONED, false)
+        val removedByUser = prefs.getBoolean(KEY_BUNDLED_UBLOCK_USER_REMOVED, false)
+        if (!BundledUBlockOriginSpec.shouldProvisionOnStartup(presentIds, alreadyProvisioned, removedByUser)) {
+            return
+        }
+        if (bundledProvisionAttemptedThisSession || provisioningBundledUBlock) return
+        bundledProvisionAttemptedThisSession = true
+        provisioningBundledUBlock = true
+        pendingInstallSource = ExtensionInstallSource.BUNDLED
+
+        scope.launch(Dispatchers.IO) {
+            val verification = BundledUBlockOriginSpec.verifyBundledAsset(context)
+            scope.launch(Dispatchers.Main.immediate) {
+                when (verification) {
+                    is BundledUBlockOriginSpec.AssetVerificationResult.Failed -> {
+                        provisioningBundledUBlock = false
+                        Log.e(TAG, verification.reason)
+                        _statusMessage.value = verification.reason
+                    }
+                    is BundledUBlockOriginSpec.AssetVerificationResult.Verified -> {
+                        installBundledUBlockFromAssets()
+                    }
+                }
+            }
+        }
+    }
+
+    private fun installBundledUBlockFromAssets() {
+        try {
+            // Always use normal signed WebExtensionController.install(...), NEVER installBuiltIn().
+            controller.install(BundledUBlockOriginSpec.ASSET_RESOURCE_URI).accept(
+                { ext ->
+                    if (ext == null) {
+                        provisioningBundledUBlock = false
+                        _statusMessage.value = "Failed to install bundled uBlock Origin: GeckoView returned null."
+                        return@accept
+                    }
+                    sourceMap[ext.id] = ExtensionInstallSource.BUNDLED
+                    lastErrors.remove(ext.id)
+                    persistMetadata()
+                    registerExtension(ext)
+
+                    val finalizeSuccess = {
+                        provisioningBundledUBlock = false
+                        prefs.edit()
+                            .putBoolean(KEY_BUNDLED_UBLOCK_PROVISIONED, true)
+                            .putBoolean(KEY_BUNDLED_UBLOCK_USER_REMOVED, false)
+                            .apply()
+                        Log.i(TAG, "Bundled uBlock Origin installed & enabled: ${ext.metaData.version}")
+                        refreshInstalledExtensions()
+                    }
+
+                    if (ext.metaData.enabled) {
+                        finalizeSuccess()
+                    } else {
+                        controller.enable(ext, WebExtensionController.EnableSource.USER).accept(
+                            { finalizeSuccess() },
+                            { err ->
+                                provisioningBundledUBlock = false
+                                val reason = mapThrowable(err)
+                                Log.e(TAG, "Bundled uBlock Origin enable failed: $reason", err)
+                                _statusMessage.value = "Bundled uBlock Origin could not be enabled: $reason"
+                            },
+                        )
+                    }
+                },
+                { err ->
+                    provisioningBundledUBlock = false
+                    val reason = mapThrowable(err)
+                    Log.e(TAG, "Bundled uBlock Origin install failed: $reason", err)
+                    _statusMessage.value = "Bundled uBlock Origin install failed: $reason"
+                },
+            )
+        } catch (t: Throwable) {
+            provisioningBundledUBlock = false
+            Log.e(TAG, "Bundled uBlock Origin install threw error", t)
+            _statusMessage.value = "Bundled uBlock Origin install failed: ${t.message ?: "GeckoView error"}"
         }
     }
 
@@ -696,6 +820,11 @@ class GeckoExtensionManager private constructor(
                         closePopup()
                     }
                     cleanupExtensionState(extensionId)
+                    if (extensionId == BundledUBlockOriginSpec.EXTENSION_ID) {
+                        prefs.edit()
+                            .putBoolean(KEY_BUNDLED_UBLOCK_USER_REMOVED, true)
+                            .apply()
+                    }
                     persistMetadata()
                     _statusMessage.value = "Uninstalled extension"
                     refreshInstalledExtensions()

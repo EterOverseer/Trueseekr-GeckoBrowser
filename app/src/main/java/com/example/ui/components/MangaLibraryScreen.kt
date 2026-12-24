@@ -232,9 +232,12 @@ fun MangaLibraryScreen(
 
     var overflowMenuExpanded by remember { mutableStateOf(false) }
     var directoryDropdownExpanded by remember { mutableStateOf(false) }
-    val selectedDirectory = remember(state.directories, state.selectedDirectoryId) {
-        state.directories.firstOrNull { it.id == state.selectedDirectoryId }
-            ?: state.directories.firstOrNull()
+    val selectorDirectories = remember(state.directories) {
+        state.directories.filterNot { it.defaultKind == DefaultDirectoryKind.EXCLUDER_MANGA }
+    }
+    val selectedDirectory = remember(selectorDirectories, state.selectedDirectoryId) {
+        selectorDirectories.firstOrNull { it.id == state.selectedDirectoryId }
+            ?: selectorDirectories.firstOrNull()
     }
     val selectedNeedsReconnection = selectedDirectory != null &&
         selectedDirectory.id in state.reconnectionNeededDirectoryIds
@@ -913,7 +916,7 @@ fun MangaLibraryScreen(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .minimumInteractiveComponentSize()
-                                .clickable(enabled = state.directories.isNotEmpty()) {
+                                .clickable(enabled = selectorDirectories.isNotEmpty()) {
                                     directoryDropdownExpanded = !directoryDropdownExpanded
                                 }
                                 .testTag("library_directory_dropdown"),
@@ -965,7 +968,7 @@ fun MangaLibraryScreen(
                             expanded = directoryDropdownExpanded,
                             onDismissRequest = { directoryDropdownExpanded = false },
                         ) {
-                            state.directories.forEach { entry ->
+                            selectorDirectories.forEach { entry ->
                                 val isSelected = entry.id == selectedDirectory?.id
                                 val needsReconnect = entry.id in state.reconnectionNeededDirectoryIds
                                 DropdownMenuItem(

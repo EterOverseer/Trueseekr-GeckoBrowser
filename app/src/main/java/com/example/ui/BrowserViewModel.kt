@@ -1093,6 +1093,7 @@ class BrowserViewModel(application: Application) :
                 )
             }
 
+            mediaController.onTabClosed(tabId)
             sessions.remove(tabId)?.close()
             runtimes.remove(tabId)
             liveStatesFlow.update { it - tabId }
@@ -1222,6 +1223,7 @@ class BrowserViewModel(application: Application) :
             )
             val (next, closedTabIds) = TabGroupManager.closeGroup(currentState, groupId)
             closedTabIds.forEach { tid ->
+                mediaController.onTabClosed(tid)
                 sessions.remove(tid)?.close()
                 runtimes.remove(tid)
             }
@@ -1599,9 +1601,11 @@ class BrowserViewModel(application: Application) :
     }
 
     fun setMediaBackgroundPlaybackEnabled(enabled: Boolean) {
-        sessions.values.forEach { session ->
-            runCatching {
-                session.setKeepAwakeForBackgroundMedia(enabled)
+        if (!enabled) {
+            sessions.values.forEach { session ->
+                runCatching {
+                    session.setKeepAwakeForBackgroundMedia(false)
+                }
             }
         }
         mediaController.applyPreferences(
@@ -1618,6 +1622,15 @@ class BrowserViewModel(application: Application) :
 
     /** Starts/refreshes the media foreground service before Android backgrounds the Activity. */
     fun prepareForBackgroundPlayback() {
+        val current = mediaController.state.value
+        if (current.isPlaying && current.backgroundPlaybackEnabled) {
+            current.sourceTabId?.let { sourceId ->
+                runCatching {
+                    sessions[sourceId]?.setKeepAwakeForBackgroundMedia(true)
+                    sessions[sourceId]?.setActive(true)
+                }
+            }
+        }
         mediaController.onHostActivityLeaving()
         persistWorkspaceNow()
     }
@@ -2547,7 +2560,7 @@ class BrowserViewModel(application: Application) :
     }
 
     override fun onMediaDeactivated(tabId: Long) {
-        mediaController.onNativeMediaStop(tabId)
+        mediaController.onNativeMediaDeactivated(tabId)
     }
 
     override fun onMediaMetadata(tabId: Long, metadata: EngineMediaMetadata) {

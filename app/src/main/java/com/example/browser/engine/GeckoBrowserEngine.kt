@@ -162,6 +162,9 @@ class GeckoBrowserSession(
     @Volatile
     private var isClosed: Boolean = false
 
+    @Volatile
+    private var keepAwakeForBackgroundMedia: Boolean = false
+
     private val blockedAdCount = AtomicInteger(0)
 
     init {
@@ -334,6 +337,11 @@ class GeckoBrowserSession(
                     _currentUrl = url
                     blockedAdCount.set(0)
                     InterceptedImageRegistry.clearTab(tabId)
+                    if (keepAwakeForBackgroundMedia) {
+                        geckoSession.settings.suspendMediaWhenInactive = false
+                        geckoSession.setActive(true)
+                        GeckoRuntimeProvider.setBackgroundKeepAliveForTab(tabId, url, true)
+                    }
                     navigationDelegate.onNavigationStarted(
                         tabId = tabId,
                         url = url,
@@ -344,6 +352,11 @@ class GeckoBrowserSession(
             }
 
             override fun onPageStop(session: GeckoSession, success: Boolean) {
+                if (keepAwakeForBackgroundMedia) {
+                    geckoSession.settings.suspendMediaWhenInactive = false
+                    geckoSession.setActive(true)
+                    GeckoRuntimeProvider.setBackgroundKeepAliveForTab(tabId, _currentUrl, true)
+                }
                 val blob = GeckoSessionStateCodec.encode(latestSessionState)
                 navigationDelegate.onNavigationFinished(
                     tabId = tabId,
@@ -665,14 +678,16 @@ class GeckoBrowserSession(
 
     override fun setKeepAwakeForBackgroundMedia(enabled: Boolean) {
         if (isClosed) return
+        keepAwakeForBackgroundMedia = enabled
         geckoSession.settings.suspendMediaWhenInactive = !enabled
         // Keep GeckoSession active so background audio continues seamlessly
         if (enabled) {
             geckoSession.setActive(true)
         }
-        evaluateScript(
-            "window.__tsBgPlaybackKeepAlive = $enabled; 'ok';",
-            callback = null,
+        GeckoRuntimeProvider.setBackgroundKeepAliveForTab(
+            appTabId = tabId,
+            pageUrl = _currentUrl,
+            enabled = enabled,
         )
     }
 
@@ -694,12 +709,21 @@ class GeckoBrowserSession(
             callback?.invoke(null)
             return
         }
-        GeckoRuntimeProvider.evaluateScriptViaBridge(script, callback)
+        GeckoRuntimeProvider.evaluateScriptViaBridge(
+            script = script,
+            callback = callback,
+            appTabId = tabId,
+            pageUrl = _currentUrl,
+        )
     }
 
     override fun injectCss(css: String) {
         if (!isClosed && css.isNotBlank()) {
-            GeckoRuntimeProvider.injectCssViaBridge(css)
+            GeckoRuntimeProvider.injectCssViaBridge(
+                css = css,
+                appTabId = tabId,
+                pageUrl = _currentUrl,
+            )
         }
     }
 
@@ -784,6 +808,12 @@ class GeckoBrowserSession(
     override fun close() {
         if (isClosed) return
         isClosed = true
+        keepAwakeForBackgroundMedia = false
+        GeckoRuntimeProvider.setBackgroundKeepAliveForTab(
+            appTabId = tabId,
+            pageUrl = _currentUrl,
+            enabled = false,
+        )
         detachFromView()
         activeMediaSession = null
         try {

@@ -97,7 +97,6 @@ import com.example.R
 import com.example.browser.BlockReason
 import com.example.browser.BlockedEvent
 import com.example.browser.UrlUtils
-import com.example.extensions.ExtensionToolbarAction
 import com.example.ui.theme.TrueSeekrRainbowBrush
 
 @Composable
@@ -121,8 +120,6 @@ fun BrowserTopBar(
     onBookmarkToggle: () -> Unit,
     onReloadOrStop: () -> Unit,
     onOpenMenu: (() -> Unit)? = null,
-    extensionActions: List<ExtensionToolbarAction> = emptyList(),
-    onTriggerExtensionAction: ((String) -> Unit)? = null,
 ) {
     val clampedHeightDp = com.example.browser.BarHeightRegistry.clamp(
         com.example.browser.BrowserBarBlock.ADDRESS_BAR,
@@ -511,15 +508,6 @@ fun BrowserTopBar(
                     }
                 }
 
-                if (!isHome && !isEditingAddress && extensionActions.isNotEmpty() && onTriggerExtensionAction != null) {
-                    extensionActions.take(2).forEach { extAction ->
-                        ExtensionToolbarActionButton(
-                            action = extAction,
-                            onClick = { onTriggerExtensionAction(extAction.extensionId) },
-                        )
-                    }
-                }
-
                 if (!isHome && !isEditingAddress) {
                     IconButton(
                         onClick = onBookmarkToggle,
@@ -600,63 +588,6 @@ fun BrowserTopBar(
                     HorizontalDivider(
                         thickness = 0.5.dp,
                         color = MaterialTheme.colorScheme.outline.copy(alpha = 0.5f),
-                    )
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun ExtensionToolbarActionButton(
-    action: ExtensionToolbarAction,
-    onClick: () -> Unit,
-) {
-    IconButton(
-        onClick = onClick,
-        enabled = action.isEnabled,
-        modifier = Modifier
-            .minimumInteractiveComponentSize()
-            .testTag("ext_toolbar_action_${action.extensionId}"),
-    ) {
-        Box(contentAlignment = Alignment.Center) {
-            val iconBitmap = action.iconBitmap
-            if (iconBitmap != null) {
-                Image(
-                    bitmap = iconBitmap.asImageBitmap(),
-                    contentDescription = action.title,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier
-                        .size(22.dp)
-                        .clip(RoundedCornerShape(6.dp)),
-                )
-            } else {
-                Icon(
-                    imageVector = Icons.Rounded.Extension,
-                    contentDescription = action.title,
-                    tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(20.dp),
-                )
-            }
-            if (action.badgeText.isNotBlank()) {
-                val badgeBg = action.badgeBackgroundColor?.let { Color(it) }
-                    ?: MaterialTheme.colorScheme.primary
-                val badgeFg = action.badgeTextColor?.let { Color(it) }
-                    ?: Color.White
-                Surface(
-                    shape = RoundedCornerShape(4.dp),
-                    color = badgeBg,
-                    modifier = Modifier.align(Alignment.BottomEnd),
-                ) {
-                    Text(
-                        text = action.badgeText.take(3),
-                        style = MaterialTheme.typography.labelSmall.copy(
-                            fontSize = 8.sp,
-                            lineHeight = 9.sp,
-                        ),
-                        fontWeight = FontWeight.Bold,
-                        color = badgeFg,
-                        modifier = Modifier.padding(horizontal = 2.dp),
                     )
                 }
             }

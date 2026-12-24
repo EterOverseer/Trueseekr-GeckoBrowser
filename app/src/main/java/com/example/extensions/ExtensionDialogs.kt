@@ -269,7 +269,8 @@ fun ExtensionPopupDialog(
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(420.dp),
+                        .heightIn(min = 260.dp, max = 540.dp)
+                        .height(480.dp),
                 ) {
                     AndroidView(
                         factory = { ctx ->
@@ -286,7 +287,9 @@ fun ExtensionPopupDialog(
                                 view.releaseSession()
                             }
                         },
-                        modifier = Modifier.fillMaxWidth().height(420.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(480.dp),
                     )
                 }
             }

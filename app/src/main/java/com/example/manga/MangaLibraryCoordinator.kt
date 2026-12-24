@@ -157,6 +157,13 @@ class MangaLibraryCoordinator(
     }
 
     fun selectDirectory(entryId: String) {
+        if (entryId == LibraryDirectoryConfig.DEFAULT_EXCLUDER_MANGA_ID) {
+            return
+        }
+        val matching = _libraryState.value.directories.firstOrNull { it.id == entryId }
+        if (matching != null && matching.defaultKind == DefaultDirectoryKind.EXCLUDER_MANGA) {
+            return
+        }
         _libraryState.update {
             it.copy(
                 selectedDirectoryId = entryId,

@@ -400,6 +400,35 @@ class BrowserMediaController(
         }
     }
 
+    /**
+     * Handles GeckoView MediaSession.Delegate.onDeactivated().
+     * GeckoView may deactivate a MediaSession during background/screen-off lifecycle
+     * transitions even while playback should continue; do NOT treat deactivation alone
+     * as an explicit Stop while background playback is active and requested.
+     */
+    fun onNativeMediaDeactivated(tabId: Long) {
+        val current = _state.value
+        if (current.sourceTabId != tabId) return
+        if (backgroundPlaybackRequested && current.backgroundPlaybackEnabled && current.isPlaying) {
+            syncKeepAlive()
+            syncService()
+            return
+        }
+        if (current.isPlaying) {
+            // Preserve source metadata/tab so user can resume cleanly rather than losing the session.
+            _state.update { it.copy(status = MediaPlaybackStatus.PAUSED) }
+            syncKeepAlive()
+            syncService()
+        }
+    }
+
+    /** Safely stops playback and releases locks/service when the source media tab is closed. */
+    fun onTabClosed(tabId: Long) {
+        if (_state.value.sourceTabId == tabId) {
+            stop()
+        }
+    }
+
     fun onNativeMediaStop(tabId: Long) {
         if (_state.value.sourceTabId == tabId) {
             abandonAudioFocus()

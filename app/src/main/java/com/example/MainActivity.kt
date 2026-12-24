@@ -200,7 +200,6 @@ fun TrueSeekrBrowserScreen(viewModel: BrowserViewModel) {
     val openTabsSheetInGroupOrganizer by viewModel.openTabsSheetInGroupOrganizer.collectAsStateWithLifecycle()
     val directoryHealth by viewModel.directoryHealth.collectAsStateWithLifecycle()
     val showInitialSetup by viewModel.showInitialSetup.collectAsStateWithLifecycle()
-    val extensionToolbarActions by viewModel.extensionManager.toolbarActions.collectAsStateWithLifecycle()
     val activeExtensionPopup by viewModel.extensionManager.activePopup.collectAsStateWithLifecycle()
     val pendingExtensionPrompt by viewModel.extensionManager.pendingPrompt.collectAsStateWithLifecycle()
     val pendingExtensionOpenUrl by viewModel.extensionManager.pendingOpenUrl.collectAsStateWithLifecycle()
@@ -535,10 +534,6 @@ fun TrueSeekrBrowserScreen(viewModel: BrowserViewModel) {
                         onBookmarkToggle = { viewModel.toggleBookmarkForCurrentPage() },
                         onReloadOrStop = { viewModel.reloadOrStop() },
                         onOpenMenu = null,
-                        extensionActions = extensionToolbarActions,
-                        onTriggerExtensionAction = { extId ->
-                            viewModel.extensionManager.triggerToolbarAction(extId)
-                        },
                     )
                 }
 

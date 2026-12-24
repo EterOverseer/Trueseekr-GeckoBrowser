@@ -1,0 +1,25 @@
+uBlock Origin — Third-Party Extension Notice
+==============================================
+
+Extension Name:     uBlock Origin
+Extension ID:       uBlock0@raymondhill.net
+Bundled Version:    1.78.2
+Bundled Asset Path: app/src/main/assets/extensions/ublock-origin.xpi
+File Size:          4,650,809 bytes
+SHA-256 Checksum:   8e2ab7a53250b3543318fe5bf98c5017333296b5d24d6070add67142818d10fe
+Author:             Raymond Hill (gorhill) & contributors
+Official AMO Page:  https://addons.mozilla.org/en-US/firefox/addon/ublock-origin/
+Official XPI URL:   https://addons.mozilla.org/firefox/downloads/file/5456990/ublock_origin-1.78.2.xpi
+Source Code:        https://github.com/gorhill/uBlock
+License:            GNU General Public License v3.0 only (GPL-3.0-only)
+License Text:       https://www.gnu.org/licenses/gpl-3.0.html
+
+Integrity & Signature Notice
+----------------------------
+The bundled file `ublock-origin.xpi` is the unmodified, Mozilla-signed XPI package
+distributed by Mozilla Add-ons (AMO). It retains its original META-INF/mozilla.rsa,
+META-INF/mozilla.sf, META-INF/manifest.mf, META-INF/cose.manifest, and
+META-INF/cose.sig signatures and is installed via GeckoView's standard signed
+WebExtension installation API (WebExtensionController.install), NOT installBuiltIn().
+
+No files inside `ublock-origin.xpi` have been unpacked, altered, or re-signed.
