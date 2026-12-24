@@ -29,7 +29,7 @@ jobs:
           RELEASE_TAG_INPUT: ${{ github.event.inputs.tag_name || github.ref_name }}
         run: |
           TAG="${RELEASE_TAG_INPUT#v}"
-          if [[ ! "$TAG" =~ ^[0-9]+\\.[0-9]+\\.[0-9]+$ ]]; then
+          if [[ ! "$TAG" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
             echo "ERROR: Release version '$RELEASE_TAG_INPUT' must match MAJOR.MINOR.PATCH or vMAJOR.MINOR.PATCH"
             exit 1
           fi
@@ -72,12 +72,12 @@ jobs:
       - name: Ensure debug keystore exists for unit tests
         run: |
           if [ ! -f debug.keystore ]; then
-            keytool -genkeypair -v \\
-              -keystore debug.keystore \\
-              -storepass android \\
-              -alias androiddebugkey \\
-              -keypass android \\
-              -keyalg RSA -keysize 2048 -validity 10000 \\
+            keytool -genkeypair -v \
+              -keystore debug.keystore \
+              -storepass android \
+              -alias androiddebugkey \
+              -keypass android \
+              -keyalg RSA -keysize 2048 -validity 10000 \
               -dname "CN=Android Debug,O=Android,C=US"
           fi
 
