@@ -75,6 +75,7 @@ data class InstalledExtensionItem(
     val lastError: String? = null,
     val homepageUrl: String? = null,
     val toolbarAction: ExtensionToolbarAction? = null,
+    val hasKnownPopup: Boolean? = null,
 ) {
     val hasOptionsPage: Boolean
         get() = !optionsPageUrl.isNullOrBlank()
@@ -126,6 +127,7 @@ data class XpiManifestPreview(
     val compatibilityNote: String,
     val entryCount: Int,
     val totalBytes: Long,
+    val hasDeclaredPopup: Boolean? = null,
 )
 
 sealed interface XpiValidationResult {
@@ -158,10 +160,16 @@ data class ExtensionPopupState(
     val extensionId: String,
     val title: String,
     val session: GeckoSession,
+    val isLoading: Boolean = true,
+    val progress: Int = 0,
+    val currentUrl: String = "",
+    val loadError: String? = null,
+    val isCrashed: Boolean = false,
 )
 
 sealed interface ExtensionOpenDecision {
     data class ClickAction(val extensionId: String) : ExtensionOpenDecision
+    data class OpenSettings(val extensionId: String) : ExtensionOpenDecision
     data class Blocked(val message: String) : ExtensionOpenDecision
 }
 
@@ -185,8 +193,10 @@ sealed interface ExtensionPrimaryAction {
 
 /**
  * Pure-Kotlin action routing rules guaranteeing that:
- * - "Open" only invokes a live WebExtension toolbar action on an enabled extension, and NEVER redirects to Settings.
- * - "Settings" only opens a declared moz-extension options page, and NEVER falls back to a popup or homepage.
+ * - Disabled extensions are always blocked with a clear status message.
+ * - Extensions known to have no popup but declaring an options page route directly to Settings.
+ * - Extensions with a live toolbar action invoke WebExtension.Action.click() so GeckoView opens the real popup.
+ * - Extensions with unknown popup state and no live action remain Blocked rather than redirecting blindly to Settings.
  */
 object ExtensionActionPolicy {
     fun resolveOpen(
@@ -199,6 +209,9 @@ object ExtensionActionPolicy {
         }
         if (!isEngineExtensionEnabled) {
             return ExtensionOpenDecision.Blocked("Enable this extension first to use its action.")
+        }
+        if (item != null && item.hasKnownPopup == false && item.hasOptionsPage) {
+            return ExtensionOpenDecision.OpenSettings(item.id)
         }
         if (!hasLiveAction) {
             val message = if (item != null && item.toolbarAction == null) {
@@ -231,6 +244,12 @@ object ExtensionActionPolicy {
     ): Boolean = removedOrDisabled && activePopupExtensionId != null && activePopupExtensionId == changedExtensionId
 
     fun resolvePrimaryAction(item: InstalledExtensionItem): ExtensionPrimaryAction = when {
+        item.hasKnownPopup == true -> ExtensionPrimaryAction.OpenAction(
+            enabled = item.enabled && (item.toolbarAction?.isEnabled != false),
+        )
+        item.hasKnownPopup == false && item.hasOptionsPage -> ExtensionPrimaryAction.OpenSettings(
+            enabled = item.enabled,
+        )
         item.toolbarAction != null -> ExtensionPrimaryAction.OpenAction(
             enabled = item.enabled && item.toolbarAction.isEnabled,
         )
@@ -240,6 +259,73 @@ object ExtensionActionPolicy {
         else -> ExtensionPrimaryAction.Unavailable(
             message = "No popup or settings",
         )
+    }
+}
+
+/**
+ * Pure-Kotlin coordinator encapsulating popup session replacement, dismissal,
+ * disable/uninstall cleanup, and stale-callback guarding.
+ */
+internal class ExtensionPopupCoordinator<S : Any>(
+    private val closeSession: (S) -> Unit,
+) {
+    data class ActivePopup<S : Any>(
+        val extensionId: String,
+        val title: String,
+        val session: S,
+        val isLoading: Boolean = true,
+        val progress: Int = 0,
+        val currentUrl: String = "",
+        val loadError: String? = null,
+        val isCrashed: Boolean = false,
+    )
+
+    var activePopup: ActivePopup<S>? = null
+        private set
+
+    fun open(extensionId: String, title: String, session: S): ActivePopup<S> {
+        val previous = activePopup
+        activePopup = null
+        if (previous != null && previous.session !== session) {
+            closeSession(previous.session)
+        }
+        val next = ActivePopup(
+            extensionId = extensionId,
+            title = title,
+            session = session,
+            isLoading = true,
+            progress = 0,
+        )
+        activePopup = next
+        return next
+    }
+
+    fun dismiss(onlyIfSession: S? = null): Boolean {
+        val current = activePopup ?: return false
+        if (onlyIfSession != null && current.session !== onlyIfSession) {
+            return false
+        }
+        activePopup = null
+        closeSession(current.session)
+        return true
+    }
+
+    fun onExtensionDisabledOrUninstalled(extensionId: String): Boolean {
+        if (!ExtensionActionPolicy.shouldClosePopup(activePopup?.extensionId, extensionId, removedOrDisabled = true)) {
+            return false
+        }
+        return dismiss()
+    }
+
+    fun updateIfCurrent(
+        session: S,
+        transform: (ActivePopup<S>) -> ActivePopup<S>,
+    ): ActivePopup<S>? {
+        val current = activePopup ?: return null
+        if (current.session !== session) return null
+        val updated = transform(current)
+        activePopup = updated
+        return updated
     }
 }
 

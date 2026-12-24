@@ -233,6 +233,15 @@ fun TrueSeekrBrowserScreen(viewModel: BrowserViewModel) {
         }
     }
 
+    LaunchedEffect(activeExtensionPopup?.extensionId, activeExtensionPopup?.session) {
+        val active = activeExtensionPopup
+        if (active != null) {
+            android.util.Log.d("MainActivity", "popup_overlay_visible extId=${active.extensionId}")
+        } else {
+            android.util.Log.d("MainActivity", "popup_overlay_cleared")
+        }
+    }
+
     val safFolderLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocumentTree(),
     ) { treeUri ->

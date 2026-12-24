@@ -120,6 +120,10 @@ object XpiValidator {
             manifestVersion = manifestVersion,
         )
 
+        val browserActionPopup = json.optJSONObject("browser_action")?.optString("default_popup")?.trim().orEmpty()
+        val actionPopup = json.optJSONObject("action")?.optString("default_popup")?.trim().orEmpty()
+        val pageActionPopup = json.optJSONObject("page_action")?.optString("default_popup")?.trim().orEmpty()
+        val hasDeclaredPopup = browserActionPopup.isNotEmpty() || actionPopup.isNotEmpty() || pageActionPopup.isNotEmpty()
         val preview = XpiManifestPreview(
             id = effectiveId,
             name = name,
@@ -135,6 +139,7 @@ object XpiValidator {
             compatibilityNote = compatNote,
             entryCount = entryCount,
             totalBytes = totalBytes,
+            hasDeclaredPopup = hasDeclaredPopup,
         )
 
         return if (hasSignature) {

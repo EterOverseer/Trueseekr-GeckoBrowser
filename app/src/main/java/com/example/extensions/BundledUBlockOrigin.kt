@@ -20,6 +20,8 @@ object BundledUBlockOriginSpec {
     const val OFFICIAL_XPI_URL = "https://addons.mozilla.org/firefox/downloads/file/5456990/ublock_origin-1.78.2.xpi"
     const val SOURCE_REPO_URL = "https://github.com/gorhill/uBlock"
     const val LICENSE_SPDX = "GPL-3.0-only"
+    const val HAS_POPUP = true
+    const val DEFAULT_POPUP_PATH = "popup-fenix.html"
 
     val REVIEWED_PERMISSIONS: Set<String> = setOf(
         "alarms",

@@ -18,6 +18,7 @@ import org.json.JSONObject
 import org.mozilla.geckoview.AllowOrDeny
 import org.mozilla.geckoview.GeckoResult
 import org.mozilla.geckoview.GeckoSession
+import org.mozilla.geckoview.GeckoSessionSettings
 import org.mozilla.geckoview.WebExtension
 import org.mozilla.geckoview.WebExtensionController
 import org.mozilla.geckoview.WebRequestError
@@ -40,6 +41,7 @@ class GeckoExtensionManager private constructor(
         private const val PREFS_NAME = "trueseekr_gecko_extensions"
         private const val KEY_SOURCES = "extension_sources_json"
         private const val KEY_APPROVED_PERMS = "approved_permissions_json"
+        private const val KEY_POPUP_CAPABILITY = "popup_capability_json"
         private const val KEY_FAILED_EXTS = "failed_installs_json"
         private const val KEY_BUNDLED_UBLOCK_PROVISIONED = "bundled_ublock_provisioned_v1"
         private const val KEY_BUNDLED_UBLOCK_USER_REMOVED = "bundled_ublock_user_removed_v1"
@@ -67,8 +69,11 @@ class GeckoExtensionManager private constructor(
 
     private val liveExtensions = ConcurrentHashMap<String, WebExtension>()
     private val registeredExtensionRefs = ConcurrentHashMap<String, WebExtension>()
+    private val actionDelegateAttachedIds = ConcurrentHashMap.newKeySet<String>()
+    private val liveActionOwnerRefs = ConcurrentHashMap<String, WebExtension>()
     private val liveActions = ConcurrentHashMap<String, WebExtension.Action>()
     private val livePageActionFlags = ConcurrentHashMap<String, Boolean>()
+    private val popupCapabilityMap = ConcurrentHashMap<String, Boolean>()
     private val extensionIcons = ConcurrentHashMap<String, Bitmap>()
     private val actionIcons = ConcurrentHashMap<String, Bitmap>()
     private val pendingInstallPromptResults =
@@ -78,6 +83,10 @@ class GeckoExtensionManager private constructor(
     private val sourceMap = ConcurrentHashMap<String, ExtensionInstallSource>()
     private val approvedPermsMap = ConcurrentHashMap<String, Pair<List<String>, List<String>>>()
     private val lastErrors = ConcurrentHashMap<String, String>()
+    private val popupCoordinator = ExtensionPopupCoordinator<GeckoSession> { session ->
+        runCatching { session.close() }
+            .onFailure { Log.w(TAG, "popup_session_close_failed", it) }
+    }
 
     private val _installedExtensions = MutableStateFlow<List<InstalledExtensionItem>>(emptyList())
     val installedExtensions: StateFlow<List<InstalledExtensionItem>> = _installedExtensions.asStateFlow()
@@ -296,8 +305,11 @@ class GeckoExtensionManager private constructor(
     private fun cleanupExtensionState(extensionId: String) {
         liveExtensions.remove(extensionId)
         registeredExtensionRefs.remove(extensionId)
+        actionDelegateAttachedIds.remove(extensionId)
+        liveActionOwnerRefs.remove(extensionId)
         liveActions.remove(extensionId)
         livePageActionFlags.remove(extensionId)
+        popupCapabilityMap.remove(extensionId)
         extensionIcons.remove(extensionId)
         actionIcons.remove(extensionId)
         sourceMap.remove(extensionId)
@@ -342,6 +354,8 @@ class GeckoExtensionManager private constructor(
                         }
                         liveExtensions.remove(staleId)
                         registeredExtensionRefs.remove(staleId)
+                        actionDelegateAttachedIds.remove(staleId)
+                        liveActionOwnerRefs.remove(staleId)
                         liveActions.remove(staleId)
                         livePageActionFlags.remove(staleId)
                         extensionIcons.remove(staleId)
@@ -353,9 +367,19 @@ class GeckoExtensionManager private constructor(
                         ) {
                             closePopup()
                         }
-                        if (ext.id == BundledUBlockOriginSpec.EXTENSION_ID && !sourceMap.containsKey(ext.id)) {
-                            sourceMap[ext.id] = ExtensionInstallSource.BUNDLED
-                            persistMetadata()
+                        if (ext.id == BundledUBlockOriginSpec.EXTENSION_ID) {
+                            var changed = false
+                            if (!sourceMap.containsKey(ext.id)) {
+                                sourceMap[ext.id] = ExtensionInstallSource.BUNDLED
+                                changed = true
+                            }
+                            if (popupCapabilityMap[ext.id] != BundledUBlockOriginSpec.HAS_POPUP) {
+                                popupCapabilityMap[ext.id] = BundledUBlockOriginSpec.HAS_POPUP
+                                changed = true
+                            }
+                            if (changed) {
+                                persistMetadata()
+                            }
                         }
                         registerExtension(ext)
                     }
@@ -417,6 +441,7 @@ class GeckoExtensionManager private constructor(
                         return@accept
                     }
                     sourceMap[ext.id] = ExtensionInstallSource.BUNDLED
+                    popupCapabilityMap[ext.id] = BundledUBlockOriginSpec.HAS_POPUP
                     lastErrors.remove(ext.id)
                     persistMetadata()
                     registerExtension(ext)
@@ -517,7 +542,7 @@ class GeckoExtensionManager private constructor(
         }
         decodeExtensionIconIfNeeded(extension)
 
-        if (registeredExtensionRefs[extension.id] === extension) {
+        if (registeredExtensionRefs[extension.id] === extension && extension.id in actionDelegateAttachedIds) {
             return
         }
         registeredExtensionRefs[extension.id] = extension
@@ -528,9 +553,10 @@ class GeckoExtensionManager private constructor(
                 session: GeckoSession?,
                 action: WebExtension.Action,
             ) {
-                Log.d(TAG, "onBrowserAction: ${ext.id} title=${action.title} badge=${action.badgeText}")
-                val prev = liveActions[ext.id]
+                Log.d(TAG, "onBrowserAction extId=${ext.id} hasTitle=${!action.title.isNullOrBlank()} hasBadge=${!action.badgeText.isNullOrBlank()} enabled=${action.enabled}")
+                val prev = if (liveActionOwnerRefs[ext.id] === ext) liveActions[ext.id] else null
                 val merged = if (prev != null) action.withDefault(prev) else action
+                liveActionOwnerRefs[ext.id] = ext
                 liveActions[ext.id] = merged
                 livePageActionFlags[ext.id] = false
                 decodeActionIcon(ext.id, merged)
@@ -542,9 +568,10 @@ class GeckoExtensionManager private constructor(
                 session: GeckoSession?,
                 action: WebExtension.Action,
             ) {
-                Log.d(TAG, "onPageAction: ${ext.id} title=${action.title} badge=${action.badgeText}")
-                val prev = liveActions[ext.id]
+                Log.d(TAG, "onPageAction extId=${ext.id} hasTitle=${!action.title.isNullOrBlank()} hasBadge=${!action.badgeText.isNullOrBlank()} enabled=${action.enabled}")
+                val prev = if (liveActionOwnerRefs[ext.id] === ext) liveActions[ext.id] else null
                 val merged = if (prev != null) action.withDefault(prev) else action
+                liveActionOwnerRefs[ext.id] = ext
                 liveActions[ext.id] = merged
                 livePageActionFlags[ext.id] = true
                 decodeActionIcon(ext.id, merged)
@@ -555,14 +582,17 @@ class GeckoExtensionManager private constructor(
                 ext: WebExtension,
                 action: WebExtension.Action,
             ): GeckoResult<GeckoSession>? {
-                Log.d(TAG, "onTogglePopup: ${ext.id}")
+                Log.d(TAG, "onTogglePopup extId=${ext.id} enabled=${ext.metaData.enabled}")
+                recordPopupCapability(ext.id, true)
                 if (!ext.metaData.enabled) {
                     if (ExtensionActionPolicy.shouldClosePopup(_activePopup.value?.extensionId, ext.id, removedOrDisabled = true)) {
                         closePopup()
                     }
+                    _statusMessage.value = "Enable ${ext.metaData.name ?: ext.id} first to open its popup."
                     return null
                 }
                 if (_activePopup.value?.extensionId == ext.id) {
+                    Log.d(TAG, "popup_toggle_close extId=${ext.id}")
                     closePopup()
                     return null
                 }
@@ -573,24 +603,29 @@ class GeckoExtensionManager private constructor(
                 ext: WebExtension,
                 action: WebExtension.Action,
             ): GeckoResult<GeckoSession>? {
-                Log.d(TAG, "onOpenPopup: ${ext.id}")
+                Log.d(TAG, "onOpenPopup extId=${ext.id} enabled=${ext.metaData.enabled}")
+                recordPopupCapability(ext.id, true)
                 if (!ext.metaData.enabled) {
                     if (ExtensionActionPolicy.shouldClosePopup(_activePopup.value?.extensionId, ext.id, removedOrDisabled = true)) {
                         closePopup()
                     }
+                    _statusMessage.value = "Enable ${ext.metaData.name ?: ext.id} first to open its popup."
                     return null
                 }
                 return openExtensionPopupSession(ext, action)
             }
         }
         extension.setActionDelegate(actionDelegate)
+        actionDelegateAttachedIds.add(extension.id)
+        Log.d(TAG, "action_delegate_attached extId=${extension.id}")
+
         extension.tabDelegate = object : WebExtension.TabDelegate {
             override fun onNewTab(
                 source: WebExtension,
                 createDetails: WebExtension.CreateTabDetails,
             ): GeckoResult<GeckoSession>? {
                 val url = createDetails.url
-                Log.d(TAG, "TabDelegate.onNewTab from ${source.id}: $url")
+                Log.d(TAG, "TabDelegate.onNewTab extId=${source.id} hasUrl=${!url.isNullOrBlank()}")
                 if (!url.isNullOrBlank()) {
                     _pendingOpenUrl.value = url
                 }
@@ -598,7 +633,7 @@ class GeckoExtensionManager private constructor(
             }
 
             override fun onOpenOptionsPage(source: WebExtension) {
-                Log.d(TAG, "TabDelegate.onOpenOptionsPage from ${source.id}")
+                Log.d(TAG, "TabDelegate.onOpenOptionsPage extId=${source.id}")
                 navigateToOptionsPage(
                     url = source.metaData.optionsPageUrl,
                     openInTab = source.metaData.openOptionsPageInTab,
@@ -607,38 +642,215 @@ class GeckoExtensionManager private constructor(
         }
     }
 
+    private fun recordPopupCapability(extensionId: String, hasPopup: Boolean) {
+        if (popupCapabilityMap.put(extensionId, hasPopup) != hasPopup) {
+            persistMetadata()
+            publishSnapshot()
+        }
+    }
+
+    private fun syncActivePopupFlow() {
+        _activePopup.value = popupCoordinator.activePopup?.let { state ->
+            ExtensionPopupState(
+                extensionId = state.extensionId,
+                title = state.title,
+                session = state.session,
+                isLoading = state.isLoading,
+                progress = state.progress,
+                currentUrl = state.currentUrl,
+                loadError = state.loadError,
+                isCrashed = state.isCrashed,
+            )
+        }
+    }
+
+    private fun safeLoggableUriTag(uri: String?): String {
+        if (uri.isNullOrBlank()) return "empty"
+        return runCatching {
+            val parsed = Uri.parse(uri)
+            val scheme = parsed.scheme.orEmpty()
+            if (scheme == "moz-extension") {
+                "moz-extension:${parsed.path.orEmpty()}"
+            } else {
+                "$scheme://<redacted>"
+            }
+        }.getOrDefault("invalid")
+    }
+
     private fun openExtensionPopupSession(
         ext: WebExtension,
         action: WebExtension.Action,
     ): GeckoResult<GeckoSession> {
-        closePopup()
-        val popupSession = GeckoSession()
+        val extId = ext.id
+        if (popupCoordinator.dismiss()) {
+            syncActivePopupFlow()
+            Log.d(TAG, "popup_previous_closed extId=$extId")
+        }
+
+        val popupSession = GeckoSession(
+            GeckoSessionSettings.Builder()
+                .allowJavascript(true)
+                .usePrivateMode(false)
+                .build(),
+        )
+        Log.d(TAG, "popup_session_created extId=$extId")
+
         popupSession.contentDelegate = object : GeckoSession.ContentDelegate {
+            override fun onTitleChange(session: GeckoSession, title: String?) {
+                val cleanTitle = title?.trim()?.takeIf { it.isNotEmpty() } ?: return
+                if (popupCoordinator.updateIfCurrent(session) { it.copy(title = cleanTitle) } != null) {
+                    syncActivePopupFlow()
+                }
+            }
+
             override fun onCloseRequest(session: GeckoSession) {
-                Log.d(TAG, "Extension popup requested close: ${ext.id}")
-                if (_activePopup.value?.session === session) {
-                    closePopup()
+                Log.d(TAG, "popup_close_requested extId=$extId")
+                if (popupCoordinator.dismiss(onlyIfSession = session)) {
+                    syncActivePopupFlow()
+                }
+            }
+
+            override fun onCrash(session: GeckoSession) {
+                Log.e(TAG, "popup_session_crashed extId=$extId")
+                if (popupCoordinator.updateIfCurrent(session) {
+                        it.copy(
+                            isLoading = false,
+                            isCrashed = true,
+                            loadError = "The extension popup stopped unexpectedly. Close and try again.",
+                        )
+                    } != null
+                ) {
+                    syncActivePopupFlow()
+                }
+                _statusMessage.value = "Extension popup crashed for ${ext.metaData.name ?: extId}."
+            }
+
+            override fun onKill(session: GeckoSession) {
+                Log.e(TAG, "popup_session_killed extId=$extId")
+                if (popupCoordinator.updateIfCurrent(session) {
+                        it.copy(
+                            isLoading = false,
+                            isCrashed = true,
+                            loadError = "The extension popup process ended. Close and reopen it.",
+                        )
+                    } != null
+                ) {
+                    syncActivePopupFlow()
                 }
             }
         }
+
         popupSession.navigationDelegate = object : GeckoSession.NavigationDelegate {
+            override fun onLocationChange(
+                session: GeckoSession,
+                url: String?,
+                perms: MutableList<GeckoSession.PermissionDelegate.ContentPermission>,
+                hasUserGesture: Boolean,
+            ) {
+                val safeTag = safeLoggableUriTag(url)
+                Log.d(TAG, "popup_location_change extId=$extId target=$safeTag")
+                if (popupCoordinator.updateIfCurrent(session) { it.copy(currentUrl = url.orEmpty()) } != null) {
+                    syncActivePopupFlow()
+                }
+            }
+
             override fun onLoadError(
                 session: GeckoSession,
                 uri: String?,
                 error: WebRequestError,
             ): GeckoResult<String>? {
-                Log.e(TAG, "Extension popup load error (${ext.id}) uri=$uri code=${error.code}")
-                _statusMessage.value = "Failed loading extension popup (code ${error.code})"
+                val message = "Failed loading extension popup (code ${error.code})."
+                Log.e(TAG, "popup_load_error extId=$extId target=${safeLoggableUriTag(uri)} code=${error.code}")
+                if (popupCoordinator.updateIfCurrent(session) {
+                        it.copy(
+                            isLoading = false,
+                            loadError = message,
+                        )
+                    } != null
+                ) {
+                    syncActivePopupFlow()
+                }
+                _statusMessage.value = message
+                return null
+            }
+
+            override fun onNewSession(
+                session: GeckoSession,
+                uri: String,
+            ): GeckoResult<GeckoSession>? {
+                Log.d(TAG, "popup_new_session extId=$extId target=${safeLoggableUriTag(uri)}")
+                if (uri.isNotBlank()) {
+                    _pendingOpenUrl.value = uri
+                }
+                if (popupCoordinator.dismiss(onlyIfSession = session)) {
+                    syncActivePopupFlow()
+                }
                 return null
             }
         }
-        popupSession.open(GeckoRuntimeProvider.getOrCreate(context))
-        popupSession.setActive(true)
-        _activePopup.value = ExtensionPopupState(
-            extensionId = ext.id,
-            title = action.title?.takeIf { it.isNotBlank() } ?: ext.metaData.name ?: ext.id,
-            session = popupSession,
-        )
+
+        popupSession.progressDelegate = object : GeckoSession.ProgressDelegate {
+            override fun onPageStart(session: GeckoSession, url: String) {
+                Log.d(TAG, "popup_page_start extId=$extId target=${safeLoggableUriTag(url)}")
+                if (popupCoordinator.updateIfCurrent(session) {
+                        it.copy(
+                            isLoading = true,
+                            progress = 10,
+                            loadError = null,
+                            isCrashed = false,
+                            currentUrl = url,
+                        )
+                    } != null
+                ) {
+                    syncActivePopupFlow()
+                }
+            }
+
+            override fun onProgressChange(session: GeckoSession, progress: Int) {
+                if (popupCoordinator.updateIfCurrent(session) {
+                        it.copy(progress = progress.coerceIn(0, 100))
+                    } != null
+                ) {
+                    syncActivePopupFlow()
+                }
+            }
+
+            override fun onPageStop(session: GeckoSession, success: Boolean) {
+                Log.d(TAG, "popup_page_stop extId=$extId success=$success")
+                if (popupCoordinator.updateIfCurrent(session) { current ->
+                        current.copy(
+                            isLoading = false,
+                            progress = if (success) 100 else current.progress,
+                            loadError = if (!success && current.loadError == null) {
+                                "Could not finish loading the extension popup."
+                            } else {
+                                current.loadError
+                            },
+                        )
+                    } != null
+                ) {
+                    syncActivePopupFlow()
+                }
+            }
+        }
+
+        try {
+            val runtime = GeckoRuntimeProvider.getOrCreate(context)
+            popupSession.open(runtime)
+            popupSession.setActive(true)
+            popupSession.setFocused(true)
+            Log.d(TAG, "popup_session_opened extId=$extId")
+        } catch (t: Throwable) {
+            Log.e(TAG, "popup_session_open_failed extId=$extId", t)
+            runCatching { popupSession.close() }
+            _statusMessage.value = "Could not start extension popup: ${t.message ?: "GeckoView error"}"
+            return GeckoResult.fromException(t)
+        }
+
+        val popupTitle = action.title?.takeIf { it.isNotBlank() } ?: ext.metaData.name ?: extId
+        popupCoordinator.open(extId, popupTitle, popupSession)
+        syncActivePopupFlow()
+        Log.d(TAG, "popup_state_published extId=$extId title=$popupTitle")
         return GeckoResult.fromValue(popupSession)
     }
 
@@ -695,6 +907,7 @@ class GeckoExtensionManager private constructor(
             } else {
                 null
             },
+            hasKnownPopup = popupCapabilityMap[ext.id],
         )
     }
 
@@ -763,6 +976,9 @@ class GeckoExtensionManager private constructor(
                                 tempFile.delete()
                                 if (ext != null) {
                                     sourceMap[ext.id] = ExtensionInstallSource.LOCAL_XPI
+                                    preview.hasDeclaredPopup?.let { declared ->
+                                        popupCapabilityMap[ext.id] = declared
+                                    }
                                     lastErrors.remove(ext.id)
                                     persistMetadata()
                                     _statusMessage.value = "Installed ${ext.metaData.name ?: preview.name}"
@@ -915,21 +1131,33 @@ class GeckoExtensionManager private constructor(
         val action = liveActions[extensionId]
         val isEnabled = ext?.metaData?.enabled ?: item?.enabled ?: false
 
+        Log.d(
+            TAG,
+            "open_pressed extId=$extensionId enabled=$isEnabled hasLiveAction=${action != null} " +
+                "hasKnownPopup=${item?.hasKnownPopup} hasOptionsPage=${item?.hasOptionsPage}",
+        )
+
         when (val decision = ExtensionActionPolicy.resolveOpen(item, hasLiveAction = action != null, isEngineExtensionEnabled = isEnabled)) {
             is ExtensionOpenDecision.Blocked -> {
-                Log.w(TAG, "triggerToolbarAction blocked for $extensionId: ${decision.message}")
+                Log.w(TAG, "open_blocked extId=$extensionId reason=${decision.message}")
                 _statusMessage.value = decision.message
                 refreshInstalledExtensions()
                 return
             }
 
+            is ExtensionOpenDecision.OpenSettings -> {
+                Log.d(TAG, "open_routed_to_settings extId=$extensionId")
+                openOptionsPage(extensionId)
+                return
+            }
+
             is ExtensionOpenDecision.ClickAction -> {
                 val targetAction = action ?: return
-                Log.d(TAG, "triggerToolbarAction: clicking action for $extensionId")
+                Log.d(TAG, "action_click_invoked extId=$extensionId")
                 runCatching {
                     targetAction.click()
                 }.onFailure { err ->
-                    Log.e(TAG, "Failed clicking WebExtension action for $extensionId", err)
+                    Log.e(TAG, "action_click_failed extId=$extensionId", err)
                     _statusMessage.value = "Could not open extension action: ${err.message ?: "unknown error"}"
                 }
             }
@@ -937,11 +1165,11 @@ class GeckoExtensionManager private constructor(
     }
 
     fun closePopup() {
-        val current = _activePopup.value
-        _activePopup.value = null
-        current?.let {
-            runCatching { it.session.close() }
+        val extId = popupCoordinator.activePopup?.extensionId
+        if (popupCoordinator.dismiss()) {
+            Log.d(TAG, "popup_dismissed extId=$extId")
         }
+        syncActivePopupFlow()
     }
 
     fun consumePendingOpenUrl(): String? {
@@ -1043,6 +1271,15 @@ class GeckoExtensionManager private constructor(
                 approvedPermsMap[id] = perms to origins
             }
         }
+        runCatching {
+            val rawPopupCaps = prefs.getString(KEY_POPUP_CAPABILITY, null) ?: return@runCatching
+            val json = JSONObject(rawPopupCaps)
+            val keys = json.keys()
+            while (keys.hasNext()) {
+                val id = keys.next()
+                popupCapabilityMap[id] = json.optBoolean(id)
+            }
+        }
     }
 
     private fun persistMetadata() {
@@ -1055,9 +1292,12 @@ class GeckoExtensionManager private constructor(
             obj.put("origins", JSONArray(pair.second))
             permsJson.put(id, obj)
         }
+        val popupCapsJson = JSONObject()
+        popupCapabilityMap.forEach { (id, hasPopup) -> popupCapsJson.put(id, hasPopup) }
         prefs.edit()
             .putString(KEY_SOURCES, sourcesJson.toString())
             .putString(KEY_APPROVED_PERMS, permsJson.toString())
+            .putString(KEY_POPUP_CAPABILITY, popupCapsJson.toString())
             .apply()
     }
 

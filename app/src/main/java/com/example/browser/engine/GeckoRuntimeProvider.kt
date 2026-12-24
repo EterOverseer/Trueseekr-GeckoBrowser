@@ -7,8 +7,10 @@ import org.json.JSONObject
 import org.mozilla.geckoview.ContentBlocking
 import org.mozilla.geckoview.GeckoRuntime
 import org.mozilla.geckoview.GeckoRuntimeSettings
+import org.mozilla.geckoview.GeckoSession
 import org.mozilla.geckoview.StorageController
 import org.mozilla.geckoview.WebExtension
+import java.lang.ref.WeakReference
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.ConcurrentLinkedQueue
@@ -92,6 +94,9 @@ object GeckoRuntimeProvider {
     private val bridgeInstalled = AtomicBoolean(false)
     private val pendingEvalCallbacks = ConcurrentHashMap<String, (String?) -> Unit>()
     private val dispatchBuffer = BridgeDispatchBuffer()
+
+    @Volatile
+    private var activeTabSessionRef: WeakReference<GeckoSession>? = null
 
     fun getOrCreate(context: Context): GeckoRuntime {
         runtime?.let { return it }
@@ -338,6 +343,38 @@ object GeckoRuntimeProvider {
                 onComplete?.invoke(false)
             },
         )
+    }
+
+    fun setActiveTabSession(session: GeckoSession?) {
+        val rt = runtime
+        val previous = activeTabSessionRef?.get()
+        if (previous === session) {
+            if (session != null && rt != null) {
+                runCatching { rt.webExtensionController.setTabActive(session, true) }
+                    .onFailure { Log.w(TAG, "Failed marking active tab session", it) }
+            }
+            return
+        }
+        if (previous != null && rt != null) {
+            runCatching { rt.webExtensionController.setTabActive(previous, false) }
+                .onFailure { Log.w(TAG, "Failed clearing previous active tab session", it) }
+        }
+        activeTabSessionRef = session?.let { WeakReference(it) }
+        if (session != null && rt != null) {
+            runCatching { rt.webExtensionController.setTabActive(session, true) }
+                .onFailure { Log.w(TAG, "Failed marking new active tab session active", it) }
+        }
+    }
+
+    fun clearActiveTabSessionIfMatches(session: GeckoSession) {
+        val current = activeTabSessionRef?.get() ?: return
+        if (current === session) {
+            runtime?.let { rt ->
+                runCatching { rt.webExtensionController.setTabActive(session, false) }
+                    .onFailure { Log.w(TAG, "Failed clearing closed active tab session", it) }
+            }
+            activeTabSessionRef = null
+        }
     }
 
     fun setJavaScriptEnabled(enabled: Boolean) {

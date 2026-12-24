@@ -611,6 +611,7 @@ class GeckoBrowserSession(
             geckoView.setSession(geckoSession)
         }
         attachedView = geckoView
+        GeckoRuntimeProvider.setActiveTabSession(geckoSession)
     }
 
     override fun detachFromView() {
@@ -815,6 +816,7 @@ class GeckoBrowserSession(
             enabled = false,
         )
         detachFromView()
+        GeckoRuntimeProvider.clearActiveTabSessionIfMatches(geckoSession)
         activeMediaSession = null
         try {
             geckoSession.close()
