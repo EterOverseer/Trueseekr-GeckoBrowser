@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       tag_name:
-        description: "Release tag (e.g. v1.0.0)"
+        description: "Release version (1.0.0 or v1.0.0; the v prefix is added automatically)"
         required: true
         type: string
   push:
@@ -25,12 +25,16 @@ jobs:
 
       - name: Resolve release tag
         id: meta
+        env:
+          RELEASE_TAG_INPUT: ${{ github.event.inputs.tag_name || github.ref_name }}
         run: |
-          TAG="${{ github.event.inputs.tag_name || github.ref_name }}"
-          if [[ ! "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+ ]]; then
-            echo "ERROR: Release tag '$TAG' must match vMAJOR.MINOR.PATCH"
+          TAG="${RELEASE_TAG_INPUT#v}"
+          if [[ ! "$TAG" =~ ^[0-9]+\\.[0-9]+\\.[0-9]+$ ]]; then
+            echo "ERROR: Release version '$RELEASE_TAG_INPUT' must match MAJOR.MINOR.PATCH or vMAJOR.MINOR.PATCH"
             exit 1
           fi
+          TAG="v$TAG"
+          echo "Resolved release tag: $TAG"
           echo "tag=$TAG" >> "$GITHUB_OUTPUT"
           echo "sha=${GITHUB_SHA}" >> "$GITHUB_OUTPUT"
 
@@ -68,12 +72,12 @@ jobs:
       - name: Ensure debug keystore exists for unit tests
         run: |
           if [ ! -f debug.keystore ]; then
-            keytool -genkeypair -v \
-              -keystore debug.keystore \
-              -storepass android \
-              -alias androiddebugkey \
-              -keypass android \
-              -keyalg RSA -keysize 2048 -validity 10000 \
+            keytool -genkeypair -v \\
+              -keystore debug.keystore \\
+              -storepass android \\
+              -alias androiddebugkey \\
+              -keypass android \\
+              -keyalg RSA -keysize 2048 -validity 10000 \\
               -dname "CN=Android Debug,O=Android,C=US"
           fi
 
