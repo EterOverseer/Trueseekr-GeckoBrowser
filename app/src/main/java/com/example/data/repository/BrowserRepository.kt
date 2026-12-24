@@ -14,6 +14,7 @@ import com.example.browser.TabWorkspaceState
 import com.example.browser.UrlUtils
 import com.example.data.backup.BackupAdFilterRecord
 import com.example.data.backup.BackupApplyReport
+import com.example.data.backup.BackupBookmarkFolderRecord
 import com.example.data.backup.BackupBookmarkRecord
 import com.example.data.backup.BackupCustomBlockRuleRecord
 import com.example.data.backup.BackupDirectoryRecord
@@ -31,6 +32,7 @@ import com.example.data.backup.ImportMode
 import com.example.manga.LibraryDirectoryConfig
 import com.example.manga.LibraryDirectoryManager
 import com.example.data.db.BookmarkEntity
+import com.example.data.db.BookmarkFolderEntity
 import com.example.data.db.BrowserDatabase
 import com.example.data.db.CustomBlockRuleEntity
 import com.example.data.db.DownloadEntity
@@ -49,6 +51,31 @@ import com.example.data.prefs.BrowserSettingsState
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import java.util.UUID
+
+sealed interface AddBookmarkResult {
+    data class Added(
+        val bookmark: BookmarkEntity,
+        val folder: BookmarkFolderEntity,
+    ) : AddBookmarkResult
+
+    data class AlreadyExists(
+        val bookmark: BookmarkEntity,
+        val folder: BookmarkFolderEntity,
+    ) : AddBookmarkResult
+
+    data object InvalidUrl : AddBookmarkResult
+}
+
+sealed interface ToggleBookmarkResult {
+    data class Added(
+        val bookmark: BookmarkEntity,
+        val folder: BookmarkFolderEntity,
+    ) : ToggleBookmarkResult
+
+    data object Removed : ToggleBookmarkResult
+    data object InvalidUrl : ToggleBookmarkResult
+}
 
 class BrowserRepository(
     private val database: BrowserDatabase,
@@ -56,6 +83,7 @@ class BrowserRepository(
 ) {
     private val tabDao = database.tabDao()
     private val tabGroupDao = database.tabGroupDao()
+    private val bookmarkFolderDao = database.bookmarkFolderDao()
     private val bookmarkDao = database.bookmarkDao()
     private val historyDao = database.historyDao()
     private val siteSettingDao = database.siteSettingDao()
@@ -70,6 +98,7 @@ class BrowserRepository(
 
     val tabs: Flow<List<TabEntity>> = tabDao.observeAll()
     val tabGroups: Flow<List<TabGroupEntity>> = tabGroupDao.observeAll()
+    val bookmarkFolders: Flow<List<BookmarkFolderEntity>> = bookmarkFolderDao.observeAll()
     val bookmarks: Flow<List<BookmarkEntity>> = bookmarkDao.observeAll()
     val history: Flow<List<HistoryEntity>> = historyDao.observeRecent()
     val downloads: Flow<List<DownloadEntity>> = downloadDao.observeAll()
@@ -133,34 +162,159 @@ class BrowserRepository(
 
     suspend fun setActiveTabId(tabId: Long) = preferences.setActiveTabId(tabId)
 
-    suspend fun toggleBookmark(url: String, title: String): Boolean {
-        if (!UrlUtils.isHttpOrHttps(url)) return false
-        val existing = bookmarkDao.findByUrl(url)
-        return if (existing != null) {
-            bookmarkDao.deleteByUrl(url)
-            false
+    private suspend fun ensureSystemBookmarkFoldersLocked(): Pair<BookmarkFolderEntity, BookmarkFolderEntity> {
+        val now = System.currentTimeMillis()
+        val existingLocal = bookmarkFolderDao.findById(BookmarkFolderEntity.SYSTEM_LOCAL_ID)
+        val local = if (existingLocal == null || !existingLocal.isSystem || existingLocal.name != BookmarkFolderEntity.SYSTEM_LOCAL_NAME || existingLocal.parentFolderId != null) {
+            BookmarkFolderEntity(
+                id = BookmarkFolderEntity.SYSTEM_LOCAL_ID,
+                name = BookmarkFolderEntity.SYSTEM_LOCAL_NAME,
+                parentFolderId = null,
+                orderIndex = 0,
+                isSystem = true,
+                createdAt = existingLocal?.createdAt ?: now,
+            ).also { bookmarkFolderDao.upsert(it) }
         } else {
-            bookmarkDao.insert(
-                BookmarkEntity(
-                    title = title.ifBlank { UrlUtils.displayHostOrUrl(url) },
-                    url = url,
-                ),
-            )
-            true
+            existingLocal
+        }
+        val existingPrivate = bookmarkFolderDao.findById(BookmarkFolderEntity.SYSTEM_PRIVATE_ID)
+        val privateFolder = if (existingPrivate == null || !existingPrivate.isSystem || existingPrivate.name != BookmarkFolderEntity.SYSTEM_PRIVATE_NAME || existingPrivate.parentFolderId != null) {
+            BookmarkFolderEntity(
+                id = BookmarkFolderEntity.SYSTEM_PRIVATE_ID,
+                name = BookmarkFolderEntity.SYSTEM_PRIVATE_NAME,
+                parentFolderId = null,
+                orderIndex = 1,
+                isSystem = true,
+                createdAt = existingPrivate?.createdAt ?: now,
+            ).also { bookmarkFolderDao.upsert(it) }
+        } else {
+            existingPrivate
+        }
+        return local to privateFolder
+    }
+
+    suspend fun ensureSystemBookmarkFolders() {
+        database.withTransaction {
+            ensureSystemBookmarkFoldersLocked()
         }
     }
 
-    suspend fun addBookmarkIfMissing(url: String, title: String): Boolean {
-        if (!UrlUtils.isHttpOrHttps(url)) return false
-        if (bookmarkDao.findByUrl(url) != null) return false
-        bookmarkDao.insert(
-            BookmarkEntity(
-                title = title.ifBlank { UrlUtils.displayHostOrUrl(url) },
+    suspend fun addBookmarkToLocal(url: String, title: String): AddBookmarkResult {
+        if (!UrlUtils.isHttpOrHttps(url)) return AddBookmarkResult.InvalidUrl
+        return database.withTransaction {
+            val (localFolder, _) = ensureSystemBookmarkFoldersLocked()
+            val existing = bookmarkDao.findByUrl(url)
+            if (existing != null) {
+                val actualFolder = bookmarkFolderDao.findById(existing.folderId) ?: localFolder
+                return@withTransaction AddBookmarkResult.AlreadyExists(existing, actualFolder)
+            }
+            val cleanTitle = title.ifBlank { UrlUtils.displayHostOrUrl(url) }
+            val entity = BookmarkEntity(
+                title = cleanTitle,
                 url = url,
-            ),
-        )
-        return true
+                folderId = BookmarkFolderEntity.SYSTEM_LOCAL_ID,
+            )
+            val insertedId = bookmarkDao.insert(entity)
+            AddBookmarkResult.Added(entity.copy(id = insertedId), localFolder)
+        }
     }
+
+    suspend fun toggleBookmarkWithResult(url: String, title: String): ToggleBookmarkResult {
+        if (!UrlUtils.isHttpOrHttps(url)) return ToggleBookmarkResult.InvalidUrl
+        return database.withTransaction {
+            val (localFolder, _) = ensureSystemBookmarkFoldersLocked()
+            val existing = bookmarkDao.findByUrl(url)
+            if (existing != null) {
+                bookmarkDao.deleteByUrl(url)
+                ToggleBookmarkResult.Removed
+            } else {
+                val cleanTitle = title.ifBlank { UrlUtils.displayHostOrUrl(url) }
+                val entity = BookmarkEntity(
+                    title = cleanTitle,
+                    url = url,
+                    folderId = BookmarkFolderEntity.SYSTEM_LOCAL_ID,
+                )
+                val insertedId = bookmarkDao.insert(entity)
+                ToggleBookmarkResult.Added(entity.copy(id = insertedId), localFolder)
+            }
+        }
+    }
+
+    suspend fun toggleBookmark(url: String, title: String): Boolean =
+        toggleBookmarkWithResult(url, title) is ToggleBookmarkResult.Added
+
+    suspend fun addBookmarkIfMissing(url: String, title: String): Boolean =
+        addBookmarkToLocal(url, title) is AddBookmarkResult.Added
+
+    suspend fun moveBookmarkToFolder(bookmarkId: Long, targetFolderId: String): Boolean {
+        return database.withTransaction {
+            ensureSystemBookmarkFoldersLocked()
+            val targetFolder = bookmarkFolderDao.findById(targetFolderId) ?: return@withTransaction false
+            val updated = bookmarkDao.updateFolder(bookmarkId, targetFolder.id)
+            updated > 0
+        }
+    }
+
+    suspend fun createBookmarkFolder(
+        name: String,
+        parentFolderId: String? = BookmarkFolderEntity.SYSTEM_LOCAL_ID,
+    ): BookmarkFolderEntity? {
+        val cleanName = name.trim()
+        if (cleanName.isEmpty()) return null
+        return database.withTransaction {
+            ensureSystemBookmarkFoldersLocked()
+            val resolvedParent = parentFolderId
+                ?.takeIf { it.isNotBlank() && bookmarkFolderDao.findById(it) != null }
+            val existing = bookmarkFolderDao.getAllOnce()
+            val nextOrder = (existing.maxOfOrNull { it.orderIndex } ?: 1) + 1
+            val created = BookmarkFolderEntity(
+                id = "folder_${UUID.randomUUID()}",
+                name = cleanName,
+                parentFolderId = resolvedParent,
+                orderIndex = nextOrder,
+                isSystem = false,
+                createdAt = System.currentTimeMillis(),
+            )
+            bookmarkFolderDao.upsert(created)
+            created
+        }
+    }
+
+    suspend fun renameBookmarkFolder(folderId: String, newName: String): Boolean {
+        val cleanName = newName.trim()
+        if (cleanName.isEmpty()) return false
+        if (folderId == BookmarkFolderEntity.SYSTEM_LOCAL_ID || folderId == BookmarkFolderEntity.SYSTEM_PRIVATE_ID) {
+            return false
+        }
+        return database.withTransaction {
+            bookmarkFolderDao.renameNonSystem(folderId, cleanName) > 0
+        }
+    }
+
+    suspend fun deleteBookmarkFolder(folderId: String): Boolean {
+        if (folderId == BookmarkFolderEntity.SYSTEM_LOCAL_ID || folderId == BookmarkFolderEntity.SYSTEM_PRIVATE_ID) {
+            return false
+        }
+        return database.withTransaction {
+            ensureSystemBookmarkFoldersLocked()
+            val target = bookmarkFolderDao.findById(folderId) ?: return@withTransaction false
+            if (target.isSystem) return@withTransaction false
+            val fallbackParent = target.parentFolderId
+                ?.takeIf { it != target.id && bookmarkFolderDao.findById(it) != null }
+                ?: BookmarkFolderEntity.SYSTEM_LOCAL_ID
+            bookmarkFolderDao.reparentChildren(target.id, fallbackParent)
+            bookmarkDao.reassignFolder(target.id, BookmarkFolderEntity.SYSTEM_LOCAL_ID)
+            bookmarkFolderDao.deleteNonSystem(target.id) > 0
+        }
+    }
+
+    suspend fun getBookmarkFoldersOnce(): List<BookmarkFolderEntity> =
+        database.withTransaction {
+            ensureSystemBookmarkFoldersLocked()
+            bookmarkFolderDao.getAllOnce()
+        }
+
+    suspend fun getBookmarksOnce(): List<BookmarkEntity> = bookmarkDao.getAllOnce()
 
     suspend fun deleteBookmark(id: Long) = bookmarkDao.deleteById(id)
 
@@ -393,6 +547,7 @@ class BrowserRepository(
         val currentActiveTabId = activeTabId.first().takeIf { it > 0L }
         val tabs = tabDao.getAllOnce()
         val groups = tabGroupDao.getAllOnce()
+        val bookmarkFolders = getBookmarkFoldersOnce()
         val bookmarks = bookmarkDao.getAllOnce()
         val historyEntries = historyDao.getAllOnce()
         val siteSettings = siteSettingDao.getAllOnce()
@@ -408,6 +563,8 @@ class BrowserRepository(
             legacyExcluderMangaUri = currentSettings.excluderMangaUri,
         )
 
+        val validFolderIds = bookmarkFolders.map { it.id }.toSet()
+
         return BrowserBackupSnapshot(
             format = BrowserBackupSnapshot.ZIP_MANIFEST_FORMAT,
             version = BrowserBackupSnapshot.CURRENT_VERSION,
@@ -416,11 +573,23 @@ class BrowserRepository(
             appVersionCode = appVersionCode,
             activeTabId = currentActiveTabId,
             settings = BackupSettingsRecord.fromSettings(currentSettings),
+            bookmarkFolders = bookmarkFolders.map {
+                BackupBookmarkFolderRecord(
+                    id = it.id,
+                    name = it.name,
+                    parentFolderId = it.parentFolderId,
+                    orderIndex = it.orderIndex,
+                    isSystem = it.isSystem,
+                    createdAt = it.createdAt,
+                )
+            },
             bookmarks = bookmarks.map {
                 BackupBookmarkRecord(
                     title = it.title,
                     url = it.url,
                     createdAt = it.createdAt,
+                    folderId = it.folderId.takeIf { id -> id in validFolderIds }
+                        ?: BookmarkFolderEntity.SYSTEM_LOCAL_ID,
                 )
             },
             history = historyEntries.map {
@@ -506,6 +675,7 @@ class BrowserRepository(
     ): BackupApplyReport {
         val currentSettings = settings.first()
         var importedBookmarksCount = 0
+        var importedBookmarkFoldersCount = 0
         var importedHistoryCount = 0
         var importedTabsCount = 0
         var importedGroupsCount = 0
@@ -518,16 +688,23 @@ class BrowserRepository(
         var activeTabToSelect: Long? = null
 
         database.withTransaction {
+            ensureSystemBookmarkFoldersLocked()
             when (mode) {
                 ImportMode.MERGE -> {
-                    val newBookmarks = BrowserDataBackupCodec.mergeBookmarks(
-                        bookmarkDao.getAllOnce(),
-                        snapshot.bookmarks,
+                    val mergeResult = BrowserDataBackupCodec.mergeBookmarkTree(
+                        existingFolders = bookmarkFolderDao.getAllOnce(),
+                        existingBookmarks = bookmarkDao.getAllOnce(),
+                        importedFolders = snapshot.bookmarkFolders,
+                        importedBookmarks = snapshot.bookmarks,
                     )
-                    if (newBookmarks.isNotEmpty()) {
-                        bookmarkDao.insertAll(newBookmarks)
+                    if (mergeResult.folders.isNotEmpty()) {
+                        bookmarkFolderDao.upsertAll(mergeResult.folders)
                     }
-                    importedBookmarksCount = newBookmarks.size
+                    if (mergeResult.bookmarks.isNotEmpty()) {
+                        bookmarkDao.insertAll(mergeResult.bookmarks)
+                    }
+                    importedBookmarkFoldersCount = mergeResult.addedFoldersCount
+                    importedBookmarksCount = mergeResult.addedBookmarksCount
 
                     val newHistory = BrowserDataBackupCodec.mergeHistory(
                         historyDao.getAllOnce(),
@@ -602,19 +779,19 @@ class BrowserRepository(
                 }
 
                 ImportMode.REPLACE -> {
+                    val replaceResult = BrowserDataBackupCodec.prepareReplaceBookmarkTree(
+                        importedFolders = snapshot.bookmarkFolders,
+                        importedBookmarks = snapshot.bookmarks,
+                    )
                     bookmarkDao.clearAll()
-                    val bookmarksToInsert = snapshot.bookmarks.map {
-                        BookmarkEntity(
-                            title = it.title,
-                            url = it.url,
-                            createdAt = it.createdAt.takeIf { ts -> ts > 0L }
-                                ?: System.currentTimeMillis(),
-                        )
+                    bookmarkFolderDao.clearAll()
+                    bookmarkFolderDao.upsertAll(replaceResult.folders)
+                    ensureSystemBookmarkFoldersLocked()
+                    if (replaceResult.bookmarks.isNotEmpty()) {
+                        bookmarkDao.insertAll(replaceResult.bookmarks)
                     }
-                    if (bookmarksToInsert.isNotEmpty()) {
-                        bookmarkDao.insertAll(bookmarksToInsert)
-                    }
-                    importedBookmarksCount = bookmarksToInsert.size
+                    importedBookmarkFoldersCount = replaceResult.addedFoldersCount
+                    importedBookmarksCount = replaceResult.addedBookmarksCount
 
                     historyDao.clearAll()
                     val historyToInsert = snapshot.history.map {
@@ -904,6 +1081,7 @@ class BrowserRepository(
 
         return BackupApplyReport(
             importedBookmarks = importedBookmarksCount,
+            importedBookmarkFolders = importedBookmarkFoldersCount,
             importedHistory = importedHistoryCount,
             importedTabs = importedTabsCount,
             importedTabGroups = importedGroupsCount,

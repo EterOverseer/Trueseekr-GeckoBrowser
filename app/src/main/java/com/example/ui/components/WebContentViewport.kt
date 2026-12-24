@@ -38,6 +38,7 @@ import com.example.browser.SslFailureInfo
 import com.example.browser.UrlUtils
 import com.example.browser.engine.BrowserEngineSession
 import com.example.data.db.BookmarkEntity
+import com.example.data.db.BookmarkFolderEntity
 import com.example.data.db.TabEntity
 import com.example.ui.TabLiveState
 import org.mozilla.geckoview.GeckoView
@@ -47,10 +48,17 @@ fun WebContentViewport(
     activeTab: TabEntity?,
     liveState: TabLiveState,
     bookmarks: List<BookmarkEntity>,
+    bookmarkFolders: List<BookmarkFolderEntity> = BookmarkFolderEntity.defaultSystemFolders(),
     isProtectionActive: Boolean,
     sessionProvider: (TabEntity) -> BrowserEngineSession,
     onSubmitQuery: (String) -> Unit,
     onOpenUrl: (String) -> Unit,
+    onOpenUrlInNewTab: ((String) -> Unit)? = null,
+    onMoveBookmark: ((Long, String) -> Unit)? = null,
+    onDeleteBookmark: ((Long) -> Unit)? = null,
+    onCreateBookmarkFolder: ((String, String?) -> Unit)? = null,
+    onRenameBookmarkFolder: ((String, String) -> Unit)? = null,
+    onDeleteBookmarkFolder: ((String) -> Unit)? = null,
     onOpenLibrary: () -> Unit,
     onImportZip: () -> Unit,
     onQuickConverter: () -> Unit,
@@ -66,9 +74,16 @@ fun WebContentViewport(
         if (activeTab == null || UrlUtils.isHomeUrl(activeTab.url)) {
             StartPage(
                 bookmarks = bookmarks,
+                bookmarkFolders = bookmarkFolders,
                 isProtectionActive = isProtectionActive,
                 onSubmitQuery = onSubmitQuery,
                 onOpenUrl = onOpenUrl,
+                onOpenUrlInNewTab = onOpenUrlInNewTab,
+                onMoveBookmark = onMoveBookmark,
+                onDeleteBookmark = onDeleteBookmark,
+                onCreateBookmarkFolder = onCreateBookmarkFolder,
+                onRenameBookmarkFolder = onRenameBookmarkFolder,
+                onDeleteBookmarkFolder = onDeleteBookmarkFolder,
                 onOpenLibrary = onOpenLibrary,
                 onImportZip = onImportZip,
                 onQuickConverter = onQuickConverter,

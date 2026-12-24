@@ -225,11 +225,7 @@ fun ExtensionManagerScreen(
                     onToggle = { id, enabled -> manager.setExtensionEnabled(id, enabled) },
                     onDetails = { detailItem = it },
                     onOptions = { item ->
-                        if (!item.optionsPageUrl.isNullOrBlank()) {
-                            onOpenUrlInBrowser(item.optionsPageUrl)
-                        } else {
-                            manager.openOptionsPage(item.id)
-                        }
+                        manager.openOptionsPage(item.id)
                     },
                     onUpdate = { manager.updateExtension(it.id) },
                     onUninstall = { pendingUninstall = it },
@@ -290,7 +286,7 @@ fun ExtensionManagerScreen(
             },
             onOptions = {
                 detailItem = null
-                item.optionsPageUrl?.let(onOpenUrlInBrowser)
+                manager.openOptionsPage(item.id)
             },
             onUpdate = {
                 detailItem = null
@@ -506,25 +502,28 @@ private fun InstalledExtensionsList(
                             }
                             IconButton(
                                 onClick = { onOptions(ext) },
+                                enabled = ext.hasOptionsPage,
                                 modifier = Modifier.testTag("ext_settings_${ext.id}"),
                             ) {
                                 Icon(
                                     imageVector = Icons.Rounded.Settings,
                                     contentDescription = if (ext.hasOptionsPage) {
-                                        "Manage extension settings"
+                                        "Open extension settings"
                                     } else {
                                         "No options page available"
                                     },
                                     tint = if (ext.hasOptionsPage) {
                                         MaterialTheme.colorScheme.onSurface
                                     } else {
-                                        MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f)
+                                        MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.38f)
                                     },
                                 )
                             }
-                            if (ext.toolbarAction != null && ext.enabled) {
+                            if (ext.toolbarAction != null) {
+                                Spacer(modifier = Modifier.width(4.dp))
                                 TextButton(
                                     onClick = { onTriggerPopup(ext) },
+                                    enabled = ext.enabled && ext.toolbarAction.isEnabled,
                                     modifier = Modifier.testTag("ext_open_action_${ext.id}"),
                                 ) {
                                     Text("Open")
@@ -1010,7 +1009,7 @@ private fun ExtensionDetailsDialog(
                         Text("Open Homepage")
                     }
                 }
-                if (item.optionsPageUrl != null) {
+                if (item.hasOptionsPage) {
                     TextButton(onClick = onOptions) {
                         Text("Open Options Page")
                     }

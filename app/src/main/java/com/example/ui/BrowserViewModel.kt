@@ -57,6 +57,7 @@ import com.example.data.backup.BrowserBackupSnapshot
 import com.example.data.backup.BrowserBackupZipCodec
 import com.example.data.backup.ImportMode
 import com.example.data.db.BookmarkEntity
+import com.example.data.db.BookmarkFolderEntity
 import com.example.data.db.BrowserDatabase
 import com.example.data.db.CustomBlockRuleEntity
 import com.example.data.db.DownloadEntity
@@ -67,7 +68,9 @@ import com.example.data.db.TabEntity
 import com.example.data.db.TabGroupEntity
 import com.example.data.prefs.BrowserPreferences
 import com.example.data.prefs.BrowserSettingsState
+import com.example.data.repository.AddBookmarkResult
 import com.example.data.repository.BrowserRepository
+import com.example.data.repository.ToggleBookmarkResult
 import com.example.data.workspace.WorkspaceDataManager
 import com.example.manga.CbzChapterItem
 import com.example.manga.CbzReformatCoordinator
@@ -171,6 +174,7 @@ data class BrowserUiState(
     val isAdBlockEnabledForCurrentSite: Boolean = true,
     val settings: BrowserSettingsState = BrowserSettingsState(),
     val activeSheet: BrowserSheet = BrowserSheet.NONE,
+    val bookmarkFolders: List<BookmarkFolderEntity> = BookmarkFolderEntity.defaultSystemFolders(),
     val bookmarks: List<BookmarkEntity> = emptyList(),
     val history: List<HistoryEntity> = emptyList(),
     val downloads: List<DownloadItemUi> = emptyList(),
@@ -182,6 +186,9 @@ sealed interface BrowserUiEvent {
         val openDownloadsAction: Boolean = false,
         val switchTabId: Long? = null,
         val undoBlockRuleId: Long? = null,
+        val changeFolderBookmarkId: Long? = null,
+        val changeFolderCurrentId: String? = null,
+        val changeFolderBookmarkTitle: String? = null,
     ) : BrowserUiEvent
 
     data class LaunchFileChooser(
@@ -595,14 +602,21 @@ class BrowserViewModel(application: Application) :
         BaseTuple(initialized, workspace, activeTabId, liveMap, settings)
     }
 
+    private val bookmarksBundleFlow = combine(
+        repository.bookmarkFolders,
+        repository.bookmarks,
+    ) { folders, bookmarks ->
+        folders to bookmarks
+    }
+
     private val auxStateFlow = combine(
         activeSheetFlow,
-        repository.bookmarks,
+        bookmarksBundleFlow,
         repository.history,
         repository.siteAdBlockOverrides,
         downloadItemsFlow,
-    ) { sheet, bookmarks, history, siteOverrides, downloads ->
-        AuxTuple(sheet, bookmarks, history, siteOverrides, downloads)
+    ) { sheet, bookmarksPair, history, siteOverrides, downloads ->
+        AuxTuple(sheet, bookmarksPair.first, bookmarksPair.second, history, siteOverrides, downloads)
     }
 
     val uiState: StateFlow<BrowserUiState> = combine(baseStateFlow, auxStateFlow) { base, aux ->
@@ -639,6 +653,7 @@ class BrowserViewModel(application: Application) :
             isAdBlockEnabledForCurrentSite = isSiteAdBlockOn,
             settings = base.settings,
             activeSheet = aux.sheet,
+            bookmarkFolders = aux.bookmarkFolders.ifEmpty { BookmarkFolderEntity.defaultSystemFolders() },
             bookmarks = aux.bookmarks,
             history = aux.history,
             downloads = aux.downloads,
@@ -1286,9 +1301,24 @@ class BrowserViewModel(application: Application) :
         val active = uiState.value.activeTab ?: return
         if (!UrlUtils.isHttpOrHttps(active.url)) return
         viewModelScope.launch {
-            val added = repository.toggleBookmark(active.url, active.title)
-            val msgRes = if (added) R.string.bookmarks_added else R.string.bookmarks_removed
-            _events.tryEmit(BrowserUiEvent.ShowMessage(appContext.getString(msgRes)))
+            when (val result = repository.toggleBookmarkWithResult(active.url, active.title)) {
+                is ToggleBookmarkResult.Added -> {
+                    _events.tryEmit(
+                        BrowserUiEvent.ShowMessage(
+                            message = appContext.getString(R.string.bookmark_added_to_local),
+                            changeFolderBookmarkId = result.bookmark.id,
+                            changeFolderCurrentId = result.folder.id,
+                            changeFolderBookmarkTitle = result.bookmark.title,
+                        ),
+                    )
+                }
+
+                ToggleBookmarkResult.Removed -> {
+                    _events.tryEmit(BrowserUiEvent.ShowMessage(appContext.getString(R.string.bookmarks_removed)))
+                }
+
+                ToggleBookmarkResult.InvalidUrl -> Unit
+            }
         }
     }
 
@@ -1296,9 +1326,69 @@ class BrowserViewModel(application: Application) :
         val active = uiState.value.activeTab ?: return
         if (!UrlUtils.isHttpOrHttps(active.url)) return
         viewModelScope.launch {
-            val added = repository.addBookmarkIfMissing(active.url, active.title)
-            val msgRes = if (added) R.string.bookmarks_added else R.string.long_press_already_bookmarked
-            _events.tryEmit(BrowserUiEvent.ShowMessage(appContext.getString(msgRes)))
+            when (val result = repository.addBookmarkToLocal(active.url, active.title)) {
+                is AddBookmarkResult.Added -> {
+                    _events.tryEmit(
+                        BrowserUiEvent.ShowMessage(
+                            message = appContext.getString(R.string.bookmark_added_to_local),
+                            changeFolderBookmarkId = result.bookmark.id,
+                            changeFolderCurrentId = result.folder.id,
+                            changeFolderBookmarkTitle = result.bookmark.title,
+                        ),
+                    )
+                }
+
+                is AddBookmarkResult.AlreadyExists -> {
+                    _events.tryEmit(
+                        BrowserUiEvent.ShowMessage(
+                            message = appContext.getString(
+                                R.string.bookmark_already_in_folder,
+                                result.folder.name,
+                            ),
+                            changeFolderBookmarkId = result.bookmark.id,
+                            changeFolderCurrentId = result.folder.id,
+                            changeFolderBookmarkTitle = result.bookmark.title,
+                        ),
+                    )
+                }
+
+                AddBookmarkResult.InvalidUrl -> Unit
+            }
+        }
+    }
+
+    fun moveBookmarkToFolder(bookmarkId: Long, targetFolderId: String) {
+        viewModelScope.launch {
+            val moved = repository.moveBookmarkToFolder(bookmarkId, targetFolderId)
+            if (moved) {
+                val folderName = uiState.value.bookmarkFolders
+                    .firstOrNull { it.id == targetFolderId }
+                    ?.name
+                    ?: BookmarkFolderEntity.SYSTEM_LOCAL_NAME
+                _events.tryEmit(
+                    BrowserUiEvent.ShowMessage(
+                        message = appContext.getString(R.string.bookmark_moved_to_folder, folderName),
+                    ),
+                )
+            }
+        }
+    }
+
+    fun createBookmarkFolder(name: String, parentFolderId: String? = BookmarkFolderEntity.SYSTEM_LOCAL_ID) {
+        viewModelScope.launch {
+            repository.createBookmarkFolder(name, parentFolderId)
+        }
+    }
+
+    fun renameBookmarkFolder(folderId: String, newName: String) {
+        viewModelScope.launch {
+            repository.renameBookmarkFolder(folderId, newName)
+        }
+    }
+
+    fun deleteBookmarkFolder(folderId: String) {
+        viewModelScope.launch {
+            repository.deleteBookmarkFolder(folderId)
         }
     }
 
@@ -2566,13 +2656,34 @@ class BrowserViewModel(application: Application) :
     fun bookmarkLongPressedLink(url: String, title: String?) {
         if (!UrlUtils.isHttpOrHttps(url)) return
         viewModelScope.launch {
-            val added = repository.addBookmarkIfMissing(url, title.orEmpty())
-            val msgRes = if (added) {
-                R.string.bookmarks_added
-            } else {
-                R.string.long_press_already_bookmarked
+            when (val result = repository.addBookmarkToLocal(url, title.orEmpty())) {
+                is AddBookmarkResult.Added -> {
+                    _events.tryEmit(
+                        BrowserUiEvent.ShowMessage(
+                            message = appContext.getString(R.string.bookmark_added_to_local),
+                            changeFolderBookmarkId = result.bookmark.id,
+                            changeFolderCurrentId = result.folder.id,
+                            changeFolderBookmarkTitle = result.bookmark.title,
+                        ),
+                    )
+                }
+
+                is AddBookmarkResult.AlreadyExists -> {
+                    _events.tryEmit(
+                        BrowserUiEvent.ShowMessage(
+                            message = appContext.getString(
+                                R.string.bookmark_already_in_folder,
+                                result.folder.name,
+                            ),
+                            changeFolderBookmarkId = result.bookmark.id,
+                            changeFolderCurrentId = result.folder.id,
+                            changeFolderBookmarkTitle = result.bookmark.title,
+                        ),
+                    )
+                }
+
+                AddBookmarkResult.InvalidUrl -> Unit
             }
-            _events.tryEmit(BrowserUiEvent.ShowMessage(appContext.getString(msgRes)))
         }
     }
 
@@ -3919,6 +4030,7 @@ class BrowserViewModel(application: Application) :
 
     private data class AuxTuple(
         val sheet: BrowserSheet,
+        val bookmarkFolders: List<BookmarkFolderEntity>,
         val bookmarks: List<BookmarkEntity>,
         val history: List<HistoryEntity>,
         val siteOverrides: Map<String, Boolean>,

@@ -12,15 +12,16 @@ Inside the archive (`BrowserBackupZipCodec`), three UTF-8 JSON entries are writt
 
 1. `manifest.json`
    - `format`: `"trueseekr_manga_browser_backup"`
-   - `backupSchemaVersion`: `3` (`BrowserBackupSnapshot.CURRENT_VERSION`)
+   - `backupSchemaVersion`: `8` (`BrowserBackupSnapshot.CURRENT_VERSION`)
    - `appVersionName`, `appVersionCode` (from `BuildConfig`)
    - `createdAtMs` (epoch milliseconds)
    - `checksums`: lowercase SHA-256 hex digests for `data/app-data.json` and `data/settings.json`
-   - `counts`: real parsed counts (`bookmarksCount`, `historyCount`, `tabsCount`, `tabGroupsCount`, `readingProgressCount`, `seriesPresetsCount`, `mangaTagsCount`, `siteSettingsCount`, `customBlockRulesCount`, `directoriesCount`, `adFilterListsCount`, `settingsCount`)
+   - `counts`: real parsed counts (`bookmarkFoldersCount`, `bookmarksCount`, `historyCount`, `tabsCount`, `tabGroupsCount`, `readingProgressCount`, `seriesPresetsCount`, `mangaTagsCount`, `siteSettingsCount`, `customBlockRulesCount`, `directoriesCount`, `adFilterListsCount`, `settingsCount`)
 
 2. `data/app-data.json`
    - `activeTabId`
-   - `bookmarks`
+   - `bookmarkFolders` (IDs, names, `parentFolderId`, `orderIndex`, `isSystem`, `createdAt`)
+   - `bookmarks` (including `folderId` referencing `bookmarkFolders`; required system roots `Local` and `Private` always exist)
    - `history`
    - `tabGroups`
    - `tabs` (metadata only — `savedStateBlob` is never exported)
@@ -35,7 +36,7 @@ Inside the archive (`BrowserBackupZipCodec`), three UTF-8 JSON entries are writt
    - `directories`: managed Manga Library & Converter directories (`id`, `displayName`, `treeUri`, `isDefault`, `defaultKindId`, `providerAuthority`, `pathHint`, `orderIndex`, `isLocked`)
    - `adFilterLists`: filter subscription metadata (`name`, `url`, `isEnabled`)
 
-Legacy v1 single-JSON backups (`trueseekr_browser_backup` / `trueseekr_backup`) and v2 ZIP backups remain readable through `BrowserBackupZipCodec.decodeAuto(...)` with defaults preserved for newly introduced fields (including migrating legacy `highThicknessBarHeightDp` cleanly without breaking restores).
+Legacy v1 single-JSON backups (`trueseekr_browser_backup` / `trueseekr_backup`) and v2–v7 ZIP backups remain readable through `BrowserBackupZipCodec.decodeAuto(...)` with defaults preserved for newly introduced fields (including assigning legacy bookmarks without `folderId` to the `Local` system root folder and migrating legacy `highThicknessBarHeightDp` cleanly without breaking restores).
 
 ---
 
@@ -61,8 +62,8 @@ Before modifying any database table or DataStore preference:
 1. `BrowserBackupZipCodec.decodeAuto(...)` checks ZIP signatures, defends against Zip Slip (`..`) and oversized entries, verifies required entries (`manifest.json`, `data/app-data.json`, `data/settings.json`), validates `format` and `backupSchemaVersion`, and verifies **SHA-256 checksums** of both JSON payloads. Any mismatch aborts with `BackupInvalidReason.CHECKSUM_MISMATCH`.
 2. `ImportBackupConfirmDialog` displays the **real parsed counts** from the validated snapshot and warns the user when restored directories need Android SAF folder reconnection.
 3. `BrowserRepository.applyBackupSnapshot(...)` applies all Room mutations inside a single atomic `database.withTransaction { ... }`:
-   - **Merge (`ImportMode.MERGE`)**: preserves existing records and inserts only non-conflicting bookmarks, history items, tabs/groups (with remapped IDs on collision), site rules, series presets, tags, reading progress, directories, and ad filter subscriptions.
-   - **Replace (`ImportMode.REPLACE`)**: clears app database records and replaces them with the backup snapshot, restoring settings cleanly. **Replace never deletes actual manga `.cbz`/`.zip`/`.pdf` files from device storage.**
+   - **Merge (`ImportMode.MERGE`)**: preserves existing records and inserts only non-conflicting bookmark folders (collision-safe ID remapping), bookmarks (URL-deduplicated, guaranteed valid `folderId`), history items, tabs/groups (with remapped IDs on collision), site rules, series presets, tags, reading progress, directories, and ad filter subscriptions.
+   - **Replace (`ImportMode.REPLACE`)**: clears app database records and replaces them with the backup snapshot, preserving required `Local` and `Private` bookmark root folders with no orphaned bookmarks and restoring settings cleanly. **Replace never deletes actual manga `.cbz`/`.zip`/`.pdf` files from device storage.**
 
 ---
 

@@ -53,14 +53,58 @@ data class TabGroupEntity(
 )
 
 @Entity(
+    tableName = "bookmark_folders",
+    indices = [Index(value = ["parentFolderId"])],
+)
+data class BookmarkFolderEntity(
+    @PrimaryKey val id: String,
+    val name: String,
+    val parentFolderId: String? = null,
+    val orderIndex: Int = 0,
+    val isSystem: Boolean = false,
+    val createdAt: Long = System.currentTimeMillis(),
+) {
+    companion object {
+        const val SYSTEM_LOCAL_ID = "system_local"
+        const val SYSTEM_PRIVATE_ID = "system_private"
+        const val SYSTEM_LOCAL_NAME = "Local"
+        const val SYSTEM_PRIVATE_NAME = "Private"
+
+        fun defaultSystemFolders(nowMs: Long = System.currentTimeMillis()): List<BookmarkFolderEntity> =
+            listOf(
+                BookmarkFolderEntity(
+                    id = SYSTEM_LOCAL_ID,
+                    name = SYSTEM_LOCAL_NAME,
+                    parentFolderId = null,
+                    orderIndex = 0,
+                    isSystem = true,
+                    createdAt = nowMs,
+                ),
+                BookmarkFolderEntity(
+                    id = SYSTEM_PRIVATE_ID,
+                    name = SYSTEM_PRIVATE_NAME,
+                    parentFolderId = null,
+                    orderIndex = 1,
+                    isSystem = true,
+                    createdAt = nowMs,
+                ),
+            )
+    }
+}
+
+@Entity(
     tableName = "bookmarks",
-    indices = [Index(value = ["url"], unique = true)],
+    indices = [
+        Index(value = ["url"], unique = true),
+        Index(value = ["folderId"]),
+    ],
 )
 data class BookmarkEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
     val title: String,
     val url: String,
     val createdAt: Long = System.currentTimeMillis(),
+    @ColumnInfo(defaultValue = "'system_local'") val folderId: String = BookmarkFolderEntity.SYSTEM_LOCAL_ID,
 )
 
 @Entity(

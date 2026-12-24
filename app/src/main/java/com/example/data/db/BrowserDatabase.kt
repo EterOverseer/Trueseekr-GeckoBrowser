@@ -11,6 +11,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
     entities = [
         TabEntity::class,
         TabGroupEntity::class,
+        BookmarkFolderEntity::class,
         BookmarkEntity::class,
         HistoryEntity::class,
         SiteSettingEntity::class,
@@ -23,12 +24,13 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         ProcessActivityLogEntity::class,
         ProcessWorkflowStepEntity::class,
     ],
-    version = 7,
+    version = 8,
     exportSchema = false,
 )
 abstract class BrowserDatabase : RoomDatabase() {
     abstract fun tabDao(): TabDao
     abstract fun tabGroupDao(): TabGroupDao
+    abstract fun bookmarkFolderDao(): BookmarkFolderDao
     abstract fun bookmarkDao(): BookmarkDao
     abstract fun historyDao(): HistoryDao
     abstract fun siteSettingDao(): SiteSettingDao
@@ -186,13 +188,94 @@ abstract class BrowserDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_7_8 = object : Migration(7, 8) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `bookmark_folders` (
+                        `id` TEXT NOT NULL,
+                        `name` TEXT NOT NULL,
+                        `parentFolderId` TEXT,
+                        `orderIndex` INTEGER NOT NULL,
+                        `isSystem` INTEGER NOT NULL,
+                        `createdAt` INTEGER NOT NULL,
+                        PRIMARY KEY(`id`)
+                    )
+                    """.trimIndent(),
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_bookmark_folders_parentFolderId` ON `bookmark_folders` (`parentFolderId`)",
+                )
+                seedRequiredBookmarkFolders(db)
+
+                db.execSQL(
+                    "ALTER TABLE `bookmarks` ADD COLUMN `folderId` TEXT NOT NULL DEFAULT '${BookmarkFolderEntity.SYSTEM_LOCAL_ID}'",
+                )
+                db.execSQL(
+                    "UPDATE `bookmarks` SET `folderId` = '${BookmarkFolderEntity.SYSTEM_LOCAL_ID}' WHERE `folderId` IS NULL OR `folderId` = ''",
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_bookmarks_folderId` ON `bookmarks` (`folderId`)",
+                )
+                db.execSQL(
+                    "CREATE UNIQUE INDEX IF NOT EXISTS `index_bookmarks_url` ON `bookmarks` (`url`)",
+                )
+            }
+        }
+
+        fun seedRequiredBookmarkFolders(db: SupportSQLiteDatabase) {
+            val now = System.currentTimeMillis()
+            db.execSQL(
+                """
+                INSERT OR IGNORE INTO `bookmark_folders` (`id`, `name`, `parentFolderId`, `orderIndex`, `isSystem`, `createdAt`)
+                VALUES (?, ?, NULL, 0, 1, ?)
+                """.trimIndent(),
+                arrayOf<Any>(
+                    BookmarkFolderEntity.SYSTEM_LOCAL_ID,
+                    BookmarkFolderEntity.SYSTEM_LOCAL_NAME,
+                    now,
+                ),
+            )
+            db.execSQL(
+                """
+                INSERT OR IGNORE INTO `bookmark_folders` (`id`, `name`, `parentFolderId`, `orderIndex`, `isSystem`, `createdAt`)
+                VALUES (?, ?, NULL, 1, 1, ?)
+                """.trimIndent(),
+                arrayOf<Any>(
+                    BookmarkFolderEntity.SYSTEM_PRIVATE_ID,
+                    BookmarkFolderEntity.SYSTEM_PRIVATE_NAME,
+                    now,
+                ),
+            )
+        }
+
+        val DEFAULT_CALLBACK = object : RoomDatabase.Callback() {
+            override fun onCreate(db: SupportSQLiteDatabase) {
+                super.onCreate(db)
+                seedRequiredBookmarkFolders(db)
+            }
+
+            override fun onOpen(db: SupportSQLiteDatabase) {
+                super.onOpen(db)
+                seedRequiredBookmarkFolders(db)
+            }
+        }
+
         fun getInstance(context: Context): BrowserDatabase {
             return instance ?: synchronized(this) {
                 instance ?: Room.databaseBuilder(
                     context.applicationContext,
                     BrowserDatabase::class.java,
                     "trueseekr_browser.db",
-                ).addMigrations(MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7)
+                ).addMigrations(
+                    MIGRATION_2_3,
+                    MIGRATION_3_4,
+                    MIGRATION_4_5,
+                    MIGRATION_5_6,
+                    MIGRATION_6_7,
+                    MIGRATION_7_8,
+                )
+                    .addCallback(DEFAULT_CALLBACK)
                     .fallbackToDestructiveMigration(dropAllTables = false)
                     .build()
                     .also { instance = it }

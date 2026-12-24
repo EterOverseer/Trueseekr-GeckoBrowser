@@ -216,7 +216,7 @@ class GeckoExtensionManager private constructor(
 
             override fun onUninstalled(extension: WebExtension) {
                 Log.d(TAG, "onUninstalled: ${extension.id}")
-                if (_activePopup.value?.extensionId == extension.id) {
+                if (ExtensionActionPolicy.shouldClosePopup(_activePopup.value?.extensionId, extension.id, removedOrDisabled = true)) {
                     closePopup()
                 }
                 cleanupExtensionState(extension.id)
@@ -232,7 +232,7 @@ class GeckoExtensionManager private constructor(
 
             override fun onDisabled(extension: WebExtension) {
                 Log.d(TAG, "onDisabled: ${extension.id}")
-                if (_activePopup.value?.extensionId == extension.id) {
+                if (ExtensionActionPolicy.shouldClosePopup(_activePopup.value?.extensionId, extension.id, removedOrDisabled = true)) {
                     closePopup()
                 }
                 registerExtension(extension)
@@ -306,6 +306,9 @@ class GeckoExtensionManager private constructor(
                     val presentIds = list.mapTo(HashSet()) { it.id }
                     // Prune stale IDs without wiping active entries mid-click
                     liveExtensions.keys.filter { it !in presentIds }.forEach { staleId ->
+                        if (ExtensionActionPolicy.shouldClosePopup(_activePopup.value?.extensionId, staleId, removedOrDisabled = true)) {
+                            closePopup()
+                        }
                         liveExtensions.remove(staleId)
                         registeredExtensionRefs.remove(staleId)
                         liveActions.remove(staleId)
@@ -314,6 +317,11 @@ class GeckoExtensionManager private constructor(
                         actionIcons.remove(staleId)
                     }
                     list.forEach { ext ->
+                        if (!ext.metaData.enabled &&
+                            ExtensionActionPolicy.shouldClosePopup(_activePopup.value?.extensionId, ext.id, removedOrDisabled = true)
+                        ) {
+                            closePopup()
+                        }
                         registerExtension(ext)
                     }
                     publishSnapshot()
@@ -424,6 +432,12 @@ class GeckoExtensionManager private constructor(
                 action: WebExtension.Action,
             ): GeckoResult<GeckoSession>? {
                 Log.d(TAG, "onTogglePopup: ${ext.id}")
+                if (!ext.metaData.enabled) {
+                    if (ExtensionActionPolicy.shouldClosePopup(_activePopup.value?.extensionId, ext.id, removedOrDisabled = true)) {
+                        closePopup()
+                    }
+                    return null
+                }
                 if (_activePopup.value?.extensionId == ext.id) {
                     closePopup()
                     return null
@@ -436,6 +450,12 @@ class GeckoExtensionManager private constructor(
                 action: WebExtension.Action,
             ): GeckoResult<GeckoSession>? {
                 Log.d(TAG, "onOpenPopup: ${ext.id}")
+                if (!ext.metaData.enabled) {
+                    if (ExtensionActionPolicy.shouldClosePopup(_activePopup.value?.extensionId, ext.id, removedOrDisabled = true)) {
+                        closePopup()
+                    }
+                    return null
+                }
                 return openExtensionPopupSession(ext, action)
             }
         }
@@ -454,13 +474,11 @@ class GeckoExtensionManager private constructor(
             }
 
             override fun onOpenOptionsPage(source: WebExtension) {
-                val url = source.metaData.optionsPageUrl
-                Log.d(TAG, "TabDelegate.onOpenOptionsPage from ${source.id}: $url")
-                if (!url.isNullOrBlank()) {
-                    _pendingOpenUrl.value = url
-                } else {
-                    _statusMessage.value = "This extension does not provide an options page"
-                }
+                Log.d(TAG, "TabDelegate.onOpenOptionsPage from ${source.id}")
+                navigateToOptionsPage(
+                    url = source.metaData.optionsPageUrl,
+                    openInTab = source.metaData.openOptionsPageInTab,
+                )
             }
         }
     }
@@ -763,26 +781,29 @@ class GeckoExtensionManager private constructor(
     }
 
     fun triggerToolbarAction(extensionId: String) {
+        val item = _installedExtensions.value.firstOrNull { it.id == extensionId }
+        val ext = liveExtensions[extensionId]
         val action = liveActions[extensionId]
-        if (action == null) {
-            Log.w(TAG, "triggerToolbarAction: no live Action registered for $extensionId")
-            val item = _installedExtensions.value.firstOrNull { it.id == extensionId }
-            if (item != null && !item.enabled) {
-                _statusMessage.value = "Enable ${item.name} first to use its action."
-            } else if (!item?.optionsPageUrl.isNullOrBlank()) {
-                _pendingOpenUrl.value = item?.optionsPageUrl
-            } else {
-                _statusMessage.value = "This extension does not expose a toolbar popup action."
+        val isEnabled = ext?.metaData?.enabled ?: item?.enabled ?: false
+
+        when (val decision = ExtensionActionPolicy.resolveOpen(item, hasLiveAction = action != null, isEngineExtensionEnabled = isEnabled)) {
+            is ExtensionOpenDecision.Blocked -> {
+                Log.w(TAG, "triggerToolbarAction blocked for $extensionId: ${decision.message}")
+                _statusMessage.value = decision.message
+                refreshInstalledExtensions()
+                return
             }
-            refreshInstalledExtensions()
-            return
-        }
-        Log.d(TAG, "triggerToolbarAction: clicking action for $extensionId")
-        runCatching {
-            action.click()
-        }.onFailure { err ->
-            Log.e(TAG, "Failed clicking WebExtension action for $extensionId", err)
-            _statusMessage.value = "Could not open extension action: ${err.message ?: "unknown error"}"
+
+            is ExtensionOpenDecision.ClickAction -> {
+                val targetAction = action ?: return
+                Log.d(TAG, "triggerToolbarAction: clicking action for $extensionId")
+                runCatching {
+                    targetAction.click()
+                }.onFailure { err ->
+                    Log.e(TAG, "Failed clicking WebExtension action for $extensionId", err)
+                    _statusMessage.value = "Could not open extension action: ${err.message ?: "unknown error"}"
+                }
+            }
         }
     }
 
@@ -802,14 +823,27 @@ class GeckoExtensionManager private constructor(
 
     fun openOptionsPage(extensionId: String) {
         val item = _installedExtensions.value.firstOrNull { it.id == extensionId }
-        val url = item?.optionsPageUrl
-        if (url.isNullOrBlank()) {
-            Log.d(TAG, "openOptionsPage: extension $extensionId has no options page")
+        when (val decision = ExtensionActionPolicy.resolveSettings(item)) {
+            is ExtensionSettingsDecision.OpenOptionsUrl -> {
+                Log.d(TAG, "openOptionsPage: opening ${decision.url} for $extensionId (openInTab=${decision.openInTab})")
+                navigateToOptionsPage(decision.url, decision.openInTab)
+            }
+
+            is ExtensionSettingsDecision.Unavailable -> {
+                Log.d(TAG, "openOptionsPage: extension $extensionId has no options page")
+                _statusMessage.value = decision.message
+            }
+        }
+    }
+
+    private fun navigateToOptionsPage(url: String?, openInTab: Boolean) {
+        val cleanUrl = url?.trim()?.takeIf { it.isNotEmpty() }
+        if (cleanUrl == null) {
             _statusMessage.value = "This extension does not provide a settings/options page."
             return
         }
-        Log.d(TAG, "openOptionsPage: opening $url for $extensionId")
-        _pendingOpenUrl.value = url
+        Log.d(TAG, "navigateToOptionsPage: $cleanUrl (openInTab=$openInTab)")
+        _pendingOpenUrl.value = cleanUrl
     }
 
     fun searchAmo(query: String, category: AmoCategory, androidOnly: Boolean = true) {

@@ -76,6 +76,7 @@ import com.example.browser.MenuStyle
 import com.example.browser.SearchEngine
 import com.example.browser.UrlUtils
 import com.example.data.db.BookmarkEntity
+import com.example.data.db.BookmarkFolderEntity
 import com.example.data.db.CustomBlockRuleEntity
 import com.example.data.db.HistoryEntity
 import com.example.data.prefs.BrowserSettingsState
@@ -93,19 +94,17 @@ import java.util.Locale
 @Composable
 fun BookmarksBottomSheet(
     bookmarks: List<BookmarkEntity>,
+    bookmarkFolders: List<BookmarkFolderEntity> = BookmarkFolderEntity.defaultSystemFolders(),
     onOpenInCurrentTab: (String) -> Unit,
     onOpenInNewTab: (String) -> Unit,
     onDeleteBookmark: (Long) -> Unit,
+    onMoveBookmark: (Long, String) -> Unit = { _, _ -> },
+    onCreateFolder: (String, String?) -> Unit = { _, _ -> },
+    onRenameFolder: (String, String) -> Unit = { _, _ -> },
+    onDeleteFolder: (String) -> Unit = {},
     onDismiss: () -> Unit,
 ) {
-    var query by remember { mutableStateOf("") }
-    val filtered = remember(bookmarks, query) {
-        val q = query.trim()
-        if (q.isEmpty()) bookmarks
-        else bookmarks.filter {
-            it.title.contains(q, ignoreCase = true) || it.url.contains(q, ignoreCase = true)
-        }
-    }
+    var moveTarget by remember { mutableStateOf<BookmarkEntity?>(null) }
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
     ModalBottomSheet(
@@ -125,102 +124,47 @@ fun BookmarksBottomSheet(
             )
             Spacer(modifier = Modifier.height(10.dp))
 
-            if (bookmarks.isNotEmpty()) {
-                OutlinedTextField(
-                    value = query,
-                    onValueChange = { query = it },
-                    placeholder = { Text(stringResource(R.string.bookmarks_search_hint)) },
-                    leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
-                    singleLine = true,
-                    shape = RoundedCornerShape(12.dp),
-                    modifier = Modifier.fillMaxWidth(),
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 480.dp)
+                    .verticalScroll(rememberScrollState()),
+            ) {
+                BookmarkFolderTree(
+                    folders = bookmarkFolders,
+                    bookmarks = bookmarks,
+                    onOpenInCurrentTab = { url ->
+                        onOpenInCurrentTab(url)
+                        onDismiss()
+                    },
+                    onOpenInNewTab = { url ->
+                        onOpenInNewTab(url)
+                        onDismiss()
+                    },
+                    onMoveBookmark = { bm -> moveTarget = bm },
+                    onDeleteBookmark = onDeleteBookmark,
+                    onCreateFolder = onCreateFolder,
+                    onRenameFolder = onRenameFolder,
+                    onDeleteFolder = onDeleteFolder,
+                    showSearchBar = true,
+                    showFolderManagement = true,
                 )
-                Spacer(modifier = Modifier.height(10.dp))
-            }
-
-            if (filtered.isEmpty()) {
-                Text(
-                    text = stringResource(R.string.bookmarks_empty),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(vertical = 24.dp),
-                )
-            } else {
-                LazyColumn(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(max = 420.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    items(filtered, key = { it.id }) { item ->
-                        Surface(
-                            shape = RoundedCornerShape(12.dp),
-                            color = MaterialTheme.colorScheme.surfaceVariant,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable {
-                                    onOpenInCurrentTab(item.url)
-                                    onDismiss()
-                                },
-                        ) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(start = 12.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.Bookmark,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.size(18.dp),
-                                )
-                                Spacer(modifier = Modifier.width(10.dp))
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = item.title.ifBlank { UrlUtils.displayHostOrUrl(item.url) },
-                                        style = MaterialTheme.typography.titleMedium,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                    Text(
-                                        text = item.url,
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                }
-                                IconButton(
-                                    onClick = {
-                                        onOpenInNewTab(item.url)
-                                        onDismiss()
-                                    },
-                                    modifier = Modifier.minimumInteractiveComponentSize(),
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.AutoMirrored.Rounded.OpenInNew,
-                                        contentDescription = stringResource(R.string.cd_open_in_new_tab),
-                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    )
-                                }
-                                IconButton(
-                                    onClick = { onDeleteBookmark(item.id) },
-                                    modifier = Modifier.minimumInteractiveComponentSize(),
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.DeleteOutline,
-                                        contentDescription = stringResource(R.string.cd_delete_bookmark),
-                                        tint = MaterialTheme.colorScheme.error,
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
             }
             Spacer(modifier = Modifier.height(12.dp))
         }
+    }
+
+    moveTarget?.let { bm ->
+        BookmarkFolderPickerDialog(
+            folders = bookmarkFolders,
+            currentFolderId = bm.folderId,
+            bookmarkTitle = bm.title.ifBlank { UrlUtils.displayHostOrUrl(bm.url) },
+            onSelectFolder = { targetFolderId ->
+                onMoveBookmark(bm.id, targetFolderId)
+            },
+            onCreateFolder = onCreateFolder,
+            onDismiss = { moveTarget = null },
+        )
     }
 }
 

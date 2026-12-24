@@ -160,7 +160,9 @@ object BrowserBackupZipCodec {
         val settingsRootObj = parseJsonObjectOrNull(settingsBytes)
             ?: return BackupParseResult.Invalid(BackupInvalidReason.EMPTY_OR_MALFORMED_JSON)
 
-        val bookmarks = BrowserDataBackupCodec.parseBookmarks(appDataObj)
+        val bookmarkFolders = BrowserDataBackupCodec.parseBookmarkFolders(appDataObj)
+        val validFolderIds = bookmarkFolders.map { it.id }.toSet()
+        val bookmarks = BrowserDataBackupCodec.parseBookmarks(appDataObj, validFolderIds)
         val history = BrowserDataBackupCodec.parseHistory(appDataObj)
         val tabGroups = BrowserDataBackupCodec.parseTabGroups(appDataObj)
         val validGroupIds = tabGroups.map { it.id }.toSet()
@@ -198,6 +200,7 @@ object BrowserBackupZipCodec {
                 appVersionCode = manifestObj.intOrDefault("appVersionCode", 0),
                 activeTabId = activeTabId,
                 settings = settingsRecord,
+                bookmarkFolders = bookmarkFolders,
                 bookmarks = bookmarks,
                 history = history,
                 tabGroups = tabGroups,
@@ -248,6 +251,7 @@ object BrowserBackupZipCodec {
 
         writer.key("counts")
         writer.beginObject()
+        writer.keyInt("bookmarkFoldersCount", counts.bookmarkFoldersCount)
         writer.keyInt("bookmarksCount", counts.bookmarksCount)
         writer.keyInt("historyCount", counts.historyCount)
         writer.keyInt("tabsCount", counts.tabsCount)

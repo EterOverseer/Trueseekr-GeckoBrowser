@@ -288,7 +288,10 @@ fun TrueSeekrBrowserScreen(viewModel: BrowserViewModel) {
     val downloadsActionLabel = androidx.compose.ui.res.stringResource(R.string.downloads_view)
     val switchTabActionLabel = androidx.compose.ui.res.stringResource(R.string.long_press_switch_tab)
     val undoBlockActionLabel = androidx.compose.ui.res.stringResource(R.string.long_press_undo)
+    val changeFolderActionLabel = androidx.compose.ui.res.stringResource(R.string.bookmark_change_folder)
     val copiedLinkMsg = androidx.compose.ui.res.stringResource(R.string.long_press_copied_msg)
+
+    var snackbarFolderPicker by remember { mutableStateOf<Triple<Long, String, String?>?>(null) }
 
     LaunchedEffect(viewModel) {
         viewModel.events.collect { event ->
@@ -298,6 +301,7 @@ fun TrueSeekrBrowserScreen(viewModel: BrowserViewModel) {
                         event.openDownloadsAction -> downloadsActionLabel
                         event.switchTabId != null -> switchTabActionLabel
                         event.undoBlockRuleId != null -> undoBlockActionLabel
+                        event.changeFolderBookmarkId != null -> changeFolderActionLabel
                         else -> null
                     }
                     val result = snackbarHostState.showSnackbar(
@@ -313,6 +317,13 @@ fun TrueSeekrBrowserScreen(viewModel: BrowserViewModel) {
                                 ruleId = event.undoBlockRuleId,
                                 fromUndo = true,
                             )
+                            event.changeFolderBookmarkId != null -> {
+                                snackbarFolderPicker = Triple(
+                                    event.changeFolderBookmarkId,
+                                    event.changeFolderCurrentId ?: com.example.data.db.BookmarkFolderEntity.SYSTEM_LOCAL_ID,
+                                    event.changeFolderBookmarkTitle,
+                                )
+                            }
                         }
                     }
                 }
@@ -627,12 +638,27 @@ fun TrueSeekrBrowserScreen(viewModel: BrowserViewModel) {
                     activeTab = activeTab,
                     liveState = state.activeLiveState,
                     bookmarks = state.bookmarks,
+                    bookmarkFolders = state.bookmarkFolders,
                     isProtectionActive =
                         state.settings.globalAdBlockEnabled || state.settings.popupBlockerEnabled,
                     sessionProvider = { tab -> viewModel.getOrCreateSession(tab) },
                     onSubmitQuery = { query -> viewModel.submitOmnibox(query) },
                     onOpenUrl = { url ->
                         activeTab?.let { viewModel.navigateTab(it.id, url) }
+                    },
+                    onOpenUrlInNewTab = { url -> viewModel.openNewTab(url) },
+                    onMoveBookmark = { bookmarkId, folderId ->
+                        viewModel.moveBookmarkToFolder(bookmarkId, folderId)
+                    },
+                    onDeleteBookmark = { id -> viewModel.deleteBookmark(id) },
+                    onCreateBookmarkFolder = { name, parentId ->
+                        viewModel.createBookmarkFolder(name, parentId)
+                    },
+                    onRenameBookmarkFolder = { folderId, newName ->
+                        viewModel.renameBookmarkFolder(folderId, newName)
+                    },
+                    onDeleteBookmarkFolder = { folderId ->
+                        viewModel.deleteBookmarkFolder(folderId)
                     },
                     onOpenLibrary = { viewModel.openMangaLibrary() },
                     onImportZip = { viewModel.requestZipPicker() },
@@ -692,11 +718,24 @@ fun TrueSeekrBrowserScreen(viewModel: BrowserViewModel) {
 
         BrowserSheet.BOOKMARKS -> BookmarksBottomSheet(
             bookmarks = state.bookmarks,
+            bookmarkFolders = state.bookmarkFolders,
             onOpenInCurrentTab = { url ->
                 activeTab?.let { viewModel.navigateTab(it.id, url) }
             },
             onOpenInNewTab = { url -> viewModel.openNewTab(url) },
             onDeleteBookmark = { id -> viewModel.deleteBookmark(id) },
+            onMoveBookmark = { bookmarkId, folderId ->
+                viewModel.moveBookmarkToFolder(bookmarkId, folderId)
+            },
+            onCreateFolder = { name, parentId ->
+                viewModel.createBookmarkFolder(name, parentId)
+            },
+            onRenameFolder = { folderId, newName ->
+                viewModel.renameBookmarkFolder(folderId, newName)
+            },
+            onDeleteFolder = { folderId ->
+                viewModel.deleteBookmarkFolder(folderId)
+            },
             onDismiss = { viewModel.closeSheet() },
         )
 
@@ -817,6 +856,21 @@ fun TrueSeekrBrowserScreen(viewModel: BrowserViewModel) {
                 viewModel.openNewTab(url)
             },
             showGlobalDialogs = false,
+        )
+    }
+
+    snackbarFolderPicker?.let { (bookmarkId, currentFolderId, bookmarkTitle) ->
+        com.example.ui.components.BookmarkFolderPickerDialog(
+            folders = state.bookmarkFolders,
+            currentFolderId = currentFolderId,
+            bookmarkTitle = bookmarkTitle,
+            onSelectFolder = { targetFolderId ->
+                viewModel.moveBookmarkToFolder(bookmarkId, targetFolderId)
+            },
+            onCreateFolder = { name, parentId ->
+                viewModel.createBookmarkFolder(name, parentId)
+            },
+            onDismiss = { snackbarFolderPicker = null },
         )
     }
 

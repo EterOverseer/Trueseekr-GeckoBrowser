@@ -5,6 +5,7 @@ import com.example.browser.TabGroupManager
 import com.example.browser.TabWorkspaceState
 import com.example.browser.UrlUtils
 import com.example.data.db.BookmarkEntity
+import com.example.data.db.BookmarkFolderEntity
 import com.example.data.db.CustomBlockRuleEntity
 import com.example.data.db.HistoryEntity
 import com.example.data.db.MangaTagEntity
@@ -24,10 +25,20 @@ enum class ImportMode {
     REPLACE,
 }
 
+data class BackupBookmarkFolderRecord(
+    val id: String,
+    val name: String,
+    val parentFolderId: String? = null,
+    val orderIndex: Int = 0,
+    val isSystem: Boolean = false,
+    val createdAt: Long = 0L,
+)
+
 data class BackupBookmarkRecord(
     val title: String,
     val url: String,
     val createdAt: Long = 0L,
+    val folderId: String = BookmarkFolderEntity.SYSTEM_LOCAL_ID,
 )
 
 data class BackupHistoryRecord(
@@ -271,6 +282,7 @@ data class BrowserBackupSnapshot(
     val appVersionCode: Int = 0,
     val activeTabId: Long? = null,
     val settings: BackupSettingsRecord? = null,
+    val bookmarkFolders: List<BackupBookmarkFolderRecord> = emptyList(),
     val bookmarks: List<BackupBookmarkRecord> = emptyList(),
     val history: List<BackupHistoryRecord> = emptyList(),
     val tabGroups: List<BackupTabGroupRecord> = emptyList(),
@@ -287,6 +299,7 @@ data class BrowserBackupSnapshot(
     fun countsSummary(): BackupCountsSummary {
         val settingsItemCount = BackupSettingsRegistry.countPresentSettings(settings)
         return BackupCountsSummary(
+            bookmarkFoldersCount = bookmarkFolders.size,
             bookmarksCount = bookmarks.size,
             historyCount = history.size,
             tabGroupsCount = tabGroups.size,
@@ -307,12 +320,13 @@ data class BrowserBackupSnapshot(
         const val CURRENT_FORMAT = "trueseekr_browser_backup"
         const val LEGACY_FORMAT = "trueseekr_backup"
         const val ZIP_MANIFEST_FORMAT = "trueseekr_manga_browser_backup"
-        const val CURRENT_VERSION = 7
+        const val CURRENT_VERSION = 8
     }
 }
 
 data class BackupCountsSummary(
     val bookmarksCount: Int,
+    val bookmarkFoldersCount: Int = 0,
     val historyCount: Int = 0,
     val tabGroupsCount: Int,
     val tabsCount: Int,
@@ -327,7 +341,8 @@ data class BackupCountsSummary(
     val hasSettings: Boolean,
 ) {
     val totalRecords: Int
-        get() = bookmarksCount +
+        get() = bookmarkFoldersCount +
+            bookmarksCount +
             historyCount +
             tabGroupsCount +
             tabsCount +
@@ -356,6 +371,7 @@ enum class BackupInvalidReason {
 
 data class BackupApplyReport(
     val importedBookmarks: Int,
+    val importedBookmarkFolders: Int = 0,
     val importedHistory: Int = 0,
     val importedTabs: Int,
     val importedTabGroups: Int,
@@ -383,6 +399,7 @@ object BrowserDataBackupCodec {
 
     private val recognizedSectionKeys = setOf(
         "settings",
+        "bookmarkFolders",
         "bookmarks",
         "history",
         "tabGroups",
@@ -425,6 +442,20 @@ object BrowserDataBackupCodec {
     }
 
     internal fun writeAppDataArrays(writer: JsonWriter, snapshot: BrowserBackupSnapshot) {
+        writer.key("bookmarkFolders")
+        writer.beginArray()
+        snapshot.bookmarkFolders.forEach { f ->
+            writer.beginObject()
+            writer.keyString("id", f.id)
+            writer.keyString("name", f.name)
+            writer.keyNullableString("parentFolderId", f.parentFolderId)
+            writer.keyInt("orderIndex", f.orderIndex)
+            writer.keyBoolean("isSystem", f.isSystem)
+            writer.keyLong("createdAt", f.createdAt)
+            writer.endObject()
+        }
+        writer.endArray()
+
         writer.key("bookmarks")
         writer.beginArray()
         snapshot.bookmarks.forEach { b ->
@@ -432,6 +463,7 @@ object BrowserDataBackupCodec {
             writer.keyString("title", b.title)
             writer.keyString("url", b.url)
             writer.keyLong("createdAt", b.createdAt)
+            writer.keyString("folderId", b.folderId.ifBlank { BookmarkFolderEntity.SYSTEM_LOCAL_ID })
             writer.endObject()
         }
         writer.endArray()
@@ -632,7 +664,9 @@ object BrowserDataBackupCodec {
         val settingsObj = parsedRoot.objectOrNull("settings")
         val settings = settingsObj?.let { parseSettings(it) }
 
-        val bookmarks = parseBookmarks(parsedRoot)
+        val bookmarkFolders = parseBookmarkFolders(parsedRoot)
+        val validFolderIds = bookmarkFolders.map { it.id }.toSet()
+        val bookmarks = parseBookmarks(parsedRoot, validFolderIds)
         val history = parseHistory(parsedRoot)
         val tabGroups = parseTabGroups(parsedRoot)
         val validGroupIds = tabGroups.map { it.id }.toSet()
@@ -678,6 +712,7 @@ object BrowserDataBackupCodec {
                 appVersionCode = appVersionCode,
                 activeTabId = activeTabId,
                 settings = normalizedSettings,
+                bookmarkFolders = bookmarkFolders,
                 bookmarks = bookmarks,
                 history = history,
                 tabGroups = tabGroups,
@@ -694,19 +729,52 @@ object BrowserDataBackupCodec {
         )
     }
 
-    internal fun parseBookmarks(root: JsonObj): List<BackupBookmarkRecord> =
-        root.arrayOfObjects("bookmarks").mapNotNull { obj ->
+    internal fun parseBookmarkFolders(root: JsonObj): List<BackupBookmarkFolderRecord> {
+        val parsed = root.arrayOfObjects("bookmarkFolders").mapIndexedNotNull { idx, obj ->
+            val id = obj.stringOrNull("id")?.trim().orEmpty()
+            val name = obj.stringOrNull("name")?.trim().orEmpty()
+            if (id.isEmpty() || name.isEmpty()) return@mapIndexedNotNull null
+            val isSystem = obj.booleanOrDefault(
+                "isSystem",
+                id == BookmarkFolderEntity.SYSTEM_LOCAL_ID || id == BookmarkFolderEntity.SYSTEM_PRIVATE_ID,
+            )
+            BackupBookmarkFolderRecord(
+                id = id,
+                name = name,
+                parentFolderId = obj.stringOrNull("parentFolderId")?.trim()?.takeIf { it.isNotEmpty() },
+                orderIndex = obj.intOrDefault("orderIndex", idx),
+                isSystem = isSystem,
+                createdAt = obj.longOrDefault("createdAt", System.currentTimeMillis()),
+            )
+        }
+        return normalizeBookmarkFolders(parsed)
+    }
+
+    internal fun parseBookmarks(
+        root: JsonObj,
+        validFolderIds: Set<String> = setOf(
+            BookmarkFolderEntity.SYSTEM_LOCAL_ID,
+            BookmarkFolderEntity.SYSTEM_PRIVATE_ID,
+        ),
+    ): List<BackupBookmarkRecord> {
+        val safeIds = validFolderIds + BookmarkFolderEntity.SYSTEM_LOCAL_ID + BookmarkFolderEntity.SYSTEM_PRIVATE_ID
+        return root.arrayOfObjects("bookmarks").mapNotNull { obj ->
             val url = obj.stringOrNull("url")?.trim().orEmpty()
             if (!UrlUtils.isHttpOrHttps(url)) return@mapNotNull null
             val title = obj.stringOrNull("title")?.trim().orEmpty().ifBlank {
                 UrlUtils.displayHostOrUrl(url)
             }
+            val rawFolderId = obj.stringOrNull("folderId")?.trim().orEmpty()
+            val resolvedFolderId = rawFolderId.takeIf { it.isNotEmpty() && it in safeIds }
+                ?: BookmarkFolderEntity.SYSTEM_LOCAL_ID
             BackupBookmarkRecord(
                 title = title,
                 url = url,
                 createdAt = obj.longOrDefault("createdAt", System.currentTimeMillis()),
+                folderId = resolvedFolderId,
             )
         }.distinctBy { it.url }
+    }
 
     internal fun parseHistory(root: JsonObj): List<BackupHistoryRecord> =
         root.arrayOfObjects("history").mapNotNull { obj ->
@@ -865,10 +933,233 @@ object BrowserDataBackupCodec {
 
     // ---- Pure-Kotlin Merge Helpers (preserving existing user data) ----
 
+    data class BookmarkTreeRestoreResult(
+        val folders: List<BookmarkFolderEntity>,
+        val bookmarks: List<BookmarkEntity>,
+        val addedFoldersCount: Int,
+        val addedBookmarksCount: Int,
+    )
+
+    fun normalizeBookmarkFolders(
+        folders: List<BackupBookmarkFolderRecord>,
+    ): List<BackupBookmarkFolderRecord> {
+        val now = System.currentTimeMillis()
+        val byId = LinkedHashMap<String, BackupBookmarkFolderRecord>()
+        byId[BookmarkFolderEntity.SYSTEM_LOCAL_ID] = BackupBookmarkFolderRecord(
+            id = BookmarkFolderEntity.SYSTEM_LOCAL_ID,
+            name = BookmarkFolderEntity.SYSTEM_LOCAL_NAME,
+            parentFolderId = null,
+            orderIndex = 0,
+            isSystem = true,
+            createdAt = now,
+        )
+        byId[BookmarkFolderEntity.SYSTEM_PRIVATE_ID] = BackupBookmarkFolderRecord(
+            id = BookmarkFolderEntity.SYSTEM_PRIVATE_ID,
+            name = BookmarkFolderEntity.SYSTEM_PRIVATE_NAME,
+            parentFolderId = null,
+            orderIndex = 1,
+            isSystem = true,
+            createdAt = now,
+        )
+
+        folders.forEach { rec ->
+            val cleanId = rec.id.trim()
+            val cleanName = rec.name.trim()
+            if (cleanId.isEmpty() || cleanName.isEmpty()) return@forEach
+            if (cleanId == BookmarkFolderEntity.SYSTEM_LOCAL_ID || cleanId == BookmarkFolderEntity.SYSTEM_PRIVATE_ID) {
+                val existingSys = byId[cleanId]!!
+                byId[cleanId] = existingSys.copy(
+                    createdAt = rec.createdAt.takeIf { it > 0L } ?: existingSys.createdAt,
+                )
+                return@forEach
+            }
+            if (!byId.containsKey(cleanId)) {
+                byId[cleanId] = rec.copy(
+                    id = cleanId,
+                    name = cleanName,
+                    parentFolderId = rec.parentFolderId?.trim()?.takeIf { it.isNotEmpty() && it != cleanId },
+                    orderIndex = rec.orderIndex.coerceAtLeast(2),
+                    isSystem = false,
+                    createdAt = rec.createdAt.takeIf { it > 0L } ?: now,
+                )
+            }
+        }
+
+        // Remove dangling parents and break any cycles.
+        val validIds = byId.keys.toSet()
+        return byId.values.map { folder ->
+            if (folder.isSystem) {
+                folder.copy(parentFolderId = null)
+            } else {
+                val safeParent = sanitizeParentId(folder.id, folder.parentFolderId, byId, validIds)
+                folder.copy(parentFolderId = safeParent)
+            }
+        }.sortedWith(compareBy<BackupBookmarkFolderRecord> { it.orderIndex }.thenBy { it.name.lowercase() })
+    }
+
+    private fun sanitizeParentId(
+        folderId: String,
+        candidateParentId: String?,
+        byId: Map<String, BackupBookmarkFolderRecord>,
+        validIds: Set<String>,
+    ): String? {
+        if (candidateParentId.isNullOrBlank() || candidateParentId == folderId || candidateParentId !in validIds) {
+            return null
+        }
+        val visited = HashSet<String>()
+        visited.add(folderId)
+        var cursor: String? = candidateParentId
+        while (cursor != null) {
+            if (!visited.add(cursor)) return null
+            cursor = byId[cursor]?.parentFolderId
+        }
+        return candidateParentId
+    }
+
+    fun prepareReplaceBookmarkTree(
+        importedFolders: List<BackupBookmarkFolderRecord>,
+        importedBookmarks: List<BackupBookmarkRecord>,
+    ): BookmarkTreeRestoreResult {
+        val now = System.currentTimeMillis()
+        val normalizedFolders = normalizeBookmarkFolders(importedFolders).map { rec ->
+            BookmarkFolderEntity(
+                id = rec.id,
+                name = rec.name,
+                parentFolderId = rec.parentFolderId,
+                orderIndex = rec.orderIndex,
+                isSystem = rec.isSystem,
+                createdAt = rec.createdAt.takeIf { it > 0L } ?: now,
+            )
+        }
+        val validFolderIds = normalizedFolders.map { it.id }.toSet()
+        val safeBookmarks = importedBookmarks
+            .filter { UrlUtils.isHttpOrHttps(it.url) }
+            .distinctBy { it.url }
+            .map { rec ->
+                BookmarkEntity(
+                    title = rec.title.ifBlank { UrlUtils.displayHostOrUrl(rec.url) },
+                    url = rec.url,
+                    createdAt = rec.createdAt.takeIf { it > 0L } ?: now,
+                    folderId = rec.folderId.takeIf { it in validFolderIds }
+                        ?: BookmarkFolderEntity.SYSTEM_LOCAL_ID,
+                )
+            }
+        return BookmarkTreeRestoreResult(
+            folders = normalizedFolders,
+            bookmarks = safeBookmarks,
+            addedFoldersCount = normalizedFolders.count { !it.isSystem },
+            addedBookmarksCount = safeBookmarks.size,
+        )
+    }
+
+    fun mergeBookmarkTree(
+        existingFolders: List<BookmarkFolderEntity>,
+        existingBookmarks: List<BookmarkEntity>,
+        importedFolders: List<BackupBookmarkFolderRecord>,
+        importedBookmarks: List<BackupBookmarkRecord>,
+    ): BookmarkTreeRestoreResult {
+        val now = System.currentTimeMillis()
+        val allFolders = LinkedHashMap<String, BookmarkFolderEntity>()
+        BookmarkFolderEntity.defaultSystemFolders(now).forEach { allFolders[it.id] = it }
+        existingFolders.forEach { folder ->
+            if (folder.id == BookmarkFolderEntity.SYSTEM_LOCAL_ID || folder.id == BookmarkFolderEntity.SYSTEM_PRIVATE_ID) {
+                return@forEach
+            }
+            allFolders[folder.id] = folder
+        }
+
+        val normalizedImported = normalizeBookmarkFolders(importedFolders)
+        val idRemap = HashMap<String, String>()
+        val newFoldersToInsert = ArrayList<BookmarkFolderEntity>()
+
+        // Pass 1: assign collision-safe IDs
+        normalizedImported.forEach { rec ->
+            if (rec.isSystem ||
+                rec.id == BookmarkFolderEntity.SYSTEM_LOCAL_ID ||
+                rec.id == BookmarkFolderEntity.SYSTEM_PRIVATE_ID
+            ) {
+                idRemap[rec.id] = rec.id
+                return@forEach
+            }
+            val existing = allFolders[rec.id]
+            if (existing == null) {
+                idRemap[rec.id] = rec.id
+            } else if (existing.name.equals(rec.name, ignoreCase = true)) {
+                idRemap[rec.id] = existing.id
+            } else {
+                var suffix = 2
+                var candidate = "${rec.id}_$suffix"
+                while (candidate in allFolders || candidate in idRemap.values) {
+                    suffix++
+                    candidate = "${rec.id}_$suffix"
+                }
+                idRemap[rec.id] = candidate
+            }
+        }
+
+        // Pass 2: materialize new folders with remapped parentFolderId
+        var nextOrder = (allFolders.values.maxOfOrNull { it.orderIndex } ?: 1) + 1
+        normalizedImported.forEach { rec ->
+            if (rec.isSystem) return@forEach
+            val mappedId = idRemap[rec.id] ?: return@forEach
+            if (allFolders.containsKey(mappedId)) return@forEach
+            val mappedParent = rec.parentFolderId?.let { idRemap[it] ?: it }
+                ?.takeIf { it != mappedId && (it in allFolders || it in idRemap.values) }
+            val created = BookmarkFolderEntity(
+                id = mappedId,
+                name = rec.name,
+                parentFolderId = mappedParent,
+                orderIndex = nextOrder++,
+                isSystem = false,
+                createdAt = rec.createdAt.takeIf { it > 0L } ?: now,
+            )
+            allFolders[mappedId] = created
+            newFoldersToInsert.add(created)
+        }
+
+        // Validate final parent links (prevent dangling after partial merge)
+        val validIds = allFolders.keys.toSet()
+        val sanitizedNewFolders = newFoldersToInsert.map { f ->
+            if (f.parentFolderId != null && f.parentFolderId !in validIds) {
+                f.copy(parentFolderId = null)
+            } else {
+                f
+            }
+        }
+
+        val existingUrls = existingBookmarks.map { it.url }.toSet()
+        val newBookmarks = importedBookmarks
+            .filter { UrlUtils.isHttpOrHttps(it.url) && it.url !in existingUrls }
+            .distinctBy { it.url }
+            .map { rec ->
+                val remapped = idRemap[rec.folderId] ?: rec.folderId
+                val safeFolderId = remapped.takeIf { it in validIds }
+                    ?: BookmarkFolderEntity.SYSTEM_LOCAL_ID
+                BookmarkEntity(
+                    title = rec.title.ifBlank { UrlUtils.displayHostOrUrl(rec.url) },
+                    url = rec.url,
+                    createdAt = rec.createdAt.takeIf { it > 0L } ?: now,
+                    folderId = safeFolderId,
+                )
+            }
+
+        return BookmarkTreeRestoreResult(
+            folders = sanitizedNewFolders,
+            bookmarks = newBookmarks,
+            addedFoldersCount = sanitizedNewFolders.size,
+            addedBookmarksCount = newBookmarks.size,
+        )
+    }
+
     fun mergeBookmarks(
         existing: List<BookmarkEntity>,
         imported: List<BackupBookmarkRecord>,
+        validFolderIds: Set<String> = setOf(
+            BookmarkFolderEntity.SYSTEM_LOCAL_ID,
+            BookmarkFolderEntity.SYSTEM_PRIVATE_ID,
+        ),
     ): List<BookmarkEntity> {
+        val safeIds = validFolderIds + BookmarkFolderEntity.SYSTEM_LOCAL_ID + BookmarkFolderEntity.SYSTEM_PRIVATE_ID
         val existingUrls = existing.map { it.url }.toSet()
         return imported
             .filter { it.url !in existingUrls }
@@ -877,6 +1168,8 @@ object BrowserDataBackupCodec {
                     title = rec.title,
                     url = rec.url,
                     createdAt = rec.createdAt.takeIf { it > 0L } ?: System.currentTimeMillis(),
+                    folderId = rec.folderId.takeIf { it in safeIds }
+                        ?: BookmarkFolderEntity.SYSTEM_LOCAL_ID,
                 )
             }
     }
@@ -1156,6 +1449,11 @@ object BrowserDataBackupCodec {
         fun keyNullableLong(name: String, value: Long?) {
             key(name)
             if (value == null) sb.append("null") else sb.append(value)
+        }
+
+        fun keyNullableString(name: String, value: String?) {
+            key(name)
+            if (value == null) sb.append("null") else appendEscapedString(value)
         }
 
         private fun prepareArrayItemIfNeeded() {

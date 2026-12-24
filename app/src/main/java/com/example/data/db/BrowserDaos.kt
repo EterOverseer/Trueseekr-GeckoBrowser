@@ -64,6 +64,36 @@ interface TabGroupDao {
 }
 
 @Dao
+interface BookmarkFolderDao {
+    @Query("SELECT * FROM bookmark_folders ORDER BY orderIndex ASC, name COLLATE NOCASE ASC")
+    fun observeAll(): Flow<List<BookmarkFolderEntity>>
+
+    @Query("SELECT * FROM bookmark_folders ORDER BY orderIndex ASC, name COLLATE NOCASE ASC")
+    suspend fun getAllOnce(): List<BookmarkFolderEntity>
+
+    @Query("SELECT * FROM bookmark_folders WHERE id = :id LIMIT 1")
+    suspend fun findById(id: String): BookmarkFolderEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsert(folder: BookmarkFolderEntity)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertAll(folders: List<BookmarkFolderEntity>)
+
+    @Query("UPDATE bookmark_folders SET name = :name WHERE id = :id AND isSystem = 0")
+    suspend fun renameNonSystem(id: String, name: String): Int
+
+    @Query("UPDATE bookmark_folders SET parentFolderId = :newParentId WHERE parentFolderId = :oldParentId")
+    suspend fun reparentChildren(oldParentId: String, newParentId: String?): Int
+
+    @Query("DELETE FROM bookmark_folders WHERE id = :id AND isSystem = 0")
+    suspend fun deleteNonSystem(id: String): Int
+
+    @Query("DELETE FROM bookmark_folders")
+    suspend fun clearAll()
+}
+
+@Dao
 interface BookmarkDao {
     @Query("SELECT * FROM bookmarks ORDER BY createdAt DESC")
     fun observeAll(): Flow<List<BookmarkEntity>>
@@ -74,14 +104,23 @@ interface BookmarkDao {
     @Query("SELECT * FROM bookmarks WHERE url = :url LIMIT 1")
     suspend fun findByUrl(url: String): BookmarkEntity?
 
+    @Query("SELECT * FROM bookmarks WHERE id = :id LIMIT 1")
+    suspend fun findById(id: Long): BookmarkEntity?
+
     @Query("SELECT * FROM bookmarks ORDER BY createdAt DESC")
     suspend fun getAllOnce(): List<BookmarkEntity>
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
-    suspend fun insert(bookmark: BookmarkEntity)
+    suspend fun insert(bookmark: BookmarkEntity): Long
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertAll(bookmarks: List<BookmarkEntity>)
+
+    @Query("UPDATE bookmarks SET folderId = :folderId WHERE id = :id")
+    suspend fun updateFolder(id: Long, folderId: String): Int
+
+    @Query("UPDATE bookmarks SET folderId = :newFolderId WHERE folderId = :oldFolderId")
+    suspend fun reassignFolder(oldFolderId: String, newFolderId: String): Int
 
     @Query("DELETE FROM bookmarks WHERE url = :url")
     suspend fun deleteByUrl(url: String)

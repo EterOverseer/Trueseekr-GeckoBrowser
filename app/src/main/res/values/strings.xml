@@ -1063,4 +1063,24 @@
     <string name="nav_action_extensions">Extensions</string>
     <string name="extensions_title">Firefox Extensions</string>
     <string name="extensions_subtitle">Mozilla GeckoView WebExtensions Manager</string>
+    <!-- Bookmark Folder Tree -->
+    <string name="bookmark_added_to_local">Added to Local</string>
+    <string name="bookmark_change_folder">Change folder</string>
+    <string name="bookmark_already_in_folder">Already bookmarked in %1$s</string>
+    <string name="bookmark_moved_to_folder">Moved to %1$s</string>
+    <string name="bookmark_folder_empty">No bookmarks in this folder</string>
+    <string name="bookmark_folder_search_empty">No bookmarks match your search</string>
+    <string name="bookmark_folder_new">New folder</string>
+    <string name="bookmark_folder_rename">Rename folder</string>
+    <string name="bookmark_folder_delete">Delete folder</string>
+    <string name="bookmark_folder_move_bookmark">Move to folder</string>
+    <string name="bookmark_folder_picker_title">Choose bookmark folder</string>
+    <string name="bookmark_folder_name_hint">Folder name</string>
+    <string name="bookmark_folder_parent_label">Parent folder</string>
+    <string name="bookmark_folder_system_badge">System</string>
+    <string name="bookmark_folder_delete_confirm_title">Delete folder?</string>
+    <string name="bookmark_folder_delete_confirm_msg">Bookmarks in \"%1$s\" will be moved to Local. Subfolders will be kept.</string>
+    <!-- Excluder Manga Quick Access -->
+    <string name="excluder_manga_quick_access_cd">Excluder Manga</string>
+    <string name="action_save">Save</string>
 </resources>

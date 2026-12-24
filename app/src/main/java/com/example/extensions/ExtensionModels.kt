@@ -158,3 +158,65 @@ data class ExtensionPopupState(
     val title: String,
     val session: GeckoSession,
 )
+
+sealed interface ExtensionOpenDecision {
+    data class ClickAction(val extensionId: String) : ExtensionOpenDecision
+    data class Blocked(val message: String) : ExtensionOpenDecision
+}
+
+sealed interface ExtensionSettingsDecision {
+    data class OpenOptionsUrl(
+        val url: String,
+        val openInTab: Boolean,
+    ) : ExtensionSettingsDecision
+    data class Unavailable(val message: String) : ExtensionSettingsDecision
+}
+
+/**
+ * Pure-Kotlin action routing rules guaranteeing that:
+ * - "Open" only invokes a live WebExtension toolbar action on an enabled extension, and NEVER redirects to Settings.
+ * - "Settings" only opens a declared moz-extension options page, and NEVER falls back to a popup or homepage.
+ */
+object ExtensionActionPolicy {
+    fun resolveOpen(
+        item: InstalledExtensionItem?,
+        hasLiveAction: Boolean,
+        isEngineExtensionEnabled: Boolean = item?.enabled ?: false,
+    ): ExtensionOpenDecision {
+        if (item != null && (!item.enabled || !isEngineExtensionEnabled)) {
+            return ExtensionOpenDecision.Blocked("Enable ${item.name} first to use its action.")
+        }
+        if (!isEngineExtensionEnabled) {
+            return ExtensionOpenDecision.Blocked("Enable this extension first to use its action.")
+        }
+        if (!hasLiveAction) {
+            val message = if (item != null && item.toolbarAction == null) {
+                "This extension does not provide a toolbar action."
+            } else {
+                "This extension's toolbar action is currently unavailable. Refreshing extension state."
+            }
+            return ExtensionOpenDecision.Blocked(message)
+        }
+        return ExtensionOpenDecision.ClickAction(item?.id.orEmpty())
+    }
+
+    fun resolveSettings(item: InstalledExtensionItem?): ExtensionSettingsDecision {
+        val url = item?.optionsPageUrl?.trim()?.takeIf { it.isNotEmpty() }
+        if (url == null) {
+            return ExtensionSettingsDecision.Unavailable(
+                "This extension does not provide a settings/options page.",
+            )
+        }
+        return ExtensionSettingsDecision.OpenOptionsUrl(
+            url = url,
+            openInTab = item.optionsPageOpenInTab,
+        )
+    }
+
+    fun shouldClosePopup(
+        activePopupExtensionId: String?,
+        changedExtensionId: String,
+        removedOrDisabled: Boolean,
+    ): Boolean = removedOrDisabled && activePopupExtensionId != null && activePopupExtensionId == changedExtensionId
+}
+

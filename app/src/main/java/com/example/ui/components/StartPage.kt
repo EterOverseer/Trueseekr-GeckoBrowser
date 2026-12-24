@@ -74,17 +74,24 @@ import androidx.compose.ui.unit.sp
 import com.example.R
 import com.example.browser.UrlUtils
 import com.example.data.db.BookmarkEntity
+import com.example.data.db.BookmarkFolderEntity
 import com.example.ui.theme.BrandPurpleDarkAccent
 import com.example.ui.theme.BrandPurpleLightPrimary
 import com.example.ui.theme.TrueSeekrOrbitBrush
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun StartPage(
     bookmarks: List<BookmarkEntity>,
+    bookmarkFolders: List<BookmarkFolderEntity> = BookmarkFolderEntity.defaultSystemFolders(),
     isProtectionActive: Boolean,
     onSubmitQuery: (String) -> Unit,
     onOpenUrl: (String) -> Unit,
+    onOpenUrlInNewTab: ((String) -> Unit)? = null,
+    onMoveBookmark: ((Long, String) -> Unit)? = null,
+    onDeleteBookmark: ((Long) -> Unit)? = null,
+    onCreateBookmarkFolder: ((String, String?) -> Unit)? = null,
+    onRenameBookmarkFolder: ((String, String) -> Unit)? = null,
+    onDeleteBookmarkFolder: ((String) -> Unit)? = null,
     onOpenLibrary: () -> Unit,
     onImportZip: () -> Unit,
     onQuickConverter: () -> Unit,
@@ -420,87 +427,38 @@ fun StartPage(
 
                 Spacer(modifier = Modifier.height(10.dp))
 
-                if (bookmarks.isEmpty()) {
-                    Surface(
-                        shape = RoundedCornerShape(18.dp),
-                        color = surfaceColor,
-                        border = BorderStroke(1.dp, borderColor.copy(alpha = 0.85f)),
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(16.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Surface(
-                                shape = RoundedCornerShape(12.dp),
-                                color = MaterialTheme.colorScheme.primaryContainer,
-                                modifier = Modifier.size(46.dp),
-                            ) {
-                                Box(contentAlignment = Alignment.Center) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.StarOutline,
-                                        contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                                        modifier = Modifier.size(26.dp),
-                                    )
-                                }
-                            }
+                var moveTarget by remember { mutableStateOf<BookmarkEntity?>(null) }
 
-                            Spacer(modifier = Modifier.width(14.dp))
+                BookmarkFolderTree(
+                    folders = bookmarkFolders,
+                    bookmarks = bookmarks,
+                    onOpenInCurrentTab = onOpenUrl,
+                    onOpenInNewTab = onOpenUrlInNewTab,
+                    onMoveBookmark = if (onMoveBookmark != null) {
+                        { bm -> moveTarget = bm }
+                    } else {
+                        null
+                    },
+                    onDeleteBookmark = onDeleteBookmark,
+                    onCreateFolder = onCreateBookmarkFolder,
+                    onRenameFolder = onRenameBookmarkFolder,
+                    onDeleteFolder = onDeleteBookmarkFolder,
+                    showSearchBar = bookmarks.isNotEmpty(),
+                    showFolderManagement = false,
+                )
 
-                            Column(
-                                modifier = Modifier.weight(1f),
-                                verticalArrangement = Arrangement.spacedBy(2.dp),
-                            ) {
-                                Text(
-                                    text = stringResource(R.string.home_no_bookmarks_title),
-                                    style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = MaterialTheme.colorScheme.onSurface,
-                                )
-                                Text(
-                                    text = stringResource(R.string.home_no_bookmarks_subtitle),
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            }
-                        }
-                    }
-                } else {
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        bookmarks.take(12).forEach { bookmark ->
-                            SuggestionChip(
-                                onClick = { onOpenUrl(bookmark.url) },
-                                icon = {
-                                    Icon(
-                                        imageVector = Icons.Rounded.Star,
-                                        contentDescription = null,
-                                        tint = primaryAccent,
-                                        modifier = Modifier.size(16.dp),
-                                    )
-                                },
-                                label = {
-                                    Text(
-                                        text = bookmark.title.ifBlank {
-                                            UrlUtils.displayHostOrUrl(bookmark.url)
-                                        },
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                },
-                                shape = RoundedCornerShape(14.dp),
-                                border = BorderStroke(1.dp, borderColor.copy(alpha = 0.85f)),
-                                colors = SuggestionChipDefaults.suggestionChipColors(
-                                    containerColor = surfaceColor,
-                                    labelColor = MaterialTheme.colorScheme.onSurface,
-                                ),
-                            )
-                        }
+                moveTarget?.let { bm ->
+                    if (onMoveBookmark != null) {
+                        BookmarkFolderPickerDialog(
+                            folders = bookmarkFolders,
+                            currentFolderId = bm.folderId,
+                            bookmarkTitle = bm.title.ifBlank { UrlUtils.displayHostOrUrl(bm.url) },
+                            onSelectFolder = { targetFolderId ->
+                                onMoveBookmark(bm.id, targetFolderId)
+                            },
+                            onCreateFolder = onCreateBookmarkFolder,
+                            onDismiss = { moveTarget = null },
+                        )
                     }
                 }
             }
