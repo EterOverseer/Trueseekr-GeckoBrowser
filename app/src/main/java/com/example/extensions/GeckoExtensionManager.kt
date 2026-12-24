@@ -2,6 +2,7 @@ package com.example.extensions
 
 import android.content.Context
 import android.content.SharedPreferences
+import android.graphics.Bitmap
 import android.net.Uri
 import android.util.Log
 import com.example.browser.engine.GeckoRuntimeProvider
@@ -11,7 +12,6 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import org.json.JSONArray
 import org.json.JSONObject
@@ -20,6 +20,7 @@ import org.mozilla.geckoview.GeckoResult
 import org.mozilla.geckoview.GeckoSession
 import org.mozilla.geckoview.WebExtension
 import org.mozilla.geckoview.WebExtensionController
+import org.mozilla.geckoview.WebRequestError
 import java.io.File
 import java.io.FileOutputStream
 import java.util.UUID
@@ -29,7 +30,7 @@ import java.util.concurrent.ConcurrentHashMap
  * Production Firefox WebExtensions Manager powered directly by Mozilla GeckoView's
  * [WebExtensionController]. Handles AMO installation, SAF `.xpi` import, permission
  * confirmation prompts, enable/disable, uninstall, updates, toolbar actions,
- * options pages, and [GeckoSession]-backed extension popups.
+ * options pages, decoded icons, and [GeckoSession]-backed extension popups.
  */
 class GeckoExtensionManager private constructor(
     private val context: Context,
@@ -40,6 +41,7 @@ class GeckoExtensionManager private constructor(
         private const val KEY_SOURCES = "extension_sources_json"
         private const val KEY_APPROVED_PERMS = "approved_permissions_json"
         private const val KEY_FAILED_EXTS = "failed_installs_json"
+        private const val ICON_SIZE_PX = 96
 
         @Volatile
         private var instance: GeckoExtensionManager? = null
@@ -62,7 +64,11 @@ class GeckoExtensionManager private constructor(
         get() = GeckoRuntimeProvider.getOrCreate(context).webExtensionController
 
     private val liveExtensions = ConcurrentHashMap<String, WebExtension>()
+    private val registeredExtensionRefs = ConcurrentHashMap<String, WebExtension>()
     private val liveActions = ConcurrentHashMap<String, WebExtension.Action>()
+    private val livePageActionFlags = ConcurrentHashMap<String, Boolean>()
+    private val extensionIcons = ConcurrentHashMap<String, Bitmap>()
+    private val actionIcons = ConcurrentHashMap<String, Bitmap>()
     private val pendingInstallPromptResults =
         ConcurrentHashMap<String, GeckoResult<WebExtension.PermissionPromptResponse>>()
     private val pendingAllowOrDenyResults =
@@ -203,31 +209,38 @@ class GeckoExtensionManager private constructor(
 
         controller.setAddonManagerDelegate(object : WebExtensionController.AddonManagerDelegate {
             override fun onInstalled(extension: WebExtension) {
+                Log.d(TAG, "onInstalled: ${extension.id}")
                 registerExtension(extension)
                 refreshInstalledExtensions()
             }
 
             override fun onUninstalled(extension: WebExtension) {
-                liveExtensions.remove(extension.id)
-                liveActions.remove(extension.id)
-                sourceMap.remove(extension.id)
-                approvedPermsMap.remove(extension.id)
-                lastErrors.remove(extension.id)
+                Log.d(TAG, "onUninstalled: ${extension.id}")
+                if (_activePopup.value?.extensionId == extension.id) {
+                    closePopup()
+                }
+                cleanupExtensionState(extension.id)
                 persistMetadata()
                 refreshInstalledExtensions()
             }
 
             override fun onEnabled(extension: WebExtension) {
+                Log.d(TAG, "onEnabled: ${extension.id}")
                 registerExtension(extension)
                 refreshInstalledExtensions()
             }
 
             override fun onDisabled(extension: WebExtension) {
+                Log.d(TAG, "onDisabled: ${extension.id}")
+                if (_activePopup.value?.extensionId == extension.id) {
+                    closePopup()
+                }
                 registerExtension(extension)
                 refreshInstalledExtensions()
             }
 
             override fun onReady(extension: WebExtension) {
+                Log.d(TAG, "onReady: ${extension.id}")
                 registerExtension(extension)
                 refreshInstalledExtensions()
             }
@@ -238,6 +251,7 @@ class GeckoExtensionManager private constructor(
 
             override fun onInstallationFailed(extension: WebExtension?, e: WebExtension.InstallException) {
                 val reason = mapInstallException(e)
+                Log.e(TAG, "onInstallationFailed (${extension?.id}): $reason", e)
                 if (extension != null) {
                     lastErrors[extension.id] = reason
                 }
@@ -246,6 +260,18 @@ class GeckoExtensionManager private constructor(
                 refreshInstalledExtensions()
             }
         })
+    }
+
+    private fun cleanupExtensionState(extensionId: String) {
+        liveExtensions.remove(extensionId)
+        registeredExtensionRefs.remove(extensionId)
+        liveActions.remove(extensionId)
+        livePageActionFlags.remove(extensionId)
+        extensionIcons.remove(extensionId)
+        actionIcons.remove(extensionId)
+        sourceMap.remove(extensionId)
+        approvedPermsMap.remove(extensionId)
+        lastErrors.remove(extensionId)
     }
 
     fun resolvePermissionPrompt(approved: Boolean) {
@@ -277,13 +303,20 @@ class GeckoExtensionManager private constructor(
                 { extensions ->
                     val list = extensions.orEmpty()
                         .filterNot { GeckoRuntimeProvider.isBuiltInBridgeId(it.id) }
-                    liveExtensions.clear()
-                    val mapped = list.map { ext ->
+                    val presentIds = list.mapTo(HashSet()) { it.id }
+                    // Prune stale IDs without wiping active entries mid-click
+                    liveExtensions.keys.filter { it !in presentIds }.forEach { staleId ->
+                        liveExtensions.remove(staleId)
+                        registeredExtensionRefs.remove(staleId)
+                        liveActions.remove(staleId)
+                        livePageActionFlags.remove(staleId)
+                        extensionIcons.remove(staleId)
+                        actionIcons.remove(staleId)
+                    }
+                    list.forEach { ext ->
                         registerExtension(ext)
-                        mapToInstalledItem(ext)
-                    }.sortedBy { it.name.lowercase() }
-                    _installedExtensions.value = mapped
-                    _toolbarActions.value = mapped.filter { it.enabled }.mapNotNull { it.toolbarAction }
+                    }
+                    publishSnapshot()
                 },
                 { err ->
                     Log.w(TAG, "Failed listing installed GeckoView extensions", err)
@@ -291,6 +324,51 @@ class GeckoExtensionManager private constructor(
             )
         } catch (t: Throwable) {
             Log.w(TAG, "WebExtensionController.list() unavailable", t)
+        }
+    }
+
+    private fun publishSnapshot() {
+        val mapped = liveExtensions.values
+            .map { mapToInstalledItem(it) }
+            .sortedBy { it.name.lowercase() }
+        _installedExtensions.value = mapped
+        _toolbarActions.value = mapped
+            .filter { it.enabled }
+            .mapNotNull { it.toolbarAction }
+    }
+
+    private fun decodeExtensionIconIfNeeded(ext: WebExtension) {
+        val icon = ext.metaData.icon ?: return
+        if (extensionIcons.containsKey(ext.id)) return
+        runCatching {
+            icon.getBitmap(ICON_SIZE_PX).accept(
+                { bitmap ->
+                    if (bitmap != null) {
+                        extensionIcons[ext.id] = bitmap
+                        publishSnapshot()
+                    }
+                },
+                { err ->
+                    Log.d(TAG, "Could not decode extension icon for ${ext.id}: ${err?.message}")
+                },
+            )
+        }
+    }
+
+    private fun decodeActionIcon(extId: String, action: WebExtension.Action) {
+        val icon = action.icon ?: return
+        runCatching {
+            icon.getBitmap(ICON_SIZE_PX).accept(
+                { bitmap ->
+                    if (bitmap != null) {
+                        actionIcons[extId] = bitmap
+                        publishSnapshot()
+                    }
+                },
+                { err ->
+                    Log.d(TAG, "Could not decode action icon for $extId: ${err?.message}")
+                },
+            )
         }
     }
 
@@ -305,14 +383,26 @@ class GeckoExtensionManager private constructor(
             }
             persistMetadata()
         }
+        decodeExtensionIconIfNeeded(extension)
+
+        if (registeredExtensionRefs[extension.id] === extension) {
+            return
+        }
+        registeredExtensionRefs[extension.id] = extension
+
         val actionDelegate = object : WebExtension.ActionDelegate {
             override fun onBrowserAction(
                 ext: WebExtension,
                 session: GeckoSession?,
                 action: WebExtension.Action,
             ) {
-                liveActions[ext.id] = action
-                refreshInstalledExtensions()
+                Log.d(TAG, "onBrowserAction: ${ext.id} title=${action.title} badge=${action.badgeText}")
+                val prev = liveActions[ext.id]
+                val merged = if (prev != null) action.withDefault(prev) else action
+                liveActions[ext.id] = merged
+                livePageActionFlags[ext.id] = false
+                decodeActionIcon(ext.id, merged)
+                publishSnapshot()
             }
 
             override fun onPageAction(
@@ -320,22 +410,33 @@ class GeckoExtensionManager private constructor(
                 session: GeckoSession?,
                 action: WebExtension.Action,
             ) {
-                liveActions[ext.id] = action
-                refreshInstalledExtensions()
+                Log.d(TAG, "onPageAction: ${ext.id} title=${action.title} badge=${action.badgeText}")
+                val prev = liveActions[ext.id]
+                val merged = if (prev != null) action.withDefault(prev) else action
+                liveActions[ext.id] = merged
+                livePageActionFlags[ext.id] = true
+                decodeActionIcon(ext.id, merged)
+                publishSnapshot()
+            }
+
+            override fun onTogglePopup(
+                ext: WebExtension,
+                action: WebExtension.Action,
+            ): GeckoResult<GeckoSession>? {
+                Log.d(TAG, "onTogglePopup: ${ext.id}")
+                if (_activePopup.value?.extensionId == ext.id) {
+                    closePopup()
+                    return null
+                }
+                return openExtensionPopupSession(ext, action)
             }
 
             override fun onOpenPopup(
                 ext: WebExtension,
                 action: WebExtension.Action,
             ): GeckoResult<GeckoSession>? {
-                val popupSession = GeckoSession()
-                popupSession.open(GeckoRuntimeProvider.getOrCreate(context))
-                _activePopup.value = ExtensionPopupState(
-                    extensionId = ext.id,
-                    title = ext.metaData.name ?: ext.id,
-                    session = popupSession,
-                )
-                return GeckoResult.fromValue(popupSession)
+                Log.d(TAG, "onOpenPopup: ${ext.id}")
+                return openExtensionPopupSession(ext, action)
             }
         }
         extension.setActionDelegate(actionDelegate)
@@ -344,10 +445,59 @@ class GeckoExtensionManager private constructor(
                 source: WebExtension,
                 createDetails: WebExtension.CreateTabDetails,
             ): GeckoResult<GeckoSession>? {
-                createDetails.url?.let { _pendingOpenUrl.value = it }
+                val url = createDetails.url
+                Log.d(TAG, "TabDelegate.onNewTab from ${source.id}: $url")
+                if (!url.isNullOrBlank()) {
+                    _pendingOpenUrl.value = url
+                }
+                return null
+            }
+
+            override fun onOpenOptionsPage(source: WebExtension) {
+                val url = source.metaData.optionsPageUrl
+                Log.d(TAG, "TabDelegate.onOpenOptionsPage from ${source.id}: $url")
+                if (!url.isNullOrBlank()) {
+                    _pendingOpenUrl.value = url
+                } else {
+                    _statusMessage.value = "This extension does not provide an options page"
+                }
+            }
+        }
+    }
+
+    private fun openExtensionPopupSession(
+        ext: WebExtension,
+        action: WebExtension.Action,
+    ): GeckoResult<GeckoSession> {
+        closePopup()
+        val popupSession = GeckoSession()
+        popupSession.contentDelegate = object : GeckoSession.ContentDelegate {
+            override fun onCloseRequest(session: GeckoSession) {
+                Log.d(TAG, "Extension popup requested close: ${ext.id}")
+                if (_activePopup.value?.session === session) {
+                    closePopup()
+                }
+            }
+        }
+        popupSession.navigationDelegate = object : GeckoSession.NavigationDelegate {
+            override fun onLoadError(
+                session: GeckoSession,
+                uri: String?,
+                error: WebRequestError,
+            ): GeckoResult<String>? {
+                Log.e(TAG, "Extension popup load error (${ext.id}) uri=$uri code=${error.code}")
+                _statusMessage.value = "Failed loading extension popup (code ${error.code})"
                 return null
             }
         }
+        popupSession.open(GeckoRuntimeProvider.getOrCreate(context))
+        popupSession.setActive(true)
+        _activePopup.value = ExtensionPopupState(
+            extensionId = ext.id,
+            title = action.title?.takeIf { it.isNotBlank() } ?: ext.metaData.name ?: ext.id,
+            session = popupSession,
+        )
+        return GeckoResult.fromValue(popupSession)
     }
 
     private fun mapToInstalledItem(ext: WebExtension): InstalledExtensionItem {
@@ -363,6 +513,8 @@ class GeckoExtensionManager private constructor(
             !meta.enabled -> ExtensionCompatibilityStatus.DISABLED
             else -> compat
         }
+        val extIcon = extensionIcons[ext.id]
+        val actIcon = actionIcons[ext.id] ?: extIcon
         return InstalledExtensionItem(
             id = ext.id,
             name = meta.name?.takeIf { it.isNotBlank() } ?: ext.id,
@@ -375,6 +527,7 @@ class GeckoExtensionManager private constructor(
                 ExtensionInstallSource.UNKNOWN
             },
             enabled = meta.enabled,
+            iconBitmap = extIcon,
             optionsPageUrl = meta.optionsPageUrl?.takeIf { it.isNotBlank() },
             optionsPageOpenInTab = meta.openOptionsPageInTab,
             permissions = perms,
@@ -389,9 +542,13 @@ class GeckoExtensionManager private constructor(
             toolbarAction = if (action != null) {
                 ExtensionToolbarAction(
                     extensionId = ext.id,
-                    title = action.title ?: meta.name ?: ext.id,
+                    title = action.title?.takeIf { it.isNotBlank() } ?: meta.name ?: ext.id,
                     badgeText = action.badgeText.orEmpty(),
+                    badgeBackgroundColor = action.badgeBackgroundColor,
+                    badgeTextColor = action.badgeTextColor,
+                    isPageAction = livePageActionFlags[ext.id] == true,
                     isEnabled = action.enabled != false,
+                    iconBitmap = actIcon,
                 )
             } else {
                 null
@@ -517,10 +674,10 @@ class GeckoExtensionManager private constructor(
         try {
             controller.uninstall(ext).accept(
                 {
-                    liveExtensions.remove(extensionId)
-                    liveActions.remove(extensionId)
-                    sourceMap.remove(extensionId)
-                    approvedPermsMap.remove(extensionId)
+                    if (_activePopup.value?.extensionId == extensionId) {
+                        closePopup()
+                    }
+                    cleanupExtensionState(extensionId)
                     persistMetadata()
                     _statusMessage.value = "Uninstalled extension"
                     refreshInstalledExtensions()
@@ -606,8 +763,27 @@ class GeckoExtensionManager private constructor(
     }
 
     fun triggerToolbarAction(extensionId: String) {
-        val action = liveActions[extensionId] ?: return
-        action.click()
+        val action = liveActions[extensionId]
+        if (action == null) {
+            Log.w(TAG, "triggerToolbarAction: no live Action registered for $extensionId")
+            val item = _installedExtensions.value.firstOrNull { it.id == extensionId }
+            if (item != null && !item.enabled) {
+                _statusMessage.value = "Enable ${item.name} first to use its action."
+            } else if (!item?.optionsPageUrl.isNullOrBlank()) {
+                _pendingOpenUrl.value = item?.optionsPageUrl
+            } else {
+                _statusMessage.value = "This extension does not expose a toolbar popup action."
+            }
+            refreshInstalledExtensions()
+            return
+        }
+        Log.d(TAG, "triggerToolbarAction: clicking action for $extensionId")
+        runCatching {
+            action.click()
+        }.onFailure { err ->
+            Log.e(TAG, "Failed clicking WebExtension action for $extensionId", err)
+            _statusMessage.value = "Could not open extension action: ${err.message ?: "unknown error"}"
+        }
     }
 
     fun closePopup() {
@@ -625,12 +801,14 @@ class GeckoExtensionManager private constructor(
     }
 
     fun openOptionsPage(extensionId: String) {
-        val item = _installedExtensions.value.firstOrNull { it.id == extensionId } ?: return
-        val url = item.optionsPageUrl
+        val item = _installedExtensions.value.firstOrNull { it.id == extensionId }
+        val url = item?.optionsPageUrl
         if (url.isNullOrBlank()) {
-            _statusMessage.value = "This extension does not provide an options page"
+            Log.d(TAG, "openOptionsPage: extension $extensionId has no options page")
+            _statusMessage.value = "This extension does not provide a settings/options page."
             return
         }
+        Log.d(TAG, "openOptionsPage: opening $url for $extensionId")
         _pendingOpenUrl.value = url
     }
 

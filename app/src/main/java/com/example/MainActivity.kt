@@ -200,6 +200,11 @@ fun TrueSeekrBrowserScreen(viewModel: BrowserViewModel) {
     val openTabsSheetInGroupOrganizer by viewModel.openTabsSheetInGroupOrganizer.collectAsStateWithLifecycle()
     val directoryHealth by viewModel.directoryHealth.collectAsStateWithLifecycle()
     val showInitialSetup by viewModel.showInitialSetup.collectAsStateWithLifecycle()
+    val extensionToolbarActions by viewModel.extensionManager.toolbarActions.collectAsStateWithLifecycle()
+    val activeExtensionPopup by viewModel.extensionManager.activePopup.collectAsStateWithLifecycle()
+    val pendingExtensionPrompt by viewModel.extensionManager.pendingPrompt.collectAsStateWithLifecycle()
+    val pendingExtensionOpenUrl by viewModel.extensionManager.pendingOpenUrl.collectAsStateWithLifecycle()
+    val extensionStatusMessage by viewModel.extensionManager.statusMessage.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
     val coroutineScope = rememberCoroutineScope()
     val context = LocalContext.current
@@ -209,6 +214,24 @@ fun TrueSeekrBrowserScreen(viewModel: BrowserViewModel) {
 
     var pendingFileRequest by remember {
         mutableStateOf<com.example.browser.engine.EngineFileChooserRequest?>(null)
+    }
+
+    LaunchedEffect(pendingExtensionOpenUrl) {
+        if (!pendingExtensionOpenUrl.isNullOrBlank()) {
+            val url = viewModel.extensionManager.consumePendingOpenUrl()
+            if (!url.isNullOrBlank()) {
+                viewModel.closeSheet()
+                viewModel.openNewTab(url)
+            }
+        }
+    }
+
+    LaunchedEffect(extensionStatusMessage, state.activeSheet) {
+        val msg = extensionStatusMessage
+        if (!msg.isNullOrBlank() && state.activeSheet != BrowserSheet.EXTENSIONS) {
+            snackbarHostState.showSnackbar(msg)
+            viewModel.extensionManager.clearStatusMessage()
+        }
     }
 
     val safFolderLauncher = rememberLauncherForActivityResult(
@@ -501,6 +524,10 @@ fun TrueSeekrBrowserScreen(viewModel: BrowserViewModel) {
                         onBookmarkToggle = { viewModel.toggleBookmarkForCurrentPage() },
                         onReloadOrStop = { viewModel.reloadOrStop() },
                         onOpenMenu = null,
+                        extensionActions = extensionToolbarActions,
+                        onTriggerExtensionAction = { extId ->
+                            viewModel.extensionManager.triggerToolbarAction(extId)
+                        },
                     )
                 }
 
@@ -789,6 +816,7 @@ fun TrueSeekrBrowserScreen(viewModel: BrowserViewModel) {
                 viewModel.closeSheet()
                 viewModel.openNewTab(url)
             },
+            showGlobalDialogs = false,
         )
     }
 
@@ -912,6 +940,21 @@ fun TrueSeekrBrowserScreen(viewModel: BrowserViewModel) {
     }
 
     // Compare & Delete is now consolidated inside DuplicateScannerDialog (Duplicate Manager).
+
+    pendingExtensionPrompt?.let { prompt ->
+        com.example.extensions.ExtensionPermissionPromptDialog(
+            prompt = prompt,
+            onApprove = { viewModel.extensionManager.resolvePermissionPrompt(true) },
+            onDeny = { viewModel.extensionManager.resolvePermissionPrompt(false) },
+        )
+    }
+
+    activeExtensionPopup?.let { popup ->
+        com.example.extensions.ExtensionPopupDialog(
+            popup = popup,
+            onDismiss = { viewModel.extensionManager.closePopup() },
+        )
+    }
 
     BrowserOverlayDialogs(
         viewModel = viewModel,

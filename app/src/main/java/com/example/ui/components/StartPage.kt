@@ -1,6 +1,7 @@
 package com.example.ui.components
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -21,6 +22,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
@@ -28,13 +30,16 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.MenuBook
+import androidx.compose.material.icons.outlined.Shield
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.FolderZip
-import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.StarOutline
 import androidx.compose.material.icons.rounded.Sync
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SuggestionChip
 import androidx.compose.material3.SuggestionChipDefaults
@@ -54,8 +59,11 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -66,13 +74,15 @@ import androidx.compose.ui.unit.sp
 import com.example.R
 import com.example.browser.UrlUtils
 import com.example.data.db.BookmarkEntity
-import com.example.ui.theme.CyanBlueAccent
+import com.example.ui.theme.BrandPurpleDarkAccent
+import com.example.ui.theme.BrandPurpleLightPrimary
+import com.example.ui.theme.TrueSeekrOrbitBrush
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun StartPage(
     bookmarks: List<BookmarkEntity>,
-    @Suppress("UNUSED_PARAMETER") isProtectionActive: Boolean,
+    isProtectionActive: Boolean,
     onSubmitQuery: (String) -> Unit,
     onOpenUrl: (String) -> Unit,
     onOpenLibrary: () -> Unit,
@@ -83,14 +93,22 @@ fun StartPage(
     var query by remember { mutableStateOf("") }
     var isSearchFocused by remember { mutableStateOf(false) }
 
-    val cyanAccent = MaterialTheme.colorScheme.primary
-    val cardColor = MaterialTheme.colorScheme.surface
+    val primaryAccent = MaterialTheme.colorScheme.primary
+    val surfaceColor = MaterialTheme.colorScheme.surface
     val borderColor = MaterialTheme.colorScheme.outline
 
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background)
+            .background(
+                brush = Brush.verticalGradient(
+                    colors = listOf(
+                        MaterialTheme.colorScheme.background,
+                        surfaceColor.copy(alpha = 0.55f),
+                        MaterialTheme.colorScheme.background,
+                    ),
+                ),
+            )
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 20.dp, vertical = 20.dp),
         contentAlignment = Alignment.Center,
@@ -101,50 +119,44 @@ fun StartPage(
                 .widthIn(max = 560.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            // Center hero section: glowing cyan globe icon in rounded dark square
+            // Circular TrueSeekr brand logo with subtle rainbow orbital accent ring
             Box(
                 modifier = Modifier
-                    .size(104.dp)
+                    .size(116.dp)
                     .drawBehind {
                         drawCircle(
                             brush = Brush.radialGradient(
                                 colors = listOf(
-                                    cyanAccent.copy(alpha = 0.24f),
-                                    CyanBlueAccent.copy(alpha = 0.08f),
+                                    primaryAccent.copy(alpha = 0.24f),
+                                    BrandPurpleDarkAccent.copy(alpha = 0.09f),
                                     Color.Transparent,
                                 ),
-                                radius = size.minDimension * 0.68f,
+                                radius = size.minDimension * 0.62f,
                             ),
+                        )
+                        drawCircle(
+                            brush = TrueSeekrOrbitBrush,
+                            radius = size.minDimension * 0.44f,
+                            style = Stroke(width = 2.dp.toPx()),
+                            alpha = 0.55f,
                         )
                     },
                 contentAlignment = Alignment.Center,
             ) {
                 Surface(
-                    shape = RoundedCornerShape(22.dp),
-                    color = cardColor,
-                    border = BorderStroke(1.dp, cyanAccent.copy(alpha = 0.42f)),
-                    modifier = Modifier.size(72.dp),
+                    shape = CircleShape,
+                    color = Color.Black,
+                    shadowElevation = 6.dp,
+                    modifier = Modifier.size(88.dp),
                 ) {
-                    Box(
+                    Image(
+                        painter = painterResource(R.drawable.trueseekr_brand_logo),
+                        contentDescription = stringResource(R.string.app_name),
+                        contentScale = ContentScale.Crop,
                         modifier = Modifier
                             .fillMaxSize()
-                            .background(
-                                brush = Brush.linearGradient(
-                                    colors = listOf(
-                                        cyanAccent.copy(alpha = 0.14f),
-                                        Color.Transparent,
-                                    ),
-                                ),
-                            ),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Public,
-                            contentDescription = null,
-                            tint = cyanAccent,
-                            modifier = Modifier.size(38.dp),
-                        )
-                    }
+                            .clip(CircleShape),
+                    )
                 }
             }
 
@@ -160,7 +172,7 @@ fun StartPage(
                 textAlign = TextAlign.Center,
             )
 
-            Spacer(modifier = Modifier.height(6.dp))
+            Spacer(modifier = Modifier.height(4.dp))
 
             Text(
                 text = stringResource(R.string.home_tagline),
@@ -169,16 +181,75 @@ fun StartPage(
                 textAlign = TextAlign.Center,
             )
 
-            Spacer(modifier = Modifier.height(24.dp))
+            Spacer(modifier = Modifier.height(10.dp))
 
-            // Dark pill search bar with magnifying glass and bright cyan-blue "ไป" button
+            // Live AdBlock status badge reflecting actual protection state
             Surface(
                 shape = RoundedCornerShape(999.dp),
-                color = cardColor,
+                color = if (isProtectionActive) {
+                    MaterialTheme.colorScheme.secondary.copy(alpha = 0.14f)
+                } else {
+                    MaterialTheme.colorScheme.surfaceVariant
+                },
                 border = BorderStroke(
                     1.dp,
-                    if (isSearchFocused) cyanAccent else borderColor,
+                    if (isProtectionActive) {
+                        MaterialTheme.colorScheme.secondary.copy(alpha = 0.45f)
+                    } else {
+                        borderColor
+                    },
                 ),
+                modifier = Modifier.testTag("home_adblock_status_badge"),
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Icon(
+                        imageVector = if (isProtectionActive) {
+                            Icons.Rounded.Shield
+                        } else {
+                            Icons.Outlined.Shield
+                        },
+                        contentDescription = null,
+                        tint = if (isProtectionActive) {
+                            MaterialTheme.colorScheme.secondary
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        },
+                        modifier = Modifier.size(14.dp),
+                    )
+                    Text(
+                        text = stringResource(
+                            if (isProtectionActive) {
+                                R.string.home_adblock_active_badge
+                            } else {
+                                R.string.home_adblock_inactive_badge
+                            },
+                        ),
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = if (isProtectionActive) {
+                            MaterialTheme.colorScheme.secondary
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        },
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(22.dp))
+
+            // Capsule Search / URL Bar with clear button and purple gradient submit button
+            Surface(
+                shape = RoundedCornerShape(999.dp),
+                color = MaterialTheme.colorScheme.surfaceContainerLowest,
+                border = BorderStroke(
+                    width = if (isSearchFocused) 1.5.dp else 1.dp,
+                    color = if (isSearchFocused) primaryAccent else borderColor,
+                ),
+                tonalElevation = 1.dp,
                 modifier = Modifier
                     .fillMaxWidth()
                     .heightIn(min = 56.dp),
@@ -193,7 +264,7 @@ fun StartPage(
                         imageVector = Icons.Rounded.Search,
                         contentDescription = null,
                         tint = if (isSearchFocused) {
-                            cyanAccent
+                            primaryAccent
                         } else {
                             MaterialTheme.colorScheme.onSurfaceVariant
                         },
@@ -209,7 +280,7 @@ fun StartPage(
                         textStyle = MaterialTheme.typography.bodyLarge.copy(
                             color = MaterialTheme.colorScheme.onSurface,
                         ),
-                        cursorBrush = SolidColor(cyanAccent),
+                        cursorBrush = SolidColor(primaryAccent),
                         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                         keyboardActions = KeyboardActions(
                             onSearch = {
@@ -238,7 +309,23 @@ fun StartPage(
                         },
                     )
 
-                    Spacer(modifier = Modifier.width(8.dp))
+                    if (query.isNotEmpty()) {
+                        IconButton(
+                            onClick = { query = "" },
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .testTag("home_search_clear"),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Close,
+                                contentDescription = stringResource(R.string.cd_clear_address),
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(18.dp),
+                            )
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.width(4.dp))
 
                     Box(
                         modifier = Modifier
@@ -247,7 +334,7 @@ fun StartPage(
                             .clip(RoundedCornerShape(999.dp))
                             .background(
                                 brush = Brush.horizontalGradient(
-                                    colors = listOf(CyanBlueAccent, cyanAccent),
+                                    colors = listOf(BrandPurpleLightPrimary, BrandPurpleDarkAccent),
                                 ),
                             )
                             .clickable {
@@ -272,7 +359,7 @@ fun StartPage(
 
             Spacer(modifier = Modifier.height(18.dp))
 
-            // Action grid: 3 equal rounded rectangular cards side by side
+            // 3 Quick Action Cards: Manga Library, Import ZIP, Quick Convert
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -313,13 +400,13 @@ fun StartPage(
 
             Spacer(modifier = Modifier.height(26.dp))
 
-            // Bookmarks section
+            // Bookmarks Section
             Column(modifier = Modifier.fillMaxWidth()) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(
                         imageVector = Icons.Rounded.Star,
                         contentDescription = null,
-                        tint = cyanAccent,
+                        tint = primaryAccent,
                         modifier = Modifier.size(18.dp),
                     )
                     Spacer(modifier = Modifier.width(8.dp))
@@ -335,9 +422,9 @@ fun StartPage(
 
                 if (bookmarks.isEmpty()) {
                     Surface(
-                        shape = RoundedCornerShape(16.dp),
-                        color = cardColor,
-                        border = BorderStroke(1.dp, borderColor.copy(alpha = 0.75f)),
+                        shape = RoundedCornerShape(18.dp),
+                        color = surfaceColor,
+                        border = BorderStroke(1.dp, borderColor.copy(alpha = 0.85f)),
                         modifier = Modifier.fillMaxWidth(),
                     ) {
                         Row(
@@ -348,14 +435,14 @@ fun StartPage(
                         ) {
                             Surface(
                                 shape = RoundedCornerShape(12.dp),
-                                color = MaterialTheme.colorScheme.surfaceVariant,
+                                color = MaterialTheme.colorScheme.primaryContainer,
                                 modifier = Modifier.size(46.dp),
                             ) {
                                 Box(contentAlignment = Alignment.Center) {
                                     Icon(
                                         imageVector = Icons.Rounded.StarOutline,
                                         contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        tint = MaterialTheme.colorScheme.onPrimaryContainer,
                                         modifier = Modifier.size(26.dp),
                                     )
                                 }
@@ -393,7 +480,7 @@ fun StartPage(
                                     Icon(
                                         imageVector = Icons.Rounded.Star,
                                         contentDescription = null,
-                                        tint = cyanAccent,
+                                        tint = primaryAccent,
                                         modifier = Modifier.size(16.dp),
                                     )
                                 },
@@ -406,10 +493,10 @@ fun StartPage(
                                         overflow = TextOverflow.Ellipsis,
                                     )
                                 },
-                                shape = RoundedCornerShape(12.dp),
-                                border = BorderStroke(1.dp, borderColor.copy(alpha = 0.7f)),
+                                shape = RoundedCornerShape(14.dp),
+                                border = BorderStroke(1.dp, borderColor.copy(alpha = 0.85f)),
                                 colors = SuggestionChipDefaults.suggestionChipColors(
-                                    containerColor = cardColor,
+                                    containerColor = surfaceColor,
                                     labelColor = MaterialTheme.colorScheme.onSurface,
                                 ),
                             )
@@ -430,14 +517,14 @@ private fun HomeActionCard(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val cyanAccent = MaterialTheme.colorScheme.primary
+    val primaryAccent = MaterialTheme.colorScheme.primary
     Surface(
-        shape = RoundedCornerShape(16.dp),
+        shape = RoundedCornerShape(18.dp),
         color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.75f)),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.85f)),
         modifier = modifier
-            .heightIn(min = 104.dp)
-            .clip(RoundedCornerShape(16.dp))
+            .heightIn(min = 108.dp)
+            .clip(RoundedCornerShape(18.dp))
             .clickable(onClick = onClick)
             .testTag(testTag),
     ) {
@@ -449,15 +536,15 @@ private fun HomeActionCard(
             verticalArrangement = Arrangement.Center,
         ) {
             Surface(
-                shape = RoundedCornerShape(12.dp),
-                color = cyanAccent.copy(alpha = 0.12f),
-                modifier = Modifier.size(40.dp),
+                shape = RoundedCornerShape(14.dp),
+                color = MaterialTheme.colorScheme.primaryContainer,
+                modifier = Modifier.size(42.dp),
             ) {
                 Box(contentAlignment = Alignment.Center) {
                     Icon(
                         imageVector = icon,
                         contentDescription = null,
-                        tint = cyanAccent,
+                        tint = primaryAccent,
                         modifier = Modifier.size(22.dp),
                     )
                 }

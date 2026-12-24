@@ -104,27 +104,44 @@ class AdMediaWidgetDuplicateUnitTest {
     }
 
     @Test
-    fun mediaSessionAlwaysAdvertisesPreviousPlayPauseAndNextControls() {
-        val actions = BrowserMediaSessionActionPolicy.actionsFor(
+    fun mediaSessionAdvertisesSkipAndSeekOnlyWhenSupported() {
+        val unsupportedActions = BrowserMediaSessionActionPolicy.actionsFor(
             com.example.media.BrowserMediaUiState(
                 status = com.example.media.MediaPlaybackStatus.PLAYING,
                 queue = listOf(
                     com.example.media.MediaQueueItem(
                         id = "current",
                         title = "Current track",
-                        sourceHost = "youtube.com",
-                        sourceUrl = "https://www.youtube.com/watch?v=current",
+                        sourceHost = "example.com",
+                        sourceUrl = "https://example.com/audio.mp3",
                         sourceTabId = 1L,
                     ),
                 ),
                 currentQueueIndex = 0,
                 supportsSeek = true,
+                durationMs = 0L,
+                supportsPrevious = false,
+                supportsNext = false,
             ),
         )
+        assertTrue(unsupportedActions and PlaybackState.ACTION_PLAY_PAUSE != 0L)
+        assertTrue(unsupportedActions and PlaybackState.ACTION_SKIP_TO_PREVIOUS == 0L)
+        assertTrue(unsupportedActions and PlaybackState.ACTION_SKIP_TO_NEXT == 0L)
+        assertTrue(unsupportedActions and PlaybackState.ACTION_SEEK_TO == 0L)
 
-        assertTrue(actions and PlaybackState.ACTION_SKIP_TO_PREVIOUS != 0L)
-        assertTrue(actions and PlaybackState.ACTION_PLAY_PAUSE != 0L)
-        assertTrue(actions and PlaybackState.ACTION_SKIP_TO_NEXT != 0L)
+        val supportedActions = BrowserMediaSessionActionPolicy.actionsFor(
+            com.example.media.BrowserMediaUiState(
+                status = com.example.media.MediaPlaybackStatus.PLAYING,
+                durationMs = 120_000L,
+                supportsSeek = true,
+                supportsPrevious = true,
+                supportsNext = true,
+            ),
+        )
+        assertTrue(supportedActions and PlaybackState.ACTION_SKIP_TO_PREVIOUS != 0L)
+        assertTrue(supportedActions and PlaybackState.ACTION_PLAY_PAUSE != 0L)
+        assertTrue(supportedActions and PlaybackState.ACTION_SKIP_TO_NEXT != 0L)
+        assertTrue(supportedActions and PlaybackState.ACTION_SEEK_TO != 0L)
     }
 
     @Test

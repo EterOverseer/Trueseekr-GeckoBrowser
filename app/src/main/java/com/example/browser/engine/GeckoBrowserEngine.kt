@@ -1,6 +1,7 @@
 package com.example.browser.engine
 
 import android.content.Context
+import android.media.AudioManager
 import android.os.SystemClock
 import android.util.Log
 import android.view.View
@@ -115,6 +116,7 @@ class GeckoBrowserSession(
                 },
             )
             .allowJavascript(initialSettings.javaScriptEnabled)
+            .suspendMediaWhenInactive(!initialSettings.allowBackgroundMedia)
             .apply {
                 val ua = initialSettings.userAgentOverride
                 if (!ua.isNullOrBlank()) {
@@ -442,15 +444,40 @@ class GeckoBrowserSession(
                 meta: MediaSession.Metadata,
             ) {
                 activeMediaSession = mediaSession
+                val title = meta.title.orEmpty()
+                val artist = meta.artist.orEmpty()
+                val album = meta.album.orEmpty()
                 mediaDelegate.onMediaMetadata(
                     tabId = tabId,
                     metadata = EngineMediaMetadata(
-                        title = meta.title.orEmpty(),
-                        artist = meta.artist.orEmpty(),
-                        album = meta.album.orEmpty(),
+                        title = title,
+                        artist = artist,
+                        album = album,
                         artworkUrl = null,
                     ),
                 )
+                meta.artwork?.let { img ->
+                    runCatching {
+                        img.getBitmap(256).accept(
+                            { bmp ->
+                                if (bmp != null && !isClosed) {
+                                    mediaDelegate.onMediaMetadata(
+                                        tabId = tabId,
+                                        metadata = EngineMediaMetadata(
+                                            title = title,
+                                            artist = artist,
+                                            album = album,
+                                            artworkBitmap = bmp,
+                                        ),
+                                    )
+                                }
+                            },
+                            { err ->
+                                Log.d("GeckoBrowserSession", "Artwork decode skipped for tab $tabId: ${err?.message}")
+                            },
+                        )
+                    }
+                }
             }
 
             override fun onPlay(session: GeckoSession, mediaSession: MediaSession) {
@@ -625,6 +652,7 @@ class GeckoBrowserSession(
             GeckoSessionSettings.VIEWPORT_MODE_MOBILE
         }
         geckoSession.settings.userAgentOverride = settings.userAgentOverride
+        geckoSession.settings.suspendMediaWhenInactive = !settings.allowBackgroundMedia
     }
 
     override fun setActive(active: Boolean) {
@@ -637,7 +665,8 @@ class GeckoBrowserSession(
 
     override fun setKeepAwakeForBackgroundMedia(enabled: Boolean) {
         if (isClosed) return
-        // Keep GeckoSession active so background audio & YouTube continue seamlessly
+        geckoSession.settings.suspendMediaWhenInactive = !enabled
+        // Keep GeckoSession active so background audio continues seamlessly
         if (enabled) {
             geckoSession.setActive(true)
         }
@@ -731,6 +760,21 @@ class GeckoBrowserSession(
 
     override fun setMediaMuted(muted: Boolean) {
         activeMediaSession?.muteAudio(muted)
+    }
+
+    override fun notifyAudioFocusChange(focusChange: Int) {
+        val ms = activeMediaSession ?: return
+        val geckoFocus = when (focusChange) {
+            AudioManager.AUDIOFOCUS_GAIN -> MediaSession.SYSTEM_AUDIO_FOCUS_GAIN
+            AudioManager.AUDIOFOCUS_LOSS_TRANSIENT -> MediaSession.SYSTEM_AUDIO_FOCUS_TRANSIENT_LOSS
+            AudioManager.AUDIOFOCUS_LOSS -> MediaSession.SYSTEM_AUDIO_FOCUS_PERMANENT_LOSS
+            else -> return
+        }
+        runCatching {
+            ms.notifySystemAudioFocusChange(geckoFocus)
+        }.onFailure { err ->
+            Log.w("GeckoBrowserSession", "Failed notifying GeckoView audio focus change", err)
+        }
     }
 
     override fun exitFullscreen() {

@@ -1,5 +1,6 @@
 package com.example.browser.engine
 
+import android.graphics.Bitmap
 import android.net.Uri
 import android.view.View
 import com.example.browser.NavigationDecision
@@ -42,6 +43,7 @@ data class BrowserEngineSettings(
     val trackingProtectionEnabled: Boolean = true,
     val textScalePercent: Int = 100,
     val allowAutoplayMedia: Boolean = false,
+    val allowBackgroundMedia: Boolean = true,
     val userAgentOverride: String? = null,
 )
 
@@ -50,6 +52,7 @@ data class EngineMediaMetadata(
     val artist: String = "",
     val album: String = "",
     val artworkUrl: String? = null,
+    val artworkBitmap: Bitmap? = null,
 )
 
 data class EngineMediaPositionState(
@@ -101,6 +104,7 @@ interface BrowserEngineSession {
     fun nextTrackMedia()
     fun previousTrackMedia()
     fun setMediaMuted(muted: Boolean)
+    fun notifyAudioFocusChange(focusChange: Int) {}
     fun exitFullscreen()
     fun close()
 }

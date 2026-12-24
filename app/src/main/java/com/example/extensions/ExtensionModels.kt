@@ -1,5 +1,6 @@
 package com.example.extensions
 
+import android.graphics.Bitmap
 import org.mozilla.geckoview.GeckoSession
 
 enum class ExtensionManagerTab {
@@ -42,8 +43,11 @@ data class ExtensionToolbarAction(
     val extensionId: String,
     val title: String,
     val badgeText: String = "",
+    val badgeBackgroundColor: Int? = null,
+    val badgeTextColor: Int? = null,
     val isPageAction: Boolean = false,
     val isEnabled: Boolean = true,
+    val iconBitmap: Bitmap? = null,
 )
 
 data class InstalledExtensionItem(
@@ -55,6 +59,7 @@ data class InstalledExtensionItem(
     val source: ExtensionInstallSource,
     val enabled: Boolean,
     val iconUrl: String? = null,
+    val iconBitmap: Bitmap? = null,
     val optionsPageUrl: String? = null,
     val optionsPageOpenInTab: Boolean = true,
     val permissions: List<String> = emptyList(),
@@ -69,7 +74,10 @@ data class InstalledExtensionItem(
     val lastError: String? = null,
     val homepageUrl: String? = null,
     val toolbarAction: ExtensionToolbarAction? = null,
-)
+) {
+    val hasOptionsPage: Boolean
+        get() = !optionsPageUrl.isNullOrBlank()
+}
 
 enum class AmoCategory(val id: String, val label: String, val querySlug: String?) {
     RECOMMENDED("recommended", "Recommended", null),

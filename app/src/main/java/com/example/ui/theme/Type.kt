@@ -8,12 +8,15 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 import com.example.R
 
-val NotoSansThaiFamily = FontFamily(
-    Font(R.font.noto_sans_thai, FontWeight.Normal),
-    Font(R.font.noto_sans_thai, FontWeight.Medium),
-    Font(R.font.noto_sans_thai, FontWeight.SemiBold),
-    Font(R.font.noto_sans_thai, FontWeight.Bold),
+val AnuphanFamily = FontFamily(
+    Font(R.font.anuphan, FontWeight.Normal),
+    Font(R.font.anuphan, FontWeight.Medium),
+    Font(R.font.anuphan, FontWeight.SemiBold),
+    Font(R.font.anuphan, FontWeight.Bold),
 )
+
+// Keep alias exported so any existing references continue to compile cleanly
+val NotoSansThaiFamily = AnuphanFamily
 
 val JetBrainsMonoFamily = FontFamily(
     Font(R.font.jetbrains_mono, FontWeight.Normal),
@@ -22,37 +25,37 @@ val JetBrainsMonoFamily = FontFamily(
 
 val Typography = Typography(
     headlineSmall = TextStyle(
-        fontFamily = NotoSansThaiFamily,
+        fontFamily = AnuphanFamily,
         fontWeight = FontWeight.Bold,
         fontSize = 22.sp,
         lineHeight = 30.sp,
     ),
     titleLarge = TextStyle(
-        fontFamily = NotoSansThaiFamily,
+        fontFamily = AnuphanFamily,
         fontWeight = FontWeight.SemiBold,
         fontSize = 18.sp,
         lineHeight = 26.sp,
     ),
     titleMedium = TextStyle(
-        fontFamily = NotoSansThaiFamily,
+        fontFamily = AnuphanFamily,
         fontWeight = FontWeight.SemiBold,
         fontSize = 15.sp,
         lineHeight = 22.sp,
     ),
     bodyLarge = TextStyle(
-        fontFamily = NotoSansThaiFamily,
+        fontFamily = AnuphanFamily,
         fontWeight = FontWeight.Normal,
         fontSize = 15.sp,
         lineHeight = 22.sp,
     ),
     bodyMedium = TextStyle(
-        fontFamily = NotoSansThaiFamily,
+        fontFamily = AnuphanFamily,
         fontWeight = FontWeight.Normal,
         fontSize = 13.sp,
         lineHeight = 19.sp,
     ),
     labelLarge = TextStyle(
-        fontFamily = NotoSansThaiFamily,
+        fontFamily = AnuphanFamily,
         fontWeight = FontWeight.Medium,
         fontSize = 13.sp,
         lineHeight = 18.sp,
@@ -64,7 +67,7 @@ val Typography = Typography(
         lineHeight = 16.sp,
     ),
     labelSmall = TextStyle(
-        fontFamily = NotoSansThaiFamily,
+        fontFamily = AnuphanFamily,
         fontWeight = FontWeight.Medium,
         fontSize = 11.sp,
         lineHeight = 15.sp,

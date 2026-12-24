@@ -6,6 +6,8 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -21,6 +23,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
@@ -34,6 +37,7 @@ import androidx.compose.material.icons.rounded.Bookmark
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.CollectionsBookmark
 import androidx.compose.material.icons.rounded.DesktopWindows
+import androidx.compose.material.icons.rounded.Extension
 import androidx.compose.material.icons.rounded.GppBad
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Lock
@@ -61,19 +65,24 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.font.FontWeight
@@ -82,11 +91,14 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import com.example.R
 import com.example.browser.BlockReason
 import com.example.browser.BlockedEvent
 import com.example.browser.UrlUtils
+import com.example.extensions.ExtensionToolbarAction
+import com.example.ui.theme.TrueSeekrRainbowBrush
 
 @Composable
 fun BrowserTopBar(
@@ -109,6 +121,8 @@ fun BrowserTopBar(
     onBookmarkToggle: () -> Unit,
     onReloadOrStop: () -> Unit,
     onOpenMenu: (() -> Unit)? = null,
+    extensionActions: List<ExtensionToolbarAction> = emptyList(),
+    onTriggerExtensionAction: ((String) -> Unit)? = null,
 ) {
     val clampedHeightDp = com.example.browser.BarHeightRegistry.clamp(
         com.example.browser.BrowserBarBlock.ADDRESS_BAR,
@@ -179,11 +193,13 @@ fun BrowserTopBar(
                     modifier = Modifier.weight(1f),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Public,
+                    Image(
+                        painter = painterResource(R.drawable.trueseekr_brand_logo),
                         contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(20.dp),
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier
+                            .size(26.dp)
+                            .clip(CircleShape),
                     )
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
@@ -288,14 +304,19 @@ fun BrowserTopBar(
             if (isInBottomZone) {
                 if (isLoading) {
                     val fraction = (progress.coerceIn(5, 100)) / 100f
-                    LinearProgressIndicator(
-                        progress = { fraction },
+                    Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(2.dp),
-                        color = MaterialTheme.colorScheme.primary,
-                        trackColor = MaterialTheme.colorScheme.surfaceVariant,
-                    )
+                            .height(2.5.dp)
+                            .background(MaterialTheme.colorScheme.surfaceVariant),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth(fraction)
+                                .height(2.5.dp)
+                                .background(TrueSeekrRainbowBrush),
+                        )
+                    }
                 } else {
                     HorizontalDivider(
                         thickness = 0.5.dp,
@@ -490,6 +511,15 @@ fun BrowserTopBar(
                     }
                 }
 
+                if (!isHome && !isEditingAddress && extensionActions.isNotEmpty() && onTriggerExtensionAction != null) {
+                    extensionActions.take(2).forEach { extAction ->
+                        ExtensionToolbarActionButton(
+                            action = extAction,
+                            onClick = { onTriggerExtensionAction(extAction.extensionId) },
+                        )
+                    }
+                }
+
                 if (!isHome && !isEditingAddress) {
                     IconButton(
                         onClick = onBookmarkToggle,
@@ -553,18 +583,80 @@ fun BrowserTopBar(
             if (!isInBottomZone) {
                 if (isLoading) {
                     val fraction = (progress.coerceIn(5, 100)) / 100f
-                    LinearProgressIndicator(
-                        progress = { fraction },
+                    Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(2.dp),
-                        color = MaterialTheme.colorScheme.primary,
-                        trackColor = MaterialTheme.colorScheme.surfaceVariant,
-                    )
+                            .height(2.5.dp)
+                            .background(MaterialTheme.colorScheme.surfaceVariant),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth(fraction)
+                                .height(2.5.dp)
+                                .background(TrueSeekrRainbowBrush),
+                        )
+                    }
                 } else {
                     HorizontalDivider(
                         thickness = 0.5.dp,
                         color = MaterialTheme.colorScheme.outline.copy(alpha = 0.5f),
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ExtensionToolbarActionButton(
+    action: ExtensionToolbarAction,
+    onClick: () -> Unit,
+) {
+    IconButton(
+        onClick = onClick,
+        enabled = action.isEnabled,
+        modifier = Modifier
+            .minimumInteractiveComponentSize()
+            .testTag("ext_toolbar_action_${action.extensionId}"),
+    ) {
+        Box(contentAlignment = Alignment.Center) {
+            val iconBitmap = action.iconBitmap
+            if (iconBitmap != null) {
+                Image(
+                    bitmap = iconBitmap.asImageBitmap(),
+                    contentDescription = action.title,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier
+                        .size(22.dp)
+                        .clip(RoundedCornerShape(6.dp)),
+                )
+            } else {
+                Icon(
+                    imageVector = Icons.Rounded.Extension,
+                    contentDescription = action.title,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(20.dp),
+                )
+            }
+            if (action.badgeText.isNotBlank()) {
+                val badgeBg = action.badgeBackgroundColor?.let { Color(it) }
+                    ?: MaterialTheme.colorScheme.primary
+                val badgeFg = action.badgeTextColor?.let { Color(it) }
+                    ?: Color.White
+                Surface(
+                    shape = RoundedCornerShape(4.dp),
+                    color = badgeBg,
+                    modifier = Modifier.align(Alignment.BottomEnd),
+                ) {
+                    Text(
+                        text = action.badgeText.take(3),
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontSize = 8.sp,
+                            lineHeight = 9.sp,
+                        ),
+                        fontWeight = FontWeight.Bold,
+                        color = badgeFg,
+                        modifier = Modifier.padding(horizontal = 2.dp),
                     )
                 }
             }

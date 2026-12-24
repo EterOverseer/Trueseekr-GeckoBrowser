@@ -4,6 +4,7 @@ import android.content.Intent
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -64,6 +65,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -82,6 +85,7 @@ fun ExtensionManagerScreen(
     manager: GeckoExtensionManager,
     onBack: () -> Unit,
     onOpenUrlInBrowser: (String) -> Unit,
+    showGlobalDialogs: Boolean = true,
 ) {
     val context = LocalContext.current
     val installed by manager.installedExtensions.collectAsState()
@@ -323,19 +327,21 @@ fun ExtensionManagerScreen(
         )
     }
 
-    pendingPrompt?.let { prompt ->
-        ExtensionPermissionPromptDialog(
-            prompt = prompt,
-            onApprove = { manager.resolvePermissionPrompt(true) },
-            onDeny = { manager.resolvePermissionPrompt(false) },
-        )
-    }
+    if (showGlobalDialogs) {
+        pendingPrompt?.let { prompt ->
+            ExtensionPermissionPromptDialog(
+                prompt = prompt,
+                onApprove = { manager.resolvePermissionPrompt(true) },
+                onDeny = { manager.resolvePermissionPrompt(false) },
+            )
+        }
 
-    activePopup?.let { popup ->
-        ExtensionPopupDialog(
-            popup = popup,
-            onDismiss = { manager.closePopup() },
-        )
+        activePopup?.let { popup ->
+            ExtensionPopupDialog(
+                popup = popup,
+                onDismiss = { manager.closePopup() },
+            )
+        }
     }
 }
 
@@ -406,18 +412,30 @@ private fun InstalledExtensionsList(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
-                        Surface(
-                            shape = RoundedCornerShape(12.dp),
-                            color = MaterialTheme.colorScheme.primaryContainer,
-                            modifier = Modifier.size(44.dp),
-                        ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Icon(
-                                    imageVector = Icons.Rounded.Extension,
-                                    contentDescription = ext.name,
-                                    tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                                    modifier = Modifier.size(24.dp),
-                                )
+                        val decodedIcon = ext.iconBitmap
+                        if (decodedIcon != null) {
+                            Image(
+                                bitmap = decodedIcon.asImageBitmap(),
+                                contentDescription = ext.name,
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier
+                                    .size(44.dp)
+                                    .clip(RoundedCornerShape(12.dp)),
+                            )
+                        } else {
+                            Surface(
+                                shape = RoundedCornerShape(12.dp),
+                                color = MaterialTheme.colorScheme.primaryContainer,
+                                modifier = Modifier.size(44.dp),
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Extension,
+                                        contentDescription = ext.name,
+                                        tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                                        modifier = Modifier.size(24.dp),
+                                    )
+                                }
                             }
                         }
                         Column(modifier = Modifier.weight(1f)) {
@@ -459,11 +477,14 @@ private fun InstalledExtensionsList(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
+                        StatusBadge(enabled = ext.enabled)
                         CompatibilityBadge(ext.compatibility)
                         Text(
                             text = ext.source.label,
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                         )
                     }
 
@@ -473,35 +494,57 @@ private fun InstalledExtensionsList(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Row {
-                            IconButton(onClick = { onDetails(ext) }) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            IconButton(
+                                onClick = { onDetails(ext) },
+                                modifier = Modifier.testTag("ext_details_${ext.id}"),
+                            ) {
                                 Icon(
                                     imageVector = Icons.Rounded.Info,
                                     contentDescription = "Extension details and permissions",
                                 )
                             }
-                            if (ext.optionsPageUrl != null) {
-                                IconButton(onClick = { onOptions(ext) }) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.Settings,
-                                        contentDescription = "Extension options",
-                                    )
-                                }
+                            IconButton(
+                                onClick = { onOptions(ext) },
+                                modifier = Modifier.testTag("ext_settings_${ext.id}"),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Settings,
+                                    contentDescription = if (ext.hasOptionsPage) {
+                                        "Manage extension settings"
+                                    } else {
+                                        "No options page available"
+                                    },
+                                    tint = if (ext.hasOptionsPage) {
+                                        MaterialTheme.colorScheme.onSurface
+                                    } else {
+                                        MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f)
+                                    },
+                                )
                             }
                             if (ext.toolbarAction != null && ext.enabled) {
-                                TextButton(onClick = { onTriggerPopup(ext) }) {
+                                TextButton(
+                                    onClick = { onTriggerPopup(ext) },
+                                    modifier = Modifier.testTag("ext_open_action_${ext.id}"),
+                                ) {
                                     Text("Open")
                                 }
                             }
                         }
-                        Row {
-                            IconButton(onClick = { onUpdate(ext) }) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            IconButton(
+                                onClick = { onUpdate(ext) },
+                                modifier = Modifier.testTag("ext_update_${ext.id}"),
+                            ) {
                                 Icon(
                                     imageVector = Icons.Rounded.Refresh,
                                     contentDescription = "Check extension update",
                                 )
                             }
-                            IconButton(onClick = { onUninstall(ext) }) {
+                            IconButton(
+                                onClick = { onUninstall(ext) },
+                                modifier = Modifier.testTag("ext_uninstall_${ext.id}"),
+                            ) {
                                 Icon(
                                     imageVector = Icons.Rounded.DeleteOutline,
                                     contentDescription = "Uninstall extension",
@@ -990,6 +1033,32 @@ private fun ExtensionDetailsDialog(
             }
         },
     )
+}
+
+@Composable
+private fun StatusBadge(enabled: Boolean) {
+    val bg = if (enabled) {
+        MaterialTheme.colorScheme.primaryContainer
+    } else {
+        MaterialTheme.colorScheme.surfaceContainerHighest
+    }
+    val fg = if (enabled) {
+        MaterialTheme.colorScheme.onPrimaryContainer
+    } else {
+        MaterialTheme.colorScheme.onSurfaceVariant
+    }
+    Surface(
+        shape = RoundedCornerShape(8.dp),
+        color = bg,
+    ) {
+        Text(
+            text = if (enabled) "Enabled" else "Disabled",
+            style = MaterialTheme.typography.labelSmall,
+            fontWeight = FontWeight.Medium,
+            color = fg,
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+        )
+    }
 }
 
 @Composable

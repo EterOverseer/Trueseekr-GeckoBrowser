@@ -2,6 +2,7 @@ package com.example.media
 
 import android.content.Context
 import android.content.Intent
+import android.graphics.Bitmap
 import android.media.AudioAttributes
 import android.media.AudioFocusRequest
 import android.media.AudioManager
@@ -40,6 +41,8 @@ data class MediaQueueItem(
 data class BrowserMediaUiState(
     val status: MediaPlaybackStatus = MediaPlaybackStatus.IDLE,
     val title: String = "",
+    val artist: String = "",
+    val artworkBitmap: Bitmap? = null,
     val sourceHost: String = "",
     val sourceUrl: String = "",
     val sourceTabId: Long? = null,
@@ -48,6 +51,8 @@ data class BrowserMediaUiState(
     val durationMs: Long = 0L,
     val playbackSpeed: Float = 1.0f,
     val supportsSeek: Boolean = true,
+    val supportsPrevious: Boolean = false,
+    val supportsNext: Boolean = false,
     val isDrmOrLimited: Boolean = false,
     val errorMessage: String = "",
     val queue: List<MediaQueueItem> = emptyList(),
@@ -76,12 +81,8 @@ data class BrowserMediaUiState(
 }
 
 /**
- * Tab-independent controller coordinating browser HTML5 media playback, queue state,
- * audio focus, and foreground MediaSession notifications.
- *
- * NOTE: Standard HTML5 <audio>/<video> elements are controllable via JS evaluation.
- * DRM-protected (Widevine) or restricted cross-origin iframe / custom MSE players remain
- * governed by Android WebView security boundaries.
+ * Tab-independent controller coordinating Mozilla GeckoView MediaSession playback,
+ * queue state, Android audio focus forwarding, and foreground MediaSession notifications.
  */
 class BrowserMediaController(
     context: Context? = null,
@@ -100,40 +101,63 @@ class BrowserMediaController(
     @Volatile
     private var resumeOnAudioFocusGain = false
     @Volatile
+    private var manuallyPaused = false
+    @Volatile
     private var lastKeepAliveTabId: Long? = null
 
     private val _state = MutableStateFlow(BrowserMediaUiState())
     val state: StateFlow<BrowserMediaUiState> = _state.asStateFlow()
 
     internal val focusChangeListener = AudioManager.OnAudioFocusChangeListener { focusChange ->
+        val activeTabId = _state.value.sourceTabId
         when (focusChange) {
             AudioManager.AUDIOFOCUS_LOSS -> {
                 resumeOnAudioFocusGain = false
+                if (activeTabId != null) {
+                    runOnMain {
+                        runCatching {
+                            sessionProvider?.invoke(activeTabId)?.notifyAudioFocusChange(focusChange)
+                        }
+                    }
+                }
                 if (_state.value.isPlaying) {
-                    pauseInternal(fromTransientFocusLoss = false)
+                    pauseInternal(fromTransientFocusLoss = true)
                 }
             }
             AudioManager.AUDIOFOCUS_LOSS_TRANSIENT -> {
                 val current = _state.value
-                // Some Android builds deliver a transient focus change while the launcher is
-                // taking over. Do not translate that lifecycle transition into a WebView pause
-                // when the user explicitly enabled background playback.
-                if (current.isPlaying &&
-                    !(backgroundPlaybackRequested && current.backgroundPlaybackEnabled)
-                ) {
-                    resumeOnAudioFocusGain = true
+                // Forward transient loss only when not preserving an explicit background handoff.
+                val preserveBackgroundHandoff = backgroundPlaybackRequested && current.backgroundPlaybackEnabled
+                if (current.isPlaying && !preserveBackgroundHandoff) {
+                    resumeOnAudioFocusGain = !manuallyPaused
+                    if (activeTabId != null) {
+                        runOnMain {
+                            runCatching {
+                                sessionProvider?.invoke(activeTabId)?.notifyAudioFocusChange(focusChange)
+                            }
+                        }
+                    }
                     pauseInternal(fromTransientFocusLoss = true)
                 }
             }
             AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK -> {
-                // Keep playing silently ducked by system audio policies rather than stopping playback.
+                // Keep playing ducked by Android audio policy without pausing playback.
             }
             AudioManager.AUDIOFOCUS_GAIN -> {
-                if (resumeOnAudioFocusGain) {
+                if (activeTabId != null) {
+                    runOnMain {
+                        runCatching {
+                            sessionProvider?.invoke(activeTabId)?.notifyAudioFocusChange(focusChange)
+                        }
+                    }
+                }
+                if (resumeOnAudioFocusGain && !manuallyPaused) {
                     resumeOnAudioFocusGain = false
                     if (!_state.value.isPlaying && _state.value.sourceTabId != null) {
                         play()
                     }
+                } else {
+                    resumeOnAudioFocusGain = false
                 }
             }
         }
@@ -325,6 +349,7 @@ class BrowserMediaController(
         }
         val token = playRequestSeq.incrementAndGet()
         resumeOnAudioFocusGain = false
+        manuallyPaused = false
         requestAudioFocus()
         _state.update { it.copy(status = MediaPlaybackStatus.PLAYING, errorMessage = "") }
         syncKeepAlive()
@@ -346,9 +371,15 @@ class BrowserMediaController(
     }
 
     fun onNativeMediaPlay(tabId: Long) {
-        if (_state.value.sourceTabId != null && _state.value.sourceTabId != tabId && _state.value.isPlaying) {
-            return
+        val prev = _state.value
+        val prevTabId = prev.sourceTabId
+        if (prevTabId != null && prevTabId != tabId && prev.isPlaying) {
+            // Pause competing tab so only one authoritative MediaSession holds audio output.
+            runOnMain {
+                runCatching { sessionProvider?.invoke(prevTabId)?.pauseMedia() }
+            }
         }
+        manuallyPaused = false
         requestAudioFocus()
         _state.update {
             it.copy(
@@ -371,7 +402,16 @@ class BrowserMediaController(
 
     fun onNativeMediaStop(tabId: Long) {
         if (_state.value.sourceTabId == tabId) {
-            _state.update { it.copy(status = MediaPlaybackStatus.IDLE, positionMs = 0L) }
+            abandonAudioFocus()
+            _state.update {
+                it.copy(
+                    status = MediaPlaybackStatus.IDLE,
+                    positionMs = 0L,
+                    supportsPrevious = false,
+                    supportsNext = false,
+                    artworkBitmap = null,
+                )
+            }
             syncKeepAlive()
             syncService()
         }
@@ -379,22 +419,53 @@ class BrowserMediaController(
 
     fun onNativeMediaPosition(tabId: Long, positionMs: Long, durationMs: Long) {
         if (_state.value.sourceTabId == tabId) {
+            val prevPos = _state.value.positionMs
+            val prevDur = _state.value.durationMs
             _state.update {
                 it.copy(
                     positionMs = positionMs.coerceAtLeast(0L),
                     durationMs = if (durationMs > 0L) durationMs else it.durationMs,
                 )
             }
-            syncService()
+            if (abs(prevPos - positionMs) >= 2_000L || prevDur != durationMs) {
+                syncService()
+            }
         }
     }
 
-    fun onNativeMediaMetadata(tabId: Long, title: String, pageUrl: String, pageTitle: String) {
+    fun onNativeMediaFeatures(
+        tabId: Long,
+        supportsNext: Boolean,
+        supportsPrev: Boolean,
+        supportsSeek: Boolean,
+    ) {
+        val current = _state.value
+        if (current.sourceTabId != null && current.sourceTabId != tabId) return
+        _state.update {
+            it.copy(
+                supportsNext = supportsNext,
+                supportsPrevious = supportsPrev,
+                supportsSeek = supportsSeek,
+            )
+        }
+        syncService()
+    }
+
+    fun onNativeMediaMetadata(
+        tabId: Long,
+        title: String,
+        pageUrl: String,
+        pageTitle: String,
+        artist: String = "",
+        artworkBitmap: Bitmap? = null,
+    ) {
         val cleanTitle = title.ifBlank { pageTitle }.ifBlank { "Browser Media" }
         _state.update {
             it.copy(
                 sourceTabId = tabId,
                 title = cleanTitle,
+                artist = artist.ifBlank { if (it.sourceTabId == tabId) it.artist else "" },
+                artworkBitmap = artworkBitmap ?: if (it.sourceTabId == tabId) it.artworkBitmap else null,
                 sourceUrl = pageUrl.ifBlank { it.sourceUrl },
                 sourceHost = com.example.browser.UrlUtils.displayHostOrUrl(pageUrl).ifBlank { it.sourceHost },
             )
@@ -451,6 +522,7 @@ class BrowserMediaController(
         playRequestSeq.incrementAndGet()
         if (!fromTransientFocusLoss) {
             resumeOnAudioFocusGain = false
+            manuallyPaused = true
         }
         val cur = _state.value
         val tabId = cur.sourceTabId
@@ -556,21 +628,28 @@ class BrowserMediaController(
     fun stop() {
         playRequestSeq.incrementAndGet()
         resumeOnAudioFocusGain = false
+        manuallyPaused = false
         backgroundPlaybackRequested = false
         val tabId = _state.value.sourceTabId
         if (tabId != null) {
-            evalOnTab(tabId, mediaElementCommand("m.pause();"))
+            runOnMain {
+                runCatching { sessionProvider?.invoke(tabId)?.stopMedia() }
+            }
         }
         abandonAudioFocus()
         _state.update {
             it.copy(
                 status = MediaPlaybackStatus.IDLE,
                 title = "",
+                artist = "",
+                artworkBitmap = null,
                 sourceHost = "",
                 sourceUrl = "",
                 sourceTabId = null,
                 positionMs = 0L,
                 durationMs = 0L,
+                supportsPrevious = false,
+                supportsNext = false,
                 errorMessage = "",
                 isExpandedSheetOpen = false,
             )

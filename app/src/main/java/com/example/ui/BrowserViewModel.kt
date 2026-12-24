@@ -652,6 +652,7 @@ class BrowserViewModel(application: Application) :
     init {
         viewModelScope.launch {
             initializedFlow.first { it }
+            runCatching { extensionManager.initializeDelegatesAndRefresh() }
             workspaceSyncReady = false
             var settings = repository.settings.first()
             if (settings.workspaceFolderUri.isBlank() && settings.mangaLibraryUri.isNotBlank()) {
@@ -904,6 +905,7 @@ class BrowserViewModel(application: Application) :
             privateMode = false,
             trackingProtectionEnabled = uiState.value.settings.adBlockTrackingProtection,
             allowAutoplayMedia = mediaController.state.value.backgroundPlaybackEnabled,
+            allowBackgroundMedia = mediaController.state.value.backgroundPlaybackEnabled,
         )
         val created = browserEngine.createSession(
             tabId = tab.id,
@@ -1267,6 +1269,7 @@ class BrowserViewModel(application: Application) :
                         privateMode = session.isPrivate,
                         trackingProtectionEnabled = uiState.value.settings.adBlockTrackingProtection,
                         allowAutoplayMedia = mediaController.state.value.backgroundPlaybackEnabled,
+                        allowBackgroundMedia = mediaController.state.value.backgroundPlaybackEnabled,
                     ),
                 )
                 if (!UrlUtils.isHomeUrl(active.url)) {
@@ -1508,9 +1511,7 @@ class BrowserViewModel(application: Application) :
     fun setMediaBackgroundPlaybackEnabled(enabled: Boolean) {
         sessions.values.forEach { session ->
             runCatching {
-                if (!enabled) {
-                    session.setKeepAwakeForBackgroundMedia(false)
-                }
+                session.setKeepAwakeForBackgroundMedia(enabled)
             }
         }
         mediaController.applyPreferences(
@@ -2467,6 +2468,8 @@ class BrowserViewModel(application: Application) :
             title = metadata.title,
             pageUrl = pageUrl,
             pageTitle = tab?.title.orEmpty(),
+            artist = metadata.artist,
+            artworkBitmap = metadata.artworkBitmap,
         )
     }
 
@@ -2492,7 +2495,12 @@ class BrowserViewModel(application: Application) :
         supportsPrev: Boolean,
         supportsSeek: Boolean,
     ) {
-        // Native controls always expose Previous | Play/Pause | Next per TrueSeekr contract
+        mediaController.onNativeMediaFeatures(
+            tabId = tabId,
+            supportsNext = supportsNext,
+            supportsPrev = supportsPrev,
+            supportsSeek = supportsSeek,
+        )
     }
 
     override fun onRequestFileChooser(request: EngineFileChooserRequest) {

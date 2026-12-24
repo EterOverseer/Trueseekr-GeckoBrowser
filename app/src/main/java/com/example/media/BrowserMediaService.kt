@@ -21,18 +21,28 @@ import com.example.MainActivity
 import com.example.R
 
 /**
- * Android 13+ builds system media controls from MediaSession playback actions rather than
- * the custom Notification.Action list. Keep the three transport controls available; the
- * controller uses its in-app queue first and page-native YouTube controls as a fallback.
+ * Exposes platform MediaSession playback actions and compact notification controls
+ * strictly for capabilities supported by the active GeckoView MediaSession or queue.
  */
 internal object BrowserMediaSessionActionPolicy {
-    fun actionsFor(state: BrowserMediaUiState): Long =
-        PlaybackState.ACTION_PLAY or
+    fun showPrevious(state: BrowserMediaUiState): Boolean =
+        state.canSkipPrevious || state.supportsPrevious
+
+    fun showNext(state: BrowserMediaUiState): Boolean =
+        state.canSkipNext || state.supportsNext
+
+    fun actionsFor(state: BrowserMediaUiState): Long {
+        var actions = PlaybackState.ACTION_PLAY or
             PlaybackState.ACTION_PAUSE or
             PlaybackState.ACTION_PLAY_PAUSE or
-            PlaybackState.ACTION_SKIP_TO_PREVIOUS or
-            PlaybackState.ACTION_SKIP_TO_NEXT or
-            (if (state.supportsSeek) PlaybackState.ACTION_SEEK_TO else 0L)
+            PlaybackState.ACTION_STOP
+        if (showPrevious(state)) actions = actions or PlaybackState.ACTION_SKIP_TO_PREVIOUS
+        if (showNext(state)) actions = actions or PlaybackState.ACTION_SKIP_TO_NEXT
+        if (state.supportsSeek && state.durationMs > 0L) {
+            actions = actions or PlaybackState.ACTION_SEEK_TO
+        }
+        return actions
+    }
 }
 
 /**
@@ -140,7 +150,7 @@ class BrowserMediaService : Service() {
         super.onDestroy()
     }
 
-    /** WebView HTML5 playback is not backed by Media3, so hold CPU & Wi-Fi locks only while playing. */
+    /** Hold lightweight CPU & Wi-Fi locks strictly while background GeckoView audio is playing. */
     private fun syncPlaybackLocks(keepAwake: Boolean) {
         if (keepAwake) {
             val powerManager = getSystemService(Context.POWER_SERVICE) as? PowerManager
@@ -197,12 +207,16 @@ class BrowserMediaService : Service() {
 
     private fun updateSession(state: BrowserMediaUiState) {
         val session = mediaSession ?: return
-        val metadata = MediaMetadata.Builder()
+        val metadataBuilder = MediaMetadata.Builder()
             .putString(MediaMetadata.METADATA_KEY_TITLE, state.title.ifBlank { getString(R.string.media_player_title) })
-            .putString(MediaMetadata.METADATA_KEY_ARTIST, state.sourceHost)
-            .putLong(MediaMetadata.METADATA_KEY_DURATION, state.durationMs)
-            .build()
-        session.setMetadata(metadata)
+            .putString(MediaMetadata.METADATA_KEY_ARTIST, state.artist.ifBlank { state.sourceHost })
+        if (state.durationMs > 0L) {
+            metadataBuilder.putLong(MediaMetadata.METADATA_KEY_DURATION, state.durationMs)
+        }
+        state.artworkBitmap?.let { art ->
+            metadataBuilder.putBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART, art)
+        }
+        session.setMetadata(metadataBuilder.build())
 
         val actions = BrowserMediaSessionActionPolicy.actionsFor(state)
 
@@ -214,10 +228,11 @@ class BrowserMediaService : Service() {
             else -> PlaybackState.STATE_STOPPED
         }
 
+        val reportedPos = if (state.durationMs > 0L) state.positionMs else PlaybackState.PLAYBACK_POSITION_UNKNOWN
         session.setPlaybackState(
             PlaybackState.Builder()
                 .setActions(actions)
-                .setState(pbState, state.positionMs, state.playbackSpeed)
+                .setState(pbState, reportedPos, if (state.isPlaying) state.playbackSpeed else 0f)
                 .build(),
         )
     }
@@ -233,9 +248,9 @@ class BrowserMediaService : Service() {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
 
-        val previousPending = servicePendingIntent(ACTION_PREV, 1)
+        val showPrev = BrowserMediaSessionActionPolicy.showPrevious(state)
+        val showNext = BrowserMediaSessionActionPolicy.showNext(state)
         val togglePending = servicePendingIntent(ACTION_TOGGLE, 2)
-        val nextPending = servicePendingIntent(ACTION_NEXT, 3)
 
         val builder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             Notification.Builder(this, CHANNEL_ID)
@@ -249,40 +264,54 @@ class BrowserMediaService : Service() {
             .setVisibility(Notification.VISIBILITY_PUBLIC)
             .setSmallIcon(R.drawable.trueseekr)
             .setContentTitle(state.title.ifBlank { getString(R.string.media_player_title) })
-            .setContentText(state.sourceHost.ifBlank { getString(R.string.app_name) })
+            .setContentText(state.artist.ifBlank { state.sourceHost.ifBlank { getString(R.string.app_name) } })
             .setContentIntent(contentPending)
             .setDeleteIntent(servicePendingIntent(ACTION_STOP, 4))
             .setOngoing(state.isPlaying)
             .setOnlyAlertOnce(true)
-            .addAction(
+        state.artworkBitmap?.let { art ->
+            builder.setLargeIcon(art)
+        }
+
+        val compactIndices = mutableListOf<Int>()
+        var idx = 0
+        if (showPrev) {
+            builder.addAction(
                 Notification.Action.Builder(
                     Icon.createWithResource(this, android.R.drawable.ic_media_previous),
                     getString(R.string.media_player_prev),
-                    previousPending,
+                    servicePendingIntent(ACTION_PREV, 1),
                 ).build(),
             )
-            .addAction(
-                Notification.Action.Builder(
-                    Icon.createWithResource(
-                        this,
-                        if (state.isPlaying) android.R.drawable.ic_media_pause else android.R.drawable.ic_media_play,
-                    ),
-                    getString(if (state.isPlaying) R.string.media_player_pause else R.string.media_player_play),
-                    togglePending,
-                ).build(),
-            )
-            .addAction(
+            compactIndices.add(idx++)
+        }
+        builder.addAction(
+            Notification.Action.Builder(
+                Icon.createWithResource(
+                    this,
+                    if (state.isPlaying) android.R.drawable.ic_media_pause else android.R.drawable.ic_media_play,
+                ),
+                getString(if (state.isPlaying) R.string.media_player_pause else R.string.media_player_play),
+                togglePending,
+            ).build(),
+        )
+        compactIndices.add(idx++)
+        if (showNext) {
+            builder.addAction(
                 Notification.Action.Builder(
                     Icon.createWithResource(this, android.R.drawable.ic_media_next),
                     getString(R.string.media_player_next),
-                    nextPending,
+                    servicePendingIntent(ACTION_NEXT, 3),
                 ).build(),
             )
+            compactIndices.add(idx)
+        }
+
         mediaSession?.sessionToken?.let { token ->
             builder.setStyle(
                 Notification.MediaStyle()
                     .setMediaSession(token)
-                    .setShowActionsInCompactView(0, 1, 2),
+                    .setShowActionsInCompactView(*compactIndices.toIntArray()),
             )
         }
         return builder.build()

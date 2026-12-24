@@ -7,10 +7,22 @@ import com.example.browser.engine.GeckoSessionStateCodec
 import com.example.data.workspace.WorkspaceDataManager
 import com.example.extensions.AmoApiClient
 import com.example.extensions.ExtensionCompatibilityStatus
+import com.example.extensions.ExtensionInstallSource
 import com.example.extensions.ExtensionPermissionExplainer
+import com.example.extensions.InstalledExtensionItem
 import com.example.extensions.PermissionRiskLevel
 import com.example.extensions.XpiValidationResult
 import com.example.extensions.XpiValidator
+import com.example.media.BrowserMediaController
+import com.example.browser.engine.BrowserEngineSession
+import android.media.AudioManager
+import android.view.View
+import androidx.compose.ui.graphics.Color
+import com.example.ui.theme.BrandPurpleLightPrimary
+import com.example.ui.theme.LightBackground
+import com.example.ui.theme.LightInkPrimary
+import com.example.ui.theme.LightOutline
+import com.example.ui.theme.LightSurface
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -46,9 +58,99 @@ class GeckoViewAndExtensionsUnitTest {
         val defaults = BrowserEngineSettings()
         assertTrue(defaults.javaScriptEnabled)
         assertTrue(defaults.trackingProtectionEnabled)
+        assertTrue(defaults.allowBackgroundMedia)
         assertFalse(defaults.desktopMode)
         assertFalse(defaults.privateMode)
         assertNull(defaults.userAgentOverride)
+    }
+
+    @Test
+    fun installedExtensionHasOptionsPageFlagReflectsRealUrl() {
+        val withOptions = InstalledExtensionItem(
+            id = "ext-with-options",
+            name = "With Options",
+            description = "",
+            version = "1.0",
+            developer = "Dev",
+            source = ExtensionInstallSource.AMO,
+            enabled = true,
+            optionsPageUrl = "moz-extension://abc/options.html",
+        )
+        val withoutOptions = withOptions.copy(id = "ext-no-options", optionsPageUrl = null)
+        assertTrue(withOptions.hasOptionsPage)
+        assertFalse(withoutOptions.hasOptionsPage)
+    }
+
+    @Test
+    fun audioFocusForwardedAndManualPauseNotOverriddenByFocusGain() {
+        val focusEvents = mutableListOf<Int>()
+        var pauseCalls = 0
+        var playCalls = 0
+        val fakeSession = object : BrowserEngineSession {
+            override val tabId = 1L
+            override val currentUrl = "https://example.com/music"
+            override val currentTitle = "Track"
+            override val canGoBack = false
+            override val canGoForward = false
+            override val isPrivate = false
+            override fun attachToView(view: View) {}
+            override fun detachFromView() {}
+            override fun loadUrl(url: String, headers: Map<String, String>) {}
+            override fun goBack() {}
+            override fun goForward() {}
+            override fun reload(bypassCache: Boolean) {}
+            override fun stop() {}
+            override fun applySettings(settings: BrowserEngineSettings) {}
+            override fun setActive(active: Boolean) {}
+            override fun setFocused(focused: Boolean) {}
+            override fun setKeepAwakeForBackgroundMedia(enabled: Boolean) {}
+            override fun saveSessionStateBytes(): ByteArray? = null
+            override fun restoreSessionStateBytes(bytes: ByteArray?): Boolean = false
+            override fun evaluateScript(script: String, callback: ((String?) -> Unit)?) {}
+            override fun injectCss(css: String) {}
+            override fun playMedia() { playCalls++ }
+            override fun pauseMedia() { pauseCalls++ }
+            override fun stopMedia() {}
+            override fun seekMediaTo(positionMs: Long) {}
+            override fun nextTrackMedia() {}
+            override fun previousTrackMedia() {}
+            override fun setMediaMuted(muted: Boolean) {}
+            override fun notifyAudioFocusChange(focusChange: Int) { focusEvents.add(focusChange) }
+            override fun exitFullscreen() {}
+            override fun close() {}
+        }
+        val controller = BrowserMediaController(context = null)
+        controller.attachSessionProvider { id -> if (id == 1L) fakeSession else null }
+        controller.onNativeMediaPlay(1L)
+        assertTrue(controller.state.value.isPlaying)
+
+        // User manually pauses -> subsequent AUDIOFOCUS_GAIN must NOT auto-resume
+        controller.pause()
+        assertFalse(controller.state.value.isPlaying)
+        controller.focusChangeListener.onAudioFocusChange(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT)
+        controller.focusChangeListener.onAudioFocusChange(AudioManager.AUDIOFOCUS_GAIN)
+        assertFalse(controller.state.value.isPlaying)
+        assertEquals(0, playCalls)
+
+        // Resume playing -> transient loss pauses & forwards focus, gain resumes
+        controller.play()
+        assertTrue(controller.state.value.isPlaying)
+        controller.focusChangeListener.onAudioFocusChange(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT)
+        assertFalse(controller.state.value.isPlaying)
+        assertTrue(focusEvents.contains(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT))
+        controller.focusChangeListener.onAudioFocusChange(AudioManager.AUDIOFOCUS_GAIN)
+        assertTrue(controller.state.value.isPlaying)
+        assertTrue(focusEvents.contains(AudioManager.AUDIOFOCUS_GAIN))
+        assertTrue(pauseCalls >= 2)
+    }
+
+    @Test
+    fun redesignedLightPaletteMatchesSoftLavenderSpecification() {
+        assertEquals(Color(0xFFFBF8FF), LightBackground)
+        assertEquals(Color(0xFF24133B), LightInkPrimary)
+        assertEquals(Color(0xFF8B24B0), BrandPurpleLightPrimary)
+        assertEquals(Color(0xFFF4EEFE), LightSurface)
+        assertEquals(Color(0xFFD9C8F2), LightOutline)
     }
 
     @Test
