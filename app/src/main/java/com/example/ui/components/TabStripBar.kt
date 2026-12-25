@@ -77,6 +77,7 @@ import com.example.browser.TabStripEntry
 import com.example.browser.UrlUtils
 import com.example.data.db.TabEntity
 import com.example.data.db.TabGroupEntity
+import com.example.ui.design.TsRadius
 import kotlinx.coroutines.delay
 import kotlin.math.min
 
@@ -293,7 +294,7 @@ fun TabStripBar(
                     onValueChange = { renameDraft = it },
                     label = { Text(stringResource(R.string.tab_group_rename_hint)) },
                     singleLine = true,
-                    shape = RoundedCornerShape(12.dp),
+                    shape = RoundedCornerShape(TsRadius.chip),
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("tab_group_rename_input"),
@@ -393,7 +394,7 @@ fun TabStripBar(
                                         },
                                 ) {
                                     Surface(
-                                        shape = RoundedCornerShape(12.dp),
+                                        shape = RoundedCornerShape(TsRadius.chip),
                                         color = when {
                                             isDropHighlighted -> MaterialTheme.colorScheme.primaryContainer
                                             entry.containsActiveTab -> MaterialTheme.colorScheme.secondaryContainer
@@ -541,7 +542,7 @@ fun TabStripBar(
                                 }
 
                                 Surface(
-                                    shape = RoundedCornerShape(10.dp),
+                                    shape = RoundedCornerShape(TsRadius.chip),
                                     shadowElevation = if (isDragged) 6.dp else 0.dp,
                                     color = when {
                                         isDropHighlighted -> MaterialTheme.colorScheme.secondaryContainer

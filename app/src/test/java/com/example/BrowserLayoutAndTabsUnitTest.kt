@@ -34,14 +34,14 @@ class BrowserLayoutAndTabsUnitTest {
         val defaults = manager.resetToDefaults()
 
         // Default bottom bar has exactly 6 Smart Navigation positions:
-        // Back, Forward, Home, Tabs, Mini Process Widget, TrueSeekr App Icon (Menu)
+        // Back, Forward, Home, Tabs, Media Player, TrueSeekr App Icon (Menu / Setting)
         assertEquals(
             listOf(
                 BrowserActionId.BACK.id,
                 BrowserActionId.FORWARD.id,
                 BrowserActionId.HOME.id,
                 BrowserActionId.TABS.id,
-                BrowserActionId.PROCESS_CENTER.id,
+                BrowserActionId.MEDIA_PLAYER.id,
                 BrowserActionId.MENU.id,
             ),
             defaults.bottomBarIds,
@@ -292,7 +292,8 @@ class BrowserLayoutAndTabsUnitTest {
         val defaults = BrowserBarDesignConfig.defaultConfig()
         assertEquals(48, defaults.heightFor(BrowserBarBlock.TAB_STRIP))
         assertEquals(54, defaults.heightFor(BrowserBarBlock.ADDRESS_BAR))
-        assertEquals(52, defaults.heightFor(BrowserBarBlock.BUTTON_BAR))
+        // Floating navbar redesign updated default from 60 → 72 for new users / Reset to Default
+        assertEquals(72, defaults.heightFor(BrowserBarBlock.BUTTON_BAR))
 
         // Adjust each bar independently
         val custom = defaults

@@ -20,6 +20,8 @@ import com.example.browser.NavigationProfilesConfig
 import com.example.browser.ProcessWidgetDisplayMode
 import com.example.browser.SearchEngine
 import com.example.manga.LibraryDirectoryConfig
+import com.example.ui.theme.ThemeAccentPreset
+import com.example.ui.theme.ThemeMode
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 
@@ -33,6 +35,12 @@ data class BrowserSettingsState(
     val globalAdBlockEnabled: Boolean = true,
     val popupBlockerEnabled: Boolean = true,
     val darkThemeEnabled: Boolean = true,
+    /** New theme-mode preference; defaults to DARK matching darkThemeEnabled=true. */
+    val themeMode: ThemeMode = ThemeMode.DARK,
+    /** Accent preset; defaults to Sea Glass. */
+    val themeAccentPreset: ThemeAccentPreset = ThemeAccentPreset.SEA_GLASS,
+    /** Reduce motion across all animations. */
+    val reducedMotionEnabled: Boolean = false,
     val mangaLibraryUri: String = "",
     val converterOutputUri: String = "",
     val excluderMangaUri: String = "",
@@ -96,6 +104,12 @@ class BrowserPreferences(private val context: Context) {
         val GLOBAL_ADBLOCK = booleanPreferencesKey("global_adblock_enabled")
         val POPUP_BLOCKER = booleanPreferencesKey("popup_blocker_enabled")
         val DARK_THEME = booleanPreferencesKey("dark_theme_enabled")
+        /** New: ThemeMode id string — takes precedence over DARK_THEME when present. */
+        val THEME_MODE = stringPreferencesKey("theme_mode")
+        /** New: accent preset id string. */
+        val THEME_ACCENT_PRESET = stringPreferencesKey("theme_accent_preset")
+        /** New: reduced motion toggle. */
+        val REDUCED_MOTION_ENABLED = booleanPreferencesKey("reduced_motion_enabled")
         val MANGA_LIBRARY_URI = stringPreferencesKey("manga_library_uri")
         val CONVERTER_OUTPUT_URI = stringPreferencesKey("converter_output_uri")
         val EXCLUDER_MANGA_URI = stringPreferencesKey("excluder_manga_uri")
@@ -153,6 +167,9 @@ class BrowserPreferences(private val context: Context) {
             GLOBAL_ADBLOCK.name,
             POPUP_BLOCKER.name,
             DARK_THEME.name,
+            THEME_MODE.name,
+            THEME_ACCENT_PRESET.name,
+            REDUCED_MOTION_ENABLED.name,
             MANGA_LIBRARY_URI.name,
             CONVERTER_OUTPUT_URI.name,
             EXCLUDER_MANGA_URI.name,
@@ -221,6 +238,17 @@ class BrowserPreferences(private val context: Context) {
             globalAdBlockEnabled = prefs[Keys.GLOBAL_ADBLOCK] ?: true,
             popupBlockerEnabled = prefs[Keys.POPUP_BLOCKER] ?: true,
             darkThemeEnabled = prefs[Keys.DARK_THEME] ?: true,
+            themeMode = run {
+                val storedMode = prefs[Keys.THEME_MODE]
+                if (storedMode != null) {
+                    ThemeMode.fromId(storedMode)
+                } else {
+                    // Migrate from legacy boolean
+                    ThemeMode.fromLegacyBool(prefs[Keys.DARK_THEME] ?: true)
+                }
+            },
+            themeAccentPreset = ThemeAccentPreset.fromId(prefs[Keys.THEME_ACCENT_PRESET]),
+            reducedMotionEnabled = prefs[Keys.REDUCED_MOTION_ENABLED] ?: false,
             mangaLibraryUri = prefs[Keys.MANGA_LIBRARY_URI].orEmpty(),
             converterOutputUri = prefs[Keys.CONVERTER_OUTPUT_URI].orEmpty(),
             excluderMangaUri = prefs[Keys.EXCLUDER_MANGA_URI].orEmpty(),
@@ -291,7 +319,27 @@ class BrowserPreferences(private val context: Context) {
     }
 
     suspend fun setDarkThemeEnabled(enabled: Boolean) {
-        context.browserDataStore.edit { it[Keys.DARK_THEME] = enabled }
+        context.browserDataStore.edit {
+            it[Keys.DARK_THEME] = enabled
+            // Keep the legacy toggle and the new mode picker in sync.
+            it[Keys.THEME_MODE] = ThemeMode.fromLegacyBool(enabled).id
+        }
+    }
+
+    suspend fun setThemeMode(mode: ThemeMode) {
+        context.browserDataStore.edit {
+            it[Keys.THEME_MODE] = mode.id
+            // Keep legacy key in sync
+            it[Keys.DARK_THEME] = mode != ThemeMode.LIGHT
+        }
+    }
+
+    suspend fun setThemeAccentPreset(preset: ThemeAccentPreset) {
+        context.browserDataStore.edit { it[Keys.THEME_ACCENT_PRESET] = preset.id }
+    }
+
+    suspend fun setReducedMotionEnabled(enabled: Boolean) {
+        context.browserDataStore.edit { it[Keys.REDUCED_MOTION_ENABLED] = enabled }
     }
 
     suspend fun setMangaLibraryUri(uri: String) {

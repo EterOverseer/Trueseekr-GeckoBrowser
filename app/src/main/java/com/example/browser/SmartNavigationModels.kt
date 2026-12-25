@@ -339,3 +339,103 @@ fun miniProcessStateToIndicator(state: MiniProcessWidgetState): ProcessButtonInd
         ProcessButtonIndicator.Warning
     }
 }
+
+/**
+ * UI model for the comet process ring rendered around the app icon on the MENU/Setting button.
+ * Derived strictly from real [ProcessCenterUiState] without modifying [MiniProcessWidgetState].
+ */
+sealed interface ProcessCometRingState {
+    data object Idle : ProcessCometRingState
+
+    data class SingleRunning(
+        val jobName: String,
+        val progressFraction: Float?,
+        val progressPercent: Int?,
+    ) : ProcessCometRingState {
+        val isIndeterminate: Boolean get() = progressFraction == null
+    }
+
+    data class MultiRunning(
+        val activeCount: Int,
+        val segmentFractions: List<Float?>,
+        val primaryPercent: Int?,
+        val primaryJobName: String,
+    ) : ProcessCometRingState
+
+    data class Warning(
+        val count: Int,
+    ) : ProcessCometRingState
+
+    data class Error(
+        val count: Int,
+    ) : ProcessCometRingState
+
+    data class Completed(
+        val jobName: String,
+    ) : ProcessCometRingState
+}
+
+fun computeProcessCometRingState(
+    state: ProcessCenterUiState,
+    showCompletedFeedback: Boolean = false,
+): ProcessCometRingState {
+    val active = state.jobs.filter { it.status.isActive }.sortedWith(
+        compareByDescending<com.example.process.ProcessJobRecord> {
+            it.status == ProcessJobStatus.RUNNING || it.status == ProcessJobStatus.VERIFYING
+        }.thenByDescending { it.createdAtUtcMs },
+    )
+    if (active.size == 1) {
+        val job = active.first()
+        val pct = when {
+            job.progressPercent != null -> job.progressPercent.coerceIn(0, 100)
+            job.totalItems > 0 ->
+                ((job.processedCount.toFloat() / job.totalItems.toFloat()) * 100f)
+                    .toInt()
+                    .coerceIn(0, 100)
+            else -> null
+        }
+        val fraction = pct?.div(100f) ?: job.effectiveProgressFraction
+        return ProcessCometRingState.SingleRunning(
+            jobName = job.displayName.ifBlank { job.type.label },
+            progressFraction = fraction,
+            progressPercent = pct,
+        )
+    }
+    if (active.size > 1) {
+        val primary = active.first()
+        val primaryPct = when {
+            primary.progressPercent != null -> primary.progressPercent.coerceIn(0, 100)
+            primary.totalItems > 0 ->
+                ((primary.processedCount.toFloat() / primary.totalItems.toFloat()) * 100f)
+                    .toInt()
+                    .coerceIn(0, 100)
+            else -> null
+        }
+        val segments = if (active.size <= 6) {
+            active.map { it.effectiveProgressFraction }
+        } else {
+            listOf(state.overallProgressFraction ?: primary.effectiveProgressFraction)
+        }
+        return ProcessCometRingState.MultiRunning(
+            activeCount = active.size,
+            segmentFractions = segments,
+            primaryPercent = primaryPct,
+            primaryJobName = primary.displayName.ifBlank { primary.type.label },
+        )
+    }
+    if (state.unreadErrorCount > 0) {
+        return ProcessCometRingState.Error(
+            count = state.needsAttentionCount.coerceAtLeast(state.unreadErrorCount),
+        )
+    }
+    if (state.needsAttentionCount > 0 || state.unreadWarningCount > 0) {
+        return ProcessCometRingState.Warning(
+            count = (state.needsAttentionCount + state.unreadWarningCount).coerceAtLeast(1),
+        )
+    }
+    if (showCompletedFeedback && state.lastCompletedBannerJobName.isNotBlank()) {
+        return ProcessCometRingState.Completed(jobName = state.lastCompletedBannerJobName)
+    }
+    return ProcessCometRingState.Idle
+}
+

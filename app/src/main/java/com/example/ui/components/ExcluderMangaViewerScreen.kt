@@ -46,7 +46,7 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
+import com.example.ui.design.TsLinearProgressIndicator as LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
@@ -76,6 +76,7 @@ import com.example.manga.ExcluderItemStatus
 import com.example.manga.ExcluderStatusFilter
 import com.example.manga.ExcluderViewerUiState
 import com.example.manga.formatBytes
+import com.example.ui.design.TsRadius
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -203,7 +204,7 @@ fun ExcluderMangaViewerScreen(
                     state.breadcrumbs.forEachIndexed { index, crumb ->
                         val isLast = index == state.breadcrumbs.lastIndex
                         Surface(
-                            shape = RoundedCornerShape(8.dp),
+                            shape = RoundedCornerShape(TsRadius.chip),
                             color = if (isLast) {
                                 MaterialTheme.colorScheme.primaryContainer
                             } else {
@@ -478,7 +479,7 @@ private fun ExcluderEntryCard(
     }
 
     Surface(
-        shape = RoundedCornerShape(14.dp),
+        shape = RoundedCornerShape(TsRadius.button),
         color = MaterialTheme.colorScheme.surface,
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.4f)),
         tonalElevation = 1.dp,
@@ -520,7 +521,7 @@ private fun ExcluderEntryCard(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Surface(
-                        shape = RoundedCornerShape(6.dp),
+                        shape = RoundedCornerShape(TsRadius.chip),
                         color = statusColor.copy(alpha = 0.16f),
                         border = BorderStroke(1.dp, statusColor.copy(alpha = 0.55f)),
                     ) {
@@ -534,7 +535,7 @@ private fun ExcluderEntryCard(
                     }
                     if (!item.isDirectory && item.extension.isNotBlank()) {
                         Surface(
-                            shape = RoundedCornerShape(6.dp),
+                            shape = RoundedCornerShape(TsRadius.chip),
                             color = MaterialTheme.colorScheme.surfaceVariant,
                         ) {
                             Text(

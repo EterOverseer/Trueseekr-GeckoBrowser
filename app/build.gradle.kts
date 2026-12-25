@@ -17,8 +17,8 @@ android {
     // Mozilla GeckoView 144+ (locked 162.0.20261218144139) requires Android 8.0 (API 26)+.
     minSdk = 26
     targetSdk = 37
-    versionCode = 1
-    versionName = "1.0.0"
+    versionCode = 2
+    versionName = "1.1.0"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }

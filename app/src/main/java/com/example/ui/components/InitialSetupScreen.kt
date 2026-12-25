@@ -48,6 +48,7 @@ import com.example.R
 import com.example.manga.DirectoryAccessStatus
 import com.example.manga.DirectoryHealthSnapshot
 import com.example.manga.SystemDirectoryRoleStatus
+import com.example.ui.design.TsRadius
 
 @Composable
 fun InitialSetupScreen(
@@ -102,7 +103,7 @@ fun InitialSetupScreen(
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Surface(
-                                shape = RoundedCornerShape(12.dp),
+                                shape = RoundedCornerShape(TsRadius.chip),
                                 color = MaterialTheme.colorScheme.primaryContainer,
                                 modifier = Modifier.size(44.dp),
                             ) {
@@ -169,7 +170,7 @@ fun InitialSetupScreen(
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                     item {
                         Surface(
-                            shape = RoundedCornerShape(16.dp),
+                            shape = RoundedCornerShape(TsRadius.card),
                             color = MaterialTheme.colorScheme.surfaceVariant,
                             border = BorderStroke(
                                 1.dp,
@@ -300,7 +301,7 @@ private fun SetupRootFolderCard(
     onPick: () -> Unit,
 ) {
     Surface(
-        shape = RoundedCornerShape(16.dp),
+        shape = RoundedCornerShape(TsRadius.card),
         color = MaterialTheme.colorScheme.surfaceVariant,
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.5f)),
         modifier = Modifier
@@ -354,7 +355,7 @@ private fun SetupDirectoryRoleCard(
     val needsReconnect = role.accessStatus == DirectoryAccessStatus.NEEDS_RECONNECTION
 
     Surface(
-        shape = RoundedCornerShape(16.dp),
+        shape = RoundedCornerShape(TsRadius.card),
         color = MaterialTheme.colorScheme.surfaceVariant,
         border = BorderStroke(
             width = 1.dp,
@@ -414,7 +415,7 @@ private fun SetupDirectoryRoleCard(
                     DirectoryAccessStatus.ACCESS_MISSING -> MaterialTheme.colorScheme.onSurfaceVariant
                 }
                 Surface(
-                    shape = RoundedCornerShape(8.dp),
+                    shape = RoundedCornerShape(TsRadius.chip),
                     color = badgeContainer,
                     modifier = Modifier.testTag("${testTagPrefix}_status_badge"),
                 ) {
@@ -439,7 +440,7 @@ private fun SetupDirectoryRoleCard(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     Surface(
-                        shape = RoundedCornerShape(6.dp),
+                        shape = RoundedCornerShape(TsRadius.chip),
                         color = MaterialTheme.colorScheme.secondaryContainer,
                     ) {
                         Text(

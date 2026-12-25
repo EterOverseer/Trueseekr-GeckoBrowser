@@ -41,12 +41,12 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Checkbox
-import androidx.compose.material3.CircularProgressIndicator
+import com.example.ui.design.TsCircularProgressIndicator as CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
+import com.example.ui.design.TsLinearProgressIndicator as LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
@@ -73,6 +73,7 @@ import com.example.manga.CompareFilter
 import com.example.manga.CompareMatchItem
 import com.example.manga.MatchClassification
 import com.example.manga.formatBytes
+import com.example.ui.design.TsRadius
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -158,7 +159,7 @@ fun CompareAndDeleteScreen(
             // Safety header banner
             Surface(
                 color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f),
-                shape = RoundedCornerShape(14.dp),
+                shape = RoundedCornerShape(TsRadius.button),
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 14.dp, vertical = 4.dp),
@@ -240,7 +241,7 @@ fun CompareAndDeleteScreen(
 
             if (state.errorMessage != null) {
                 Surface(
-                    shape = RoundedCornerShape(14.dp),
+                    shape = RoundedCornerShape(TsRadius.button),
                     color = MaterialTheme.colorScheme.errorContainer,
                     modifier = Modifier
                         .fillMaxWidth()
@@ -551,7 +552,7 @@ private fun CompareMatchCard(
     }
 
     Surface(
-        shape = RoundedCornerShape(16.dp),
+        shape = RoundedCornerShape(TsRadius.card),
         color = MaterialTheme.colorScheme.surface,
         border = if (isSelected) {
             BorderStroke(2.dp, MaterialTheme.colorScheme.error)
@@ -584,7 +585,7 @@ private fun CompareMatchCard(
                 }
                 Column(modifier = Modifier.weight(1f)) {
                     Surface(
-                        shape = RoundedCornerShape(8.dp),
+                        shape = RoundedCornerShape(TsRadius.chip),
                         color = badgeColor.copy(alpha = 0.16f),
                     ) {
                         Row(
@@ -625,7 +626,7 @@ private fun CompareMatchCard(
 
             if (item.matchedDestRelativePath.isNotBlank()) {
                 Surface(
-                    shape = RoundedCornerShape(10.dp),
+                    shape = RoundedCornerShape(TsRadius.chip),
                     color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f),
                     modifier = Modifier.fillMaxWidth(),
                 ) {
@@ -711,7 +712,7 @@ private fun PreviewCoverColumn(
             modifier = Modifier
                 .fillMaxWidth()
                 .aspectRatio(0.72f)
-                .clip(RoundedCornerShape(10.dp))
+                .clip(RoundedCornerShape(TsRadius.chip))
                 .background(MaterialTheme.colorScheme.surfaceVariant),
             contentAlignment = Alignment.Center,
         ) {

@@ -81,6 +81,7 @@ import com.example.browser.BrowserActionId
 import com.example.browser.NavigationProfileId
 import com.example.browser.NavigationProfilesConfig
 import com.example.browser.ProcessWidgetDisplayMode
+import com.example.ui.design.TsRadius
 import androidx.compose.ui.draw.clipToBounds
 import kotlin.math.roundToInt
 
@@ -372,7 +373,7 @@ private fun DraggableActionList(
             val locked = isLockedPredicate(spec)
 
             Surface(
-                shape = RoundedCornerShape(12.dp),
+                shape = RoundedCornerShape(TsRadius.chip),
                 color = when {
                     isDragging -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.6f)
                     isSelected -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f)
@@ -519,7 +520,7 @@ private fun AvailableActionRow(
     testTag: String,
 ) {
     Surface(
-        shape = RoundedCornerShape(12.dp),
+        shape = RoundedCornerShape(TsRadius.chip),
         color = MaterialTheme.colorScheme.surface,
         border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.4f)),
         modifier = Modifier.fillMaxWidth(),
@@ -700,7 +701,7 @@ fun CustomDesignScreen(
                     .verticalScroll(rememberScrollState()),
             ) {
                 Surface(
-                    shape = RoundedCornerShape(22.dp),
+                    shape = RoundedCornerShape(TsRadius.cardLarge),
                     color = MaterialTheme.colorScheme.surface,
                     border = BorderStroke(1.5.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.6f)),
                     modifier = Modifier
@@ -771,7 +772,7 @@ fun CustomDesignScreen(
                                 .heightIn(min = 96.dp)
                                 .background(
                                     color = MaterialTheme.colorScheme.background,
-                                    shape = RoundedCornerShape(14.dp),
+                                    shape = RoundedCornerShape(TsRadius.button),
                                 ),
                             contentAlignment = Alignment.Center,
                         ) {
@@ -860,7 +861,7 @@ fun CustomDesignScreen(
                     val stepsCount = ((spec.maxHeightDp - spec.minHeightDp) / spec.stepDp - 1)
                         .coerceAtLeast(0)
                     Surface(
-                        shape = RoundedCornerShape(16.dp),
+                        shape = RoundedCornerShape(TsRadius.card),
                         color = MaterialTheme.colorScheme.surfaceVariant,
                         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.45f)),
                         modifier = Modifier
@@ -889,7 +890,7 @@ fun CustomDesignScreen(
                                     modifier = Modifier.weight(1f),
                                 )
                                 Surface(
-                                    shape = RoundedCornerShape(999.dp),
+                                    shape = RoundedCornerShape(TsRadius.pill),
                                     color = MaterialTheme.colorScheme.primaryContainer,
                                 ) {
                                     Text(
@@ -982,7 +983,7 @@ private fun DesignZoneContainer(
     onDragFinish: (BrowserBarBlock) -> Unit,
 ) {
     Surface(
-        shape = RoundedCornerShape(14.dp),
+        shape = RoundedCornerShape(TsRadius.button),
         color = when {
             isErrorHighlight -> MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.45f)
             isHighlighted -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.4f)
@@ -1037,7 +1038,7 @@ private fun DesignZoneContainer(
                     }
 
                     Surface(
-                        shape = RoundedCornerShape(12.dp),
+                        shape = RoundedCornerShape(TsRadius.chip),
                         color = if (isDragging) {
                             MaterialTheme.colorScheme.primaryContainer
                         } else {

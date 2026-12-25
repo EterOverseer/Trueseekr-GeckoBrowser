@@ -65,8 +65,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
+import com.example.ui.design.LocalReducedMotion
 import com.example.browser.BrowserActionSpec
 import com.example.browser.ProcessButtonIndicator
+import com.example.ui.design.TsRadius
 import kotlinx.coroutines.launch
 import kotlin.math.hypot
 
@@ -100,6 +102,7 @@ fun SmartNavigationButton(
     val haptics = LocalHapticFeedback.current
     val scope = rememberCoroutineScope()
     val interactionSource = remember { MutableInteractionSource() }
+    val reducedMotion = LocalReducedMotion.current
 
     var isPressed by remember { mutableStateOf(false) }
     var pulseLongPress by remember { mutableStateOf(false) }
@@ -107,14 +110,18 @@ fun SmartNavigationButton(
 
     val scale by animateFloatAsState(
         targetValue = when {
-            pulseLongPress -> 1.12f
+            pulseLongPress && !reducedMotion -> 1.12f
             isPressed -> 0.90f
             else -> 1f
         },
-        animationSpec = spring(
-            dampingRatio = Spring.DampingRatioMediumBouncy,
-            stiffness = Spring.StiffnessHigh,
-        ),
+        animationSpec = if (reducedMotion) {
+            tween(durationMillis = 0)
+        } else {
+            spring(
+                dampingRatio = Spring.DampingRatioMediumBouncy,
+                stiffness = Spring.StiffnessHigh,
+            )
+        },
         label = "smart_nav_scale",
     )
 
@@ -339,16 +346,16 @@ fun ProcessCenterNavIcon(
     indicator: ProcessButtonIndicator,
 ) {
     val badgeColor = when (indicator) {
-        ProcessButtonIndicator.Error -> Color(0xFFFF8A93)
-        ProcessButtonIndicator.Warning -> Color(0xFFFFCA61)
+        ProcessButtonIndicator.Error -> MaterialTheme.colorScheme.error
+        ProcessButtonIndicator.Warning -> MaterialTheme.colorScheme.tertiary
         ProcessButtonIndicator.SingleActive,
         is ProcessButtonIndicator.MultiActive,
         -> MaterialTheme.colorScheme.primary
         ProcessButtonIndicator.Idle -> Color.Transparent
     }
     val iconTint = when (indicator) {
-        ProcessButtonIndicator.Error -> Color(0xFFFF8A93)
-        ProcessButtonIndicator.Warning -> Color(0xFFFFCA61)
+        ProcessButtonIndicator.Error -> MaterialTheme.colorScheme.error
+        ProcessButtonIndicator.Warning -> MaterialTheme.colorScheme.tertiary
         ProcessButtonIndicator.SingleActive,
         is ProcessButtonIndicator.MultiActive,
         -> MaterialTheme.colorScheme.primary
@@ -370,7 +377,7 @@ fun ProcessCenterNavIcon(
             is ProcessButtonIndicator.MultiActive -> {
                 val badgeText = if (indicator.count > 9) "9+" else indicator.count.toString()
                 Surface(
-                    shape = RoundedCornerShape(999.dp),
+                    shape = RoundedCornerShape(TsRadius.pill),
                     color = MaterialTheme.colorScheme.primary,
                     border = BorderStroke(1.dp, MaterialTheme.colorScheme.background),
                     modifier = Modifier

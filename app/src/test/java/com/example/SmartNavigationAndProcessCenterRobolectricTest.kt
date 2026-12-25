@@ -118,14 +118,14 @@ class SmartNavigationAndProcessCenterRobolectricTest {
         // Verify actual TrueSeekr app icon badge renders in position 6
         composeRule.onNodeWithTag("trueseekr_app_icon_badge").assertIsDisplayed()
         composeRule.onNodeWithTag("process_center_capsule").assertDoesNotExist()
-        composeRule.onNodeWithTag("mini_process_widget_standard").assertIsDisplayed()
+        composeRule.onNodeWithTag("process_comet_ring").assertIsDisplayed()
 
         val tags = listOf(
             "back_button",
             "forward_button",
             "home_button",
             "tabs_button",
-            "process_center_button",
+            "bottom_action_media_player",
             "menu_button",
         )
         tags.forEach { tag ->
@@ -139,7 +139,7 @@ class SmartNavigationAndProcessCenterRobolectricTest {
                 BrowserActionId.FORWARD.id,
                 BrowserActionId.HOME.id,
                 BrowserActionId.TABS.id,
-                BrowserActionId.PROCESS_CENTER.id,
+                BrowserActionId.MEDIA_PLAYER.id,
                 BrowserActionId.MENU.id,
             ),
             executed,
@@ -147,7 +147,7 @@ class SmartNavigationAndProcessCenterRobolectricTest {
     }
 
     @Test
-    fun `all 6 default buttons have long press disabled None by default`() {
+    fun `default MENU long press fires Process Center while other 5 stay None`() {
         val defaults = BrowserActionRegistry.defaultConfig()
         val executed = mutableListOf<String>()
 
@@ -177,7 +177,7 @@ class SmartNavigationAndProcessCenterRobolectricTest {
             "forward_button",
             "home_button",
             "tabs_button",
-            "process_center_button",
+            "bottom_action_media_player",
             "menu_button",
         )
         tags.forEach { tag ->
@@ -188,7 +188,14 @@ class SmartNavigationAndProcessCenterRobolectricTest {
                 up()
             }
             composeRule.waitForIdle()
-            assertTrue("Default long press on $tag must be None (no secondary action)", executed.isEmpty() || executed.size == 1 && executed.first() in defaults.bottomBarIds)
+            if (tag == "menu_button") {
+                assertEquals(listOf(BrowserActionId.PROCESS_CENTER.id), executed)
+            } else {
+                assertTrue(
+                    "Default long press on $tag must be None (no secondary action)",
+                    executed.isEmpty() || executed.size == 1 && executed.first() in defaults.bottomBarIds,
+                )
+            }
             assertFalse("Default long press must not fire library/history/logs on $tag", executed.any {
                 it in listOf(
                     BrowserActionId.HISTORY.id,
@@ -209,7 +216,7 @@ class SmartNavigationAndProcessCenterRobolectricTest {
             BrowserActionId.FORWARD.id to BrowserActionId.RECENT_PAGES.id,
             BrowserActionId.HOME.id to BrowserActionId.LIBRARY.id,
             BrowserActionId.TABS.id to BrowserActionId.TAB_GROUPS.id,
-            BrowserActionId.PROCESS_CENTER.id to BrowserActionId.PROCESS_LOGS.id,
+            BrowserActionId.MEDIA_PLAYER.id to BrowserActionId.PROCESS_LOGS.id,
             BrowserActionId.MENU.id to BrowserActionId.SETTINGS.id,
         )
         val executed = mutableListOf<String>()
@@ -240,7 +247,7 @@ class SmartNavigationAndProcessCenterRobolectricTest {
             "forward_button" to BrowserActionId.RECENT_PAGES.id,
             "home_button" to BrowserActionId.LIBRARY.id,
             "tabs_button" to BrowserActionId.TAB_GROUPS.id,
-            "process_center_button" to BrowserActionId.PROCESS_LOGS.id,
+            "bottom_action_media_player" to BrowserActionId.PROCESS_LOGS.id,
             "menu_button" to BrowserActionId.SETTINGS.id,
         )
         cases.forEach { (tag, expectedAction) ->
@@ -305,8 +312,16 @@ class SmartNavigationAndProcessCenterRobolectricTest {
 
         composeRule.setContent {
             TrueSeekrBrowserTheme(darkTheme = true) {
+                val customWithProcess = listOf(
+                    BrowserActionId.BACK.id,
+                    BrowserActionId.FORWARD.id,
+                    BrowserActionId.HOME.id,
+                    BrowserActionId.TABS.id,
+                    BrowserActionId.PROCESS_CENTER.id,
+                    BrowserActionId.MENU.id,
+                )
                 BrowserBottomBar(
-                    buttonIds = defaults.bottomBarIds,
+                    buttonIds = customWithProcess,
                     shortPressActions = defaults.shortPressActions,
                     longPressActions = defaults.longPressActions,
                     processWidgetState = widgetState.value,
@@ -389,7 +404,20 @@ class SmartNavigationAndProcessCenterRobolectricTest {
         composeRule.setContent {
             var activeProfile by remember { mutableStateOf(NavigationProfileId.DEFAULT) }
             var profiles by remember { mutableStateOf(NavigationProfilesConfig.defaultConfig()) }
-            var config by remember { mutableStateOf(profiles.profileFor(activeProfile).layoutConfig) }
+            var config by remember {
+                mutableStateOf(
+                    profiles.profileFor(activeProfile).layoutConfig.copy(
+                        bottomBarIds = listOf(
+                            BrowserActionId.BACK.id,
+                            BrowserActionId.FORWARD.id,
+                            BrowserActionId.HOME.id,
+                            BrowserActionId.TABS.id,
+                            BrowserActionId.PROCESS_CENTER.id,
+                            BrowserActionId.MENU.id,
+                        ),
+                    ),
+                )
+            }
             var haptics by remember { mutableStateOf(true) }
             var showIndicator by remember { mutableStateOf(true) }
             var widgetMode by remember { mutableStateOf(profiles.profileFor(activeProfile).processWidgetDisplayMode) }

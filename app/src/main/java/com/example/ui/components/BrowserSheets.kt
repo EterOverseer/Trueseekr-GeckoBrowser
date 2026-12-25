@@ -1,7 +1,7 @@
 package com.example.ui.components
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.animation.AnimatedVisibility
+import com.example.ui.design.TsAnimatedVisibility as AnimatedVisibility
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.core.tween
@@ -103,6 +103,7 @@ import com.example.browser.TabWorkspaceState
 import com.example.browser.UrlUtils
 import com.example.data.db.TabEntity
 import com.example.data.db.TabGroupEntity
+import com.example.ui.design.TsRadius
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -191,7 +192,7 @@ fun TabsBottomSheet(
                     onValueChange = { renameDraft = it },
                     label = { Text(stringResource(R.string.tab_group_rename_hint)) },
                     singleLine = true,
-                    shape = RoundedCornerShape(12.dp),
+                    shape = RoundedCornerShape(TsRadius.chip),
                     modifier = Modifier.fillMaxWidth(),
                 )
             },
@@ -227,7 +228,7 @@ fun TabsBottomSheet(
                     onValueChange = { newGroupTitleDraft = it },
                     label = { Text(stringResource(R.string.group_management_create_hint)) },
                     singleLine = true,
-                    shape = RoundedCornerShape(12.dp),
+                    shape = RoundedCornerShape(TsRadius.chip),
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("group_create_name_input"),
@@ -349,7 +350,7 @@ fun TabsBottomSheet(
                                 openedDirectlyToOrganizer = false
                                 isOrganizingGroups = true
                             },
-                            shape = RoundedCornerShape(12.dp),
+                            shape = RoundedCornerShape(TsRadius.chip),
                             modifier = Modifier.testTag("tabs_open_group_management_button"),
                         ) {
                             Icon(
@@ -362,7 +363,7 @@ fun TabsBottomSheet(
                         }
                         Button(
                             onClick = onNewTab,
-                            shape = RoundedCornerShape(12.dp),
+                            shape = RoundedCornerShape(TsRadius.chip),
                             modifier = Modifier.testTag("new_tab_button"),
                         ) {
                             Icon(
@@ -397,7 +398,7 @@ fun TabsBottomSheet(
 
                             is TabSheetEntry.GroupSection -> {
                                 Surface(
-                                    shape = RoundedCornerShape(16.dp),
+                                    shape = RoundedCornerShape(TsRadius.card),
                                     color = if (entry.containsActiveTab) {
                                         MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.45f)
                                     } else {
@@ -557,7 +558,7 @@ private fun GroupOrganizerSheetContent(
             )
             Button(
                 onClick = onSave,
-                shape = RoundedCornerShape(12.dp),
+                shape = RoundedCornerShape(TsRadius.chip),
                 modifier = Modifier.testTag("group_management_save_button"),
             ) {
                 Text(stringResource(R.string.group_management_save))
@@ -580,7 +581,7 @@ private fun GroupOrganizerSheetContent(
             Spacer(modifier = Modifier.width(8.dp))
             OutlinedButton(
                 onClick = onCreateGroupClick,
-                shape = RoundedCornerShape(12.dp),
+                shape = RoundedCornerShape(TsRadius.chip),
                 modifier = Modifier.testTag("group_management_create_button"),
             ) {
                 Text(stringResource(R.string.group_management_create_new))
@@ -598,7 +599,7 @@ private fun GroupOrganizerSheetContent(
             items(draft.groups, key = { "org_group_${it.id}" }) { group ->
                 val members = draft.tabs.filter { it.groupId == group.id }
                 Surface(
-                    shape = RoundedCornerShape(16.dp),
+                    shape = RoundedCornerShape(TsRadius.card),
                     color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.38f),
                     border = BorderStroke(
                         width = 1.dp,
@@ -726,7 +727,7 @@ private fun OrganizerTabRow(
     }
 
     Surface(
-        shape = RoundedCornerShape(12.dp),
+        shape = RoundedCornerShape(TsRadius.chip),
         color = if (isActive) {
             MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f)
         } else {
@@ -826,7 +827,7 @@ private fun TabSheetRowCard(
     }
 
     Surface(
-        shape = RoundedCornerShape(14.dp),
+        shape = RoundedCornerShape(TsRadius.button),
         color = if (isActive) {
             MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f)
         } else {
@@ -1303,7 +1304,7 @@ private fun MenuCardTile(
     }
 
     Surface(
-        shape = RoundedCornerShape(16.dp),
+        shape = RoundedCornerShape(TsRadius.card),
         color = containerColor,
         border = BorderStroke(
             width = 1.dp,
@@ -1378,7 +1379,7 @@ private fun MenuCardTile(
 
             if (actionId == BrowserActionId.BOOKMARKS && isWebPage) {
                 Surface(
-                    shape = RoundedCornerShape(999.dp),
+                    shape = RoundedCornerShape(TsRadius.pill),
                     color = MaterialTheme.colorScheme.primaryContainer,
                     modifier = Modifier
                         .align(Alignment.TopEnd)
@@ -1413,7 +1414,7 @@ private fun AdBlockExpandedPanel(
     onOpenShieldDetails: () -> Unit,
 ) {
     Surface(
-        shape = RoundedCornerShape(14.dp),
+        shape = RoundedCornerShape(TsRadius.button),
         color = MaterialTheme.colorScheme.surfaceVariant,
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.secondary.copy(alpha = 0.45f)),
         modifier = Modifier
@@ -1543,7 +1544,7 @@ fun ShieldDetailsSheet(
             if (isWebPage && hostKey.isNotEmpty()) {
                 Spacer(modifier = Modifier.height(14.dp))
                 Surface(
-                    shape = RoundedCornerShape(14.dp),
+                    shape = RoundedCornerShape(TsRadius.button),
                     color = MaterialTheme.colorScheme.surfaceVariant,
                     modifier = Modifier.fillMaxWidth(),
                 ) {

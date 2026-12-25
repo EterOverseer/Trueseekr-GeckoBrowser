@@ -3,7 +3,7 @@ package com.example.ui.components
 import android.graphics.BitmapFactory
 import android.util.LruCache
 import androidx.activity.compose.BackHandler
-import androidx.compose.animation.AnimatedVisibility
+import com.example.ui.design.TsAnimatedVisibility as AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
@@ -74,7 +74,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
+import com.example.ui.design.TsLinearProgressIndicator as LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
@@ -122,6 +122,7 @@ import com.example.manga.SeriesEditUiState
 import com.example.manga.formatBytes
 import com.example.ui.LibraryDirectoryDialogState
 import com.example.ui.theme.SeriesYellowBorder
+import com.example.ui.design.TsRadius
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.withContext
@@ -396,7 +397,7 @@ fun MangaLibraryScreen(
                                     imageVector = Icons.Rounded.AutoAwesome,
                                     contentDescription = null,
                                     tint = if (selectedCbzCount > 0) {
-                                        com.example.ui.theme.EnhancerPurpleLight
+                                        MaterialTheme.colorScheme.onPrimaryContainer
                                     } else {
                                         MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
                                     },
@@ -407,7 +408,7 @@ fun MangaLibraryScreen(
                                     text = stringResource(R.string.library_multiselect_enhance),
                                     maxLines = 1,
                                     color = if (selectedCbzCount > 0) {
-                                        com.example.ui.theme.EnhancerPurpleLight
+                                        MaterialTheme.colorScheme.onPrimaryContainer
                                     } else {
                                         MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
                                     },
@@ -856,7 +857,7 @@ fun MangaLibraryScreen(
 
             if (enhancerActiveInBackground || enhancerAwaitingApprovalCount > 0) {
                 Surface(
-                    color = com.example.ui.theme.EnhancerPurpleContainer,
+                    color = MaterialTheme.colorScheme.primaryContainer,
                     modifier = Modifier
                         .fillMaxWidth()
                         .clickable(onClick = onOpenEnhancementCenter)
@@ -875,11 +876,11 @@ fun MangaLibraryScreen(
                         Text(
                             text = label,
                             style = MaterialTheme.typography.labelLarge,
-                            color = com.example.ui.theme.EnhancerPurpleLight,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer,
                         )
                         if (enhancerActiveInBackground) {
                             LinearProgressIndicator(
-                                color = com.example.ui.theme.EnhancerPurple,
+                                color = MaterialTheme.colorScheme.primary,
                                 modifier = Modifier.fillMaxWidth(),
                             )
                         }
@@ -907,7 +908,7 @@ fun MangaLibraryScreen(
                 ) {
                     Box(modifier = Modifier.weight(1f)) {
                         Surface(
-                            shape = RoundedCornerShape(12.dp),
+                            shape = RoundedCornerShape(TsRadius.chip),
                             color = MaterialTheme.colorScheme.surfaceVariant,
                             border = BorderStroke(
                                 width = 1.dp,
@@ -1116,7 +1117,7 @@ fun MangaLibraryScreen(
                                 Icon(Icons.Rounded.Search, contentDescription = null)
                             },
                             singleLine = true,
-                            shape = RoundedCornerShape(12.dp),
+                            shape = RoundedCornerShape(TsRadius.chip),
                             modifier = Modifier
                                 .weight(1f)
                                 .testTag("library_search_input"),
@@ -1139,7 +1140,7 @@ fun MangaLibraryScreen(
                 }
                 if (selectedNeedsReconnection && state.hasValidPermission && selectedDirectory != null) {
                     Surface(
-                        shape = RoundedCornerShape(12.dp),
+                        shape = RoundedCornerShape(TsRadius.chip),
                         color = MaterialTheme.colorScheme.errorContainer,
                         modifier = Modifier
                             .fillMaxWidth()
@@ -1435,7 +1436,7 @@ fun LibraryDirectoryDialogs(
                         label = { Text(stringResource(R.string.library_dir_name_label)) },
                         placeholder = { Text(stringResource(R.string.library_dir_name_hint)) },
                         singleLine = true,
-                        shape = RoundedCornerShape(12.dp),
+                        shape = RoundedCornerShape(TsRadius.chip),
                         modifier = Modifier
                             .fillMaxWidth()
                             .testTag("library_dir_add_name_input"),
@@ -1472,7 +1473,7 @@ fun LibraryDirectoryDialogs(
                             readOnly = directoryDialogState.isSystemProtected,
                             enabled = !directoryDialogState.isSystemProtected,
                             singleLine = true,
-                            shape = RoundedCornerShape(12.dp),
+                            shape = RoundedCornerShape(TsRadius.chip),
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .testTag("library_dir_edit_name_input"),
@@ -1480,7 +1481,7 @@ fun LibraryDirectoryDialogs(
 
                         if (directoryDialogState.isSystemProtected) {
                             Surface(
-                                shape = RoundedCornerShape(10.dp),
+                                shape = RoundedCornerShape(TsRadius.chip),
                                 color = MaterialTheme.colorScheme.surfaceVariant,
                                 modifier = Modifier.fillMaxWidth(),
                             ) {
@@ -1504,7 +1505,7 @@ fun LibraryDirectoryDialogs(
                             }
                         } else {
                             Surface(
-                                shape = RoundedCornerShape(10.dp),
+                                shape = RoundedCornerShape(TsRadius.chip),
                                 color = MaterialTheme.colorScheme.surfaceVariant,
                                 modifier = Modifier.fillMaxWidth(),
                             ) {
@@ -1538,7 +1539,7 @@ fun LibraryDirectoryDialogs(
 
                         OutlinedButton(
                             onClick = { onPickEditDirectoryFolder(directoryDialogState.entryId) },
-                            shape = RoundedCornerShape(12.dp),
+                            shape = RoundedCornerShape(TsRadius.chip),
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .minimumInteractiveComponentSize()
@@ -1625,7 +1626,7 @@ private fun SeriesGridCard(
     }
 
     Surface(
-        shape = RoundedCornerShape(16.dp),
+        shape = RoundedCornerShape(TsRadius.card),
         color = MaterialTheme.colorScheme.surface,
         border = cardBorder,
         tonalElevation = 2.dp,
@@ -1682,7 +1683,7 @@ private fun SeriesGroupCard(
     }
 
     Surface(
-        shape = RoundedCornerShape(16.dp),
+        shape = RoundedCornerShape(TsRadius.card),
         color = MaterialTheme.colorScheme.surface,
         border = cardBorder,
         tonalElevation = 2.dp,
@@ -1739,7 +1740,7 @@ private fun SeriesGroupCard(
                     Spacer(modifier = Modifier.height(6.dp))
                     OutlinedButton(
                         onClick = onEditSeries,
-                        shape = RoundedCornerShape(10.dp),
+                        shape = RoundedCornerShape(TsRadius.chip),
                         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
                         modifier = Modifier
                             .minimumInteractiveComponentSize()
@@ -1804,7 +1805,7 @@ private fun ChapterRowCard(
 ) {
     val isSelectableCbz = isSelectionMode && chapter.isCbz
     Surface(
-        shape = RoundedCornerShape(12.dp),
+        shape = RoundedCornerShape(TsRadius.chip),
         color = if (isSelected) {
             MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
         } else {
@@ -1864,7 +1865,7 @@ private fun ChapterRowCard(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Surface(
-                        shape = RoundedCornerShape(6.dp),
+                        shape = RoundedCornerShape(TsRadius.chip),
                         color = if (chapter.isCbz) {
                             MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f)
                         } else {
@@ -1895,7 +1896,7 @@ private fun ChapterRowCard(
                             stringResource(R.string.library_status_failed) to MaterialTheme.colorScheme.error
                     }
                     Surface(
-                        shape = RoundedCornerShape(6.dp),
+                        shape = RoundedCornerShape(TsRadius.chip),
                         color = statusColor.copy(alpha = 0.16f),
                         border = BorderStroke(1.dp, statusColor.copy(alpha = 0.55f)),
                     ) {
@@ -2000,7 +2001,7 @@ private fun CoverThumbnailBox(
     }
 
     Surface(
-        shape = RoundedCornerShape(8.dp),
+        shape = RoundedCornerShape(TsRadius.chip),
         color = MaterialTheme.colorScheme.surfaceVariant,
         modifier = modifier,
     ) {
@@ -2011,7 +2012,7 @@ private fun CoverThumbnailBox(
                 contentScale = ContentScale.Crop,
                 modifier = Modifier
                     .fillMaxSize()
-                    .clip(RoundedCornerShape(8.dp)),
+                    .clip(RoundedCornerShape(TsRadius.chip)),
             )
         } else {
             Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -2090,7 +2091,7 @@ private fun ExcluderMangaQuickAccessButton(
     val label = stringResource(R.string.excluder_manga_quick_access_cd)
     Surface(
         onClick = onClick,
-        shape = RoundedCornerShape(12.dp),
+        shape = RoundedCornerShape(TsRadius.chip),
         color = MaterialTheme.colorScheme.errorContainer,
         border = BorderStroke(
             width = 1.dp,

@@ -56,7 +56,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -69,6 +68,8 @@ import com.example.process.ProcessJobStatus
 import com.example.process.ProcessLogFilter
 import com.example.process.ProcessLogSeverity
 import com.example.process.ProcessTimestampFormatter
+import com.example.ui.design.TsRadius
+import com.example.ui.theme.JetBrainsMonoFamily
 
 @Composable
 internal fun ProcessLogsTabContent(
@@ -128,7 +129,7 @@ internal fun ProcessLogsTabContent(
                     }
                 }
             },
-            shape = RoundedCornerShape(14.dp),
+            shape = RoundedCornerShape(TsRadius.button),
             modifier = Modifier
                 .fillMaxWidth()
                 .testTag("pc_logs_search_input"),
@@ -137,7 +138,7 @@ internal fun ProcessLogsTabContent(
         // Active job filter banner
         if (!state.filterByJobId.isNullOrBlank()) {
             Surface(
-                shape = RoundedCornerShape(10.dp),
+                shape = RoundedCornerShape(TsRadius.chip),
                 color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.6f),
                 modifier = Modifier.fillMaxWidth(),
             ) {
@@ -150,7 +151,7 @@ internal fun ProcessLogsTabContent(
                 ) {
                     Text(
                         text = "Job: ${state.filterByJobId}",
-                        style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
+                        style = MaterialTheme.typography.labelSmall.copy(fontFamily = JetBrainsMonoFamily),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f),
@@ -246,7 +247,7 @@ internal fun ProcessLogsTabContent(
 
         // Terminal-inspired log viewer container
         Surface(
-            shape = RoundedCornerShape(14.dp),
+            shape = RoundedCornerShape(TsRadius.button),
             color = MaterialTheme.colorScheme.surfaceContainerLowest,
             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)),
             modifier = Modifier
@@ -337,7 +338,7 @@ private fun TerminalLogRow(
             .fillMaxWidth()
             .background(
                 color = MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.65f),
-                shape = RoundedCornerShape(8.dp),
+                shape = RoundedCornerShape(TsRadius.chip),
             )
             .clickable(onClick = onClick)
             .padding(horizontal = 8.dp, vertical = if (compact) 5.dp else 8.dp),
@@ -350,20 +351,20 @@ private fun TerminalLogRow(
         ) {
             Text(
                 text = timeLabel,
-                fontFamily = FontFamily.Monospace,
+                fontFamily = JetBrainsMonoFamily,
                 fontSize = 10.sp,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             Text(
                 text = "[${log.severity.shortLabel}]",
-                fontFamily = FontFamily.Monospace,
+                fontFamily = JetBrainsMonoFamily,
                 fontSize = 10.sp,
                 fontWeight = FontWeight.Bold,
                 color = accentColor,
             )
             Text(
                 text = log.operationType.label,
-                fontFamily = FontFamily.Monospace,
+                fontFamily = JetBrainsMonoFamily,
                 fontSize = 10.sp,
                 color = MaterialTheme.colorScheme.primary,
                 maxLines = 1,
@@ -373,7 +374,7 @@ private fun TerminalLogRow(
         }
         Text(
             text = log.description,
-            fontFamily = FontFamily.Monospace,
+            fontFamily = JetBrainsMonoFamily,
             fontSize = if (compact) 11.sp else 12.sp,
             color = MaterialTheme.colorScheme.onSurface,
             maxLines = 2,
@@ -386,7 +387,7 @@ private fun TerminalLogRow(
                     if (log.fileName.isNotBlank() && log.result.isNotBlank()) append("  →  ")
                     if (log.result.isNotBlank()) append(log.result)
                 },
-                fontFamily = FontFamily.Monospace,
+                fontFamily = JetBrainsMonoFamily,
                 fontSize = 10.sp,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
@@ -514,7 +515,7 @@ private fun HistoryJobCard(
     }
 
     Surface(
-        shape = RoundedCornerShape(14.dp),
+        shape = RoundedCornerShape(TsRadius.button),
         color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.7f),
         border = BorderStroke(1.dp, statusColor.copy(alpha = 0.28f)),
         modifier = Modifier
@@ -568,7 +569,7 @@ private fun HistoryJobCard(
             ) {
                 Text(
                     text = "${job.status.label} • OK:${job.completedItems} Fail:${job.failedItems} Skip:${job.skippedItems}",
-                    style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
+                    style = MaterialTheme.typography.labelSmall.copy(fontFamily = JetBrainsMonoFamily),
                     color = statusColor,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -701,7 +702,7 @@ private fun DetailField(
         Text(
             text = value,
             style = if (mono) {
-                MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace)
+                MaterialTheme.typography.bodySmall.copy(fontFamily = JetBrainsMonoFamily)
             } else {
                 MaterialTheme.typography.bodySmall
             },
@@ -712,16 +713,16 @@ private fun DetailField(
 
 @Composable
 internal fun severityColor(severity: ProcessLogSeverity): Color = when (severity) {
-    ProcessLogSeverity.SUCCESS -> Color(0xFF7EE2A8)
-    ProcessLogSeverity.WARNING -> Color(0xFFFFCA61)
-    ProcessLogSeverity.ERROR -> Color(0xFFFF8A93)
+    ProcessLogSeverity.SUCCESS -> MaterialTheme.colorScheme.secondary
+    ProcessLogSeverity.WARNING -> MaterialTheme.colorScheme.tertiary
+    ProcessLogSeverity.ERROR -> MaterialTheme.colorScheme.error
     ProcessLogSeverity.DEBUG -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.75f)
     ProcessLogSeverity.INFO -> MaterialTheme.colorScheme.primary
 }
 
 @Composable
 internal fun jobStatusColor(status: ProcessJobStatus): Color = when (status) {
-    ProcessJobStatus.COMPLETED -> Color(0xFF7EE2A8)
+    ProcessJobStatus.COMPLETED -> MaterialTheme.colorScheme.secondary
     ProcessJobStatus.COMPLETED_WITH_WARNINGS,
     ProcessJobStatus.PAUSE_REQUESTED,
     ProcessJobStatus.PAUSED,
@@ -729,12 +730,12 @@ internal fun jobStatusColor(status: ProcessJobStatus): Color = when (status) {
     ProcessJobStatus.WAITING_FOR_RESOURCE,
     ProcessJobStatus.WAITING_FOR_USER,
     ProcessJobStatus.INTERRUPTED,
-    -> Color(0xFFFFCA61)
+    -> MaterialTheme.colorScheme.tertiary
     ProcessJobStatus.FAILED,
     ProcessJobStatus.NEEDS_ATTENTION,
     ProcessJobStatus.CANCEL_REQUESTED,
     ProcessJobStatus.CANCELLING,
-    -> Color(0xFFFF8A93)
+    -> MaterialTheme.colorScheme.error
     ProcessJobStatus.PENDING,
     ProcessJobStatus.RUNNING,
     ProcessJobStatus.VERIFYING,

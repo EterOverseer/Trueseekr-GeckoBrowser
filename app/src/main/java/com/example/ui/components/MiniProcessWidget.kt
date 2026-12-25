@@ -22,9 +22,9 @@ import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.Sync
 import androidx.compose.material.icons.rounded.WarningAmber
-import androidx.compose.material3.CircularProgressIndicator
+import com.example.ui.design.TsCircularProgressIndicator as CircularProgressIndicator
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LinearProgressIndicator
+import com.example.ui.design.TsLinearProgressIndicator as LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -47,11 +47,7 @@ import androidx.compose.ui.unit.sp
 import com.example.R
 import com.example.browser.MiniProcessWidgetState
 import com.example.browser.ProcessWidgetDisplayMode
-
-private val ProcessSuccessColor = Color(0xFF7EE2A8)
-private val ProcessWarningColor = Color(0xFFFFCA61)
-private val ProcessErrorColor = Color(0xFFFF8A93)
-private val LauncherIconBgColor = Color(0xFFFEFEFE)
+import com.example.ui.design.TsRadius
 
 /**
  * Integrated Mini Process Widget rendered directly inside its Bottom Navigation cell.
@@ -66,28 +62,31 @@ fun MiniProcessWidget(
     modifier: Modifier = Modifier,
 ) {
     val accent = MaterialTheme.colorScheme.primary
+    val successColor = MaterialTheme.colorScheme.secondary
+    val warningColor = MaterialTheme.colorScheme.tertiary
+    val errorColor = MaterialTheme.colorScheme.error
     val containerColor = when (state) {
         MiniProcessWidgetState.Idle -> Color.Transparent
         is MiniProcessWidgetState.Running -> accent.copy(alpha = 0.14f)
-        is MiniProcessWidgetState.Completed -> ProcessSuccessColor.copy(alpha = 0.14f)
+        is MiniProcessWidgetState.Completed -> successColor.copy(alpha = 0.14f)
         is MiniProcessWidgetState.Warning -> if (state.isError) {
-            ProcessErrorColor.copy(alpha = 0.14f)
+            errorColor.copy(alpha = 0.14f)
         } else {
-            ProcessWarningColor.copy(alpha = 0.14f)
+            warningColor.copy(alpha = 0.14f)
         }
     }
     val borderStroke = when (state) {
         MiniProcessWidgetState.Idle -> null
         is MiniProcessWidgetState.Running -> BorderStroke(0.8.dp, accent.copy(alpha = 0.42f))
-        is MiniProcessWidgetState.Completed -> BorderStroke(0.8.dp, ProcessSuccessColor.copy(alpha = 0.45f))
+        is MiniProcessWidgetState.Completed -> BorderStroke(0.8.dp, successColor.copy(alpha = 0.45f))
         is MiniProcessWidgetState.Warning -> BorderStroke(
             0.8.dp,
-            (if (state.isError) ProcessErrorColor else ProcessWarningColor).copy(alpha = 0.45f),
+            (if (state.isError) errorColor else warningColor).copy(alpha = 0.45f),
         )
     }
 
     Surface(
-        shape = RoundedCornerShape(10.dp),
+        shape = RoundedCornerShape(TsRadius.chip),
         color = containerColor,
         border = borderStroke,
         modifier = modifier
@@ -121,6 +120,10 @@ private fun CompactMiniWidgetContent(
     state: MiniProcessWidgetState,
     animationsEnabled: Boolean,
 ) {
+    val successColor = MaterialTheme.colorScheme.secondary
+    val warningColor = MaterialTheme.colorScheme.tertiary
+    val errorColor = MaterialTheme.colorScheme.error
+
     Box(
         contentAlignment = Alignment.Center,
         modifier = Modifier
@@ -198,14 +201,14 @@ private fun CompactMiniWidgetContent(
             is MiniProcessWidgetState.Completed -> Icon(
                 imageVector = Icons.Rounded.CheckCircle,
                 contentDescription = null,
-                tint = ProcessSuccessColor,
+                tint = successColor,
                 modifier = Modifier
                     .size(20.dp)
                     .testTag("pc_widget_state_completed"),
             )
 
             is MiniProcessWidgetState.Warning -> {
-                val color = if (state.isError) ProcessErrorColor else ProcessWarningColor
+                val color = if (state.isError) errorColor else warningColor
                 Box(contentAlignment = Alignment.Center) {
                     Icon(
                         imageVector = if (state.isError) Icons.Rounded.ErrorOutline else Icons.Rounded.WarningAmber,
@@ -233,6 +236,10 @@ private fun StandardMiniWidgetContent(
     state: MiniProcessWidgetState,
     animationsEnabled: Boolean,
 ) {
+    val successColor = MaterialTheme.colorScheme.secondary
+    val warningColor = MaterialTheme.colorScheme.tertiary
+    val errorColor = MaterialTheme.colorScheme.error
+
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
@@ -303,7 +310,7 @@ private fun StandardMiniWidgetContent(
                 Icon(
                     imageVector = Icons.Rounded.CheckCircle,
                     contentDescription = null,
-                    tint = ProcessSuccessColor,
+                    tint = successColor,
                     modifier = Modifier
                         .size(16.dp)
                         .testTag("pc_widget_state_completed"),
@@ -311,8 +318,8 @@ private fun StandardMiniWidgetContent(
                 Spacer(modifier = Modifier.height(2.dp))
                 LinearProgressIndicator(
                     progress = { 1f },
-                    color = ProcessSuccessColor,
-                    trackColor = ProcessSuccessColor.copy(alpha = 0.2f),
+                    color = successColor,
+                    trackColor = successColor.copy(alpha = 0.2f),
                     strokeCap = StrokeCap.Round,
                     modifier = Modifier
                         .fillMaxWidth()
@@ -322,7 +329,7 @@ private fun StandardMiniWidgetContent(
             }
 
             is MiniProcessWidgetState.Warning -> {
-                val color = if (state.isError) ProcessErrorColor else ProcessWarningColor
+                val color = if (state.isError) errorColor else warningColor
                 Box(contentAlignment = Alignment.Center) {
                     Icon(
                         imageVector = if (state.isError) Icons.Rounded.ErrorOutline else Icons.Rounded.WarningAmber,
@@ -346,7 +353,7 @@ private fun StandardMiniWidgetContent(
                         .fillMaxWidth()
                         .padding(horizontal = 4.dp)
                         .height(2.5.dp)
-                        .clip(RoundedCornerShape(99.dp))
+                        .clip(RoundedCornerShape(TsRadius.pill))
                         .background(color.copy(alpha = 0.65f)),
                 )
             }
@@ -359,6 +366,10 @@ private fun ExpandedMiniWidgetContent(
     state: MiniProcessWidgetState,
     animationsEnabled: Boolean,
 ) {
+    val successColor = MaterialTheme.colorScheme.secondary
+    val warningColor = MaterialTheme.colorScheme.tertiary
+    val errorColor = MaterialTheme.colorScheme.error
+
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
@@ -470,7 +481,7 @@ private fun ExpandedMiniWidgetContent(
                     Icon(
                         imageVector = Icons.Rounded.CheckCircle,
                         contentDescription = null,
-                        tint = ProcessSuccessColor,
+                        tint = successColor,
                         modifier = Modifier.size(13.dp),
                     )
                     Spacer(modifier = Modifier.width(2.dp))
@@ -480,7 +491,7 @@ private fun ExpandedMiniWidgetContent(
                             fontSize = 8.5.sp,
                             fontWeight = FontWeight.Bold,
                         ),
-                        color = ProcessSuccessColor,
+                        color = successColor,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -488,8 +499,8 @@ private fun ExpandedMiniWidgetContent(
                 Spacer(modifier = Modifier.height(2.dp))
                 LinearProgressIndicator(
                     progress = { 1f },
-                    color = ProcessSuccessColor,
-                    trackColor = ProcessSuccessColor.copy(alpha = 0.2f),
+                    color = successColor,
+                    trackColor = successColor.copy(alpha = 0.2f),
                     strokeCap = StrokeCap.Round,
                     modifier = Modifier
                         .fillMaxWidth()
@@ -498,7 +509,7 @@ private fun ExpandedMiniWidgetContent(
             }
 
             is MiniProcessWidgetState.Warning -> {
-                val color = if (state.isError) ProcessErrorColor else ProcessWarningColor
+                val color = if (state.isError) errorColor else warningColor
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.Center,
@@ -529,7 +540,7 @@ private fun ExpandedMiniWidgetContent(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(2.5.dp)
-                        .clip(RoundedCornerShape(99.dp))
+                        .clip(RoundedCornerShape(TsRadius.pill))
                         .background(color.copy(alpha = 0.65f)),
                 )
             }
@@ -566,7 +577,7 @@ private fun MiniProgressBar(
         Box(
             modifier = modifier
                 .height(3.dp)
-                .clip(RoundedCornerShape(99.dp))
+                .clip(RoundedCornerShape(TsRadius.pill))
                 .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.45f))
                 .testTag("pc_widget_indeterminate"),
         )
@@ -624,7 +635,7 @@ fun TrueSeekrAppIconNavBadge(
     modifier: Modifier = Modifier,
 ) {
     Surface(
-        shape = RoundedCornerShape(7.dp),
+        shape = RoundedCornerShape(TsRadius.chip),
         color = Color.Black,
         border = BorderStroke(0.8.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.55f)),
         modifier = modifier
@@ -637,7 +648,7 @@ fun TrueSeekrAppIconNavBadge(
             contentScale = ContentScale.Crop,
             modifier = Modifier
                 .fillMaxSize()
-                .clip(RoundedCornerShape(6.dp)),
+                .clip(RoundedCornerShape(TsRadius.chip)),
         )
     }
 }

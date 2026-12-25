@@ -18,11 +18,11 @@ import com.example.browser.engine.BrowserEngineSession
 import android.media.AudioManager
 import android.view.View
 import androidx.compose.ui.graphics.Color
-import com.example.ui.theme.BrandPurpleLightPrimary
-import com.example.ui.theme.LightBackground
-import com.example.ui.theme.LightInkPrimary
-import com.example.ui.theme.LightOutline
-import com.example.ui.theme.LightSurface
+import com.example.ui.theme.SeaGlassLightPrimary
+import com.example.ui.theme.TsLightBackground
+import com.example.ui.theme.TsLightOnBackground
+import com.example.ui.theme.TsLightOutline
+import com.example.ui.theme.TsLightSurface
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -145,12 +145,13 @@ class GeckoViewAndExtensionsUnitTest {
     }
 
     @Test
-    fun redesignedLightPaletteMatchesSoftLavenderSpecification() {
-        assertEquals(Color(0xFFFBF8FF), LightBackground)
-        assertEquals(Color(0xFF24133B), LightInkPrimary)
-        assertEquals(Color(0xFF8B24B0), BrandPurpleLightPrimary)
-        assertEquals(Color(0xFFF4EEFE), LightSurface)
-        assertEquals(Color(0xFFD9C8F2), LightOutline)
+    fun redesignedLightPaletteMatchesSeaGlassSpecification() {
+        // Palette was updated from Soft Lavender to Sea Glass (design spec THEME_PALETTES.md)
+        assertEquals(Color(0xFFF5F7F7), TsLightBackground)
+        assertEquals(Color(0xFF121818), TsLightOnBackground)
+        assertEquals(Color(0xFF1F6F66), SeaGlassLightPrimary)
+        assertEquals(Color(0xFFFFFFFF), TsLightSurface)
+        assertEquals(Color(0xFFB8C4C4), TsLightOutline)
     }
 
     @Test

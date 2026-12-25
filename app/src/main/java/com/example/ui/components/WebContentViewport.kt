@@ -41,6 +41,7 @@ import com.example.data.db.BookmarkEntity
 import com.example.data.db.BookmarkFolderEntity
 import com.example.data.db.TabEntity
 import com.example.ui.TabLiveState
+import com.example.ui.design.TsRadius
 import org.mozilla.geckoview.GeckoView
 
 @Composable
@@ -155,7 +156,7 @@ private fun SslErrorOverlay(
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 Surface(
-                    shape = RoundedCornerShape(20.dp),
+                    shape = RoundedCornerShape(TsRadius.cardLarge),
                     color = MaterialTheme.colorScheme.errorContainer,
                     modifier = Modifier.size(68.dp),
                 ) {

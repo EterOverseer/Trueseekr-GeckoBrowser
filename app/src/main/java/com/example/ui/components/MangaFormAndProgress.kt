@@ -1,6 +1,6 @@
 package com.example.ui.components
 
-import androidx.compose.animation.AnimatedVisibility
+import com.example.ui.design.TsAnimatedVisibility as AnimatedVisibility
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -32,7 +32,7 @@ import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LinearProgressIndicator
+import com.example.ui.design.TsLinearProgressIndicator as LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -66,6 +66,7 @@ import com.example.manga.PageDownloadTask
 import com.example.manga.PageTaskStatus
 import com.example.manga.SafLibrarySaver
 import com.example.manga.formatBytes
+import com.example.ui.design.TsRadius
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -143,7 +144,7 @@ fun MangaMetadataFormContent(
         ) {
             if (!formErrorMessage.isNullOrBlank()) {
                 Surface(
-                    shape = RoundedCornerShape(10.dp),
+                    shape = RoundedCornerShape(TsRadius.chip),
                     color = MaterialTheme.colorScheme.errorContainer,
                     modifier = Modifier
                         .fillMaxWidth()
@@ -184,7 +185,7 @@ fun MangaMetadataFormContent(
                 onValueChange = { v -> onUpdateForm { it.copy(series = v) } },
                 label = { Text(stringResource(R.string.manga_form_series)) },
                 singleLine = true,
-                shape = RoundedCornerShape(12.dp),
+                shape = RoundedCornerShape(TsRadius.chip),
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("manga_form_series_input"),
@@ -199,7 +200,7 @@ fun MangaMetadataFormContent(
                     onValueChange = { v -> onUpdateForm { it.copy(number = v) } },
                     label = { Text(stringResource(R.string.manga_form_number)) },
                     singleLine = true,
-                    shape = RoundedCornerShape(12.dp),
+                    shape = RoundedCornerShape(TsRadius.chip),
                     modifier = Modifier
                         .weight(1f)
                         .testTag("manga_form_number_input"),
@@ -209,7 +210,7 @@ fun MangaMetadataFormContent(
                     onValueChange = { v -> onUpdateForm { it.copy(languageIso = v) } },
                     label = { Text(stringResource(R.string.manga_form_language)) },
                     singleLine = true,
-                    shape = RoundedCornerShape(12.dp),
+                    shape = RoundedCornerShape(TsRadius.chip),
                     modifier = Modifier.weight(1f),
                 )
             }
@@ -219,7 +220,7 @@ fun MangaMetadataFormContent(
                 onValueChange = { v -> onUpdateForm { it.copy(title = v) } },
                 label = { Text(stringResource(R.string.manga_form_chapter_title)) },
                 singleLine = true,
-                shape = RoundedCornerShape(12.dp),
+                shape = RoundedCornerShape(TsRadius.chip),
                 modifier = Modifier.fillMaxWidth(),
             )
 
@@ -228,7 +229,7 @@ fun MangaMetadataFormContent(
                 onValueChange = { v -> onUpdateForm { it.copy(tags = v) } },
                 label = { Text(stringResource(R.string.manga_form_tags)) },
                 singleLine = true,
-                shape = RoundedCornerShape(12.dp),
+                shape = RoundedCornerShape(TsRadius.chip),
                 modifier = Modifier.fillMaxWidth(),
             )
 
@@ -261,7 +262,7 @@ fun MangaMetadataFormContent(
                 onValueChange = { v -> onUpdateForm { it.copy(genre = v) } },
                 label = { Text(stringResource(R.string.manga_form_genre)) },
                 singleLine = true,
-                shape = RoundedCornerShape(12.dp),
+                shape = RoundedCornerShape(TsRadius.chip),
                 modifier = Modifier.fillMaxWidth(),
             )
 
@@ -270,7 +271,7 @@ fun MangaMetadataFormContent(
                 onValueChange = { v -> onUpdateForm { it.copy(seriesGroup = v) } },
                 label = { Text(stringResource(R.string.manga_form_series_group)) },
                 singleLine = true,
-                shape = RoundedCornerShape(12.dp),
+                shape = RoundedCornerShape(TsRadius.chip),
                 modifier = Modifier.fillMaxWidth(),
             )
 
@@ -297,12 +298,12 @@ fun MangaMetadataFormContent(
                 onValueChange = { v -> onUpdateForm { it.copy(web = v) } },
                 label = { Text(stringResource(R.string.manga_form_web)) },
                 singleLine = true,
-                shape = RoundedCornerShape(12.dp),
+                shape = RoundedCornerShape(TsRadius.chip),
                 modifier = Modifier.fillMaxWidth(),
             )
 
             Surface(
-                shape = RoundedCornerShape(10.dp),
+                shape = RoundedCornerShape(TsRadius.chip),
                 color = MaterialTheme.colorScheme.surfaceVariant,
                 modifier = Modifier
                     .fillMaxWidth()
@@ -335,7 +336,7 @@ fun MangaMetadataFormContent(
                         onValueChange = { v -> onUpdateForm { it.copy(volume = v) } },
                         label = { Text(stringResource(R.string.manga_form_volume)) },
                         singleLine = true,
-                        shape = RoundedCornerShape(12.dp),
+                        shape = RoundedCornerShape(TsRadius.chip),
                         modifier = Modifier.fillMaxWidth(),
                     )
                     OutlinedTextField(
@@ -343,7 +344,7 @@ fun MangaMetadataFormContent(
                         onValueChange = { v -> onUpdateForm { it.copy(writer = v) } },
                         label = { Text(stringResource(R.string.manga_form_writer)) },
                         singleLine = true,
-                        shape = RoundedCornerShape(12.dp),
+                        shape = RoundedCornerShape(TsRadius.chip),
                         modifier = Modifier.fillMaxWidth(),
                     )
                     OutlinedTextField(
@@ -352,7 +353,7 @@ fun MangaMetadataFormContent(
                         label = { Text(stringResource(R.string.manga_form_summary)) },
                         minLines = 2,
                         maxLines = 4,
-                        shape = RoundedCornerShape(12.dp),
+                        shape = RoundedCornerShape(TsRadius.chip),
                         modifier = Modifier.fillMaxWidth(),
                     )
                 }
@@ -360,7 +361,7 @@ fun MangaMetadataFormContent(
 
             // Library folder card & output filename preview
             Surface(
-                shape = RoundedCornerShape(12.dp),
+                shape = RoundedCornerShape(TsRadius.chip),
                 color = MaterialTheme.colorScheme.surfaceVariant,
                 modifier = Modifier.fillMaxWidth(),
             ) {
@@ -482,7 +483,7 @@ fun MangaJobProgressContent(
             .padding(14.dp),
     ) {
         Surface(
-            shape = RoundedCornerShape(14.dp),
+            shape = RoundedCornerShape(TsRadius.button),
             color = MaterialTheme.colorScheme.surfaceVariant,
             modifier = Modifier.fillMaxWidth(),
         ) {
@@ -610,7 +611,7 @@ private fun PageTaskRow(
     onRetrySingle: () -> Unit,
 ) {
     Surface(
-        shape = RoundedCornerShape(10.dp),
+        shape = RoundedCornerShape(TsRadius.chip),
         color = MaterialTheme.colorScheme.surface,
         modifier = Modifier.fillMaxWidth(),
     ) {

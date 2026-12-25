@@ -19,9 +19,11 @@ import androidx.activity.viewModels
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -51,6 +53,7 @@ import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.browser.BrowserActionId
+import com.example.browser.BrowserActionRegistry
 import com.example.browser.BrowserBarBlock
 import com.example.browser.UrlUtils
 import com.example.manga.PageTaskStatus
@@ -87,6 +90,7 @@ import com.example.ui.components.WebContentViewport
 import com.example.ui.components.WebLongPressSheet
 import com.example.ui.theme.ObsidianBackground
 import com.example.ui.theme.TrueSeekrBrowserTheme
+import com.example.ui.theme.ThemeMode
 import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
@@ -104,18 +108,27 @@ class MainActivity : ComponentActivity() {
         setContent {
             val state by viewModel.uiState.collectAsStateWithLifecycle()
 
-            LaunchedEffect(state.settings.darkThemeEnabled) {
-                if (state.settings.darkThemeEnabled) {
+            LaunchedEffect(state.settings.themeMode) {
+                val isDark = state.settings.themeMode != ThemeMode.LIGHT
+                if (isDark) {
+                    val bg = when (state.settings.themeMode) {
+                        ThemeMode.AMOLED -> android.graphics.Color.BLACK
+                        else             -> ObsidianBackground.toArgb()
+                    }
                     enableEdgeToEdge(
-                        statusBarStyle = SystemBarStyle.dark(ObsidianBackground.toArgb()),
-                        navigationBarStyle = SystemBarStyle.dark(ObsidianBackground.toArgb()),
+                        statusBarStyle     = SystemBarStyle.dark(bg),
+                        navigationBarStyle = SystemBarStyle.dark(bg),
                     )
                 } else {
                     enableEdgeToEdge()
                 }
             }
 
-            TrueSeekrBrowserTheme(darkTheme = state.settings.darkThemeEnabled) {
+            TrueSeekrBrowserTheme(
+                themeMode      = state.settings.themeMode,
+                accentPreset   = state.settings.themeAccentPreset,
+                reducedMotion  = state.settings.reducedMotionEnabled,
+            ) {
                 TrueSeekrBrowserScreen(viewModel = viewModel)
             }
         }
@@ -498,6 +511,147 @@ fun TrueSeekrBrowserScreen(viewModel: BrowserViewModel) {
         }
     }
 
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    val isImeOpen = WindowInsets.ime.getBottom(density) > 0
+    val isFullscreenVideo = state.activeLiveState.isFullscreen
+    val hasMediaButtonOnBar = BrowserActionId.MEDIA_PLAYER.id in customLayout.bottomBarIds
+    val canShowMediaOverlay = mediaState.isActive &&
+        mediaState.showMiniControls &&
+        hasMediaButtonOnBar &&
+        !isFullscreenVideo &&
+        !isImeOpen
+
+    var floatingMedia by remember {
+        mutableStateOf(com.example.ui.components.FloatingMediaControllerState())
+    }
+    val sessionKey = com.example.ui.components.mediaSessionKeyFor(mediaState)
+    LaunchedEffect(mediaState.isActive, sessionKey) {
+        floatingMedia = floatingMedia.onMediaChanged(
+            isActive = mediaState.isActive,
+            sessionKey = sessionKey,
+        )
+    }
+    LaunchedEffect(floatingMedia.displayState, floatingMedia.lastSessionKey, canShowMediaOverlay) {
+        if (canShowMediaOverlay && floatingMedia.shouldAutoExpandToCapsule()) {
+            kotlinx.coroutines.delay(com.example.ui.components.FLOATING_MEDIA_AUTO_EXPAND_MS)
+            floatingMedia = floatingMedia.onAutoExpandCompleted()
+        }
+    }
+
+    // Back collapses CAPSULE -> CIRCLE (DECK -> CAPSULE is handled in FloatingMediaDeckSection)
+    BackHandler(
+        enabled = canShowMediaOverlay &&
+            floatingMedia.displayState == com.example.ui.components.FloatingMediaState.CAPSULE &&
+            state.activeSheet == BrowserSheet.NONE &&
+            !isEditingAddress,
+    ) {
+        floatingMedia = floatingMedia.onCollapse()
+    }
+
+    // One-time completion burst for the comet ring (800ms) + existing MiniProcessWidget banner (2800ms)
+    var showCompletedFeedback by remember { mutableStateOf(false) }
+    var showCompletedComet by remember { mutableStateOf(false) }
+    val completedBannerName = processCenterState.lastCompletedBannerJobName
+    LaunchedEffect(completedBannerName) {
+        if (completedBannerName.isNotBlank()) {
+            showCompletedFeedback = true
+            showCompletedComet = true
+            kotlinx.coroutines.delay(850L)
+            showCompletedComet = false
+            kotlinx.coroutines.delay(1950L)
+            showCompletedFeedback = false
+        } else {
+            showCompletedFeedback = false
+            showCompletedComet = false
+        }
+    }
+    val miniProcessWidgetState = com.example.browser.computeMiniProcessWidgetState(
+        state = processCenterState,
+        showCompletedFeedback = showCompletedFeedback,
+    )
+    val processCometState = com.example.browser.computeProcessCometRingState(
+        state = processCenterState,
+        showCompletedFeedback = showCompletedComet,
+    )
+
+    val buttonBarHeightDp = barDesign.heightFor(BrowserBarBlock.BUTTON_BAR)
+    val floatBottomBarAsOverlay = barDesign.bottomBars.lastOrNull() == BrowserBarBlock.BUTTON_BAR
+    val mediaSlotIdx = customLayout.bottomBarIds.indexOf(BrowserActionId.MEDIA_PLAYER.id)
+    val mediaSlotCount = customLayout.bottomBarIds.size.coerceAtLeast(1)
+    val mediaSlotCenterFraction = if (mediaSlotIdx >= 0) {
+        (mediaSlotIdx + 0.5f) / mediaSlotCount.toFloat()
+    } else {
+        0.75f
+    }
+    val mediaLongPressId = customLayout.longPressActionFor(BrowserActionId.MEDIA_PLAYER.id)
+    val mediaHasLongPress = mediaLongPressId != BrowserActionId.NONE.id &&
+        BrowserActionRegistry.find(mediaLongPressId) != null
+
+    val renderFloatingButtonBar: @Composable (Boolean, Int, Int, Boolean) -> Unit =
+        { isBottomZone, index, totalInZone, includeDeck ->
+            val jobActive = mangaState.isJobActiveInBackground
+            val progressText = if (jobActive && mangaState.pageTasks.isNotEmpty()) {
+                val done = mangaState.pageTasks.count { it.status == PageTaskStatus.SUCCEEDED }
+                androidx.compose.ui.res.stringResource(
+                    R.string.manga_save_running_badge,
+                    done,
+                    mangaState.pageTasks.size,
+                )
+            } else {
+                null
+            }
+            BrowserBottomBar(
+                buttonIds = customLayout.bottomBarIds,
+                shortPressActions = customLayout.shortPressActions,
+                longPressActions = customLayout.longPressActions,
+                hapticsEnabled = state.settings.smartNavHapticsEnabled,
+                showHoldProgressIndicator = state.settings.smartNavShowHoldIndicator,
+                processButtonIndicator = com.example.browser.computeProcessButtonIndicator(processCenterState),
+                processWidgetState = miniProcessWidgetState,
+                processCometState = processCometState,
+                processWidgetDisplayMode = state.settings.processWidgetDisplayMode,
+                processWidgetAnimationsEnabled = state.settings.processCenterAnimationsEnabled,
+                displayModes = customLayout.displayModes,
+                mediaState = mediaState,
+                isMediaCircleHidden = floatingMedia.displayState == com.example.ui.components.FloatingMediaState.HIDDEN,
+                onRestoreMediaCircle = { floatingMedia = floatingMedia.onRestoreFromHidden() },
+                isHome = isHomePage,
+                isLoading = state.activeLiveState.isLoading,
+                canGoBack = state.activeLiveState.canGoBack && !isHomePage,
+                canGoForward = state.activeLiveState.canGoForward && !isHomePage,
+                canSaveManga = UrlUtils.isHttpOrHttps(activeUrl),
+                mangaJobActive = jobActive,
+                mangaJobProgressText = progressText,
+                isDesktopMode = activeTab?.isDesktopMode ?: false,
+                isAdBlockActive = state.isAdBlockEnabledForCurrentSite,
+                tabCount = state.tabs.size.coerceAtLeast(1),
+                showBottomDivider = isBottomZone && index < totalInZone - 1,
+                heightDp = buttonBarHeightDp,
+                deckContent = if (includeDeck) {
+                    {
+                        com.example.ui.components.FloatingMediaDeckSection(
+                            mediaState = mediaState,
+                            visible = canShowMediaOverlay &&
+                                floatingMedia.displayState == com.example.ui.components.FloatingMediaState.DECK,
+                            onCollapseToCapsule = { floatingMedia = floatingMedia.onCollapse() },
+                            onStopMedia = { viewModel.mediaController.stop() },
+                            onOpenFullSheet = {
+                                viewModel.probeActiveTabMedia()
+                                viewModel.mediaController.openExpandedSheet()
+                            },
+                            onTogglePlayPause = { viewModel.mediaController.togglePlayPause() },
+                            onSkipPrevious = { viewModel.mediaController.skipPrevious() },
+                            onSkipNext = { viewModel.mediaController.skipNext() },
+                            onSeekTo = { pos -> viewModel.mediaController.seekTo(pos) },
+                        )
+                    }
+                } else {
+                    null
+                },
+                onExecuteAction = executeBrowserAction,
+            )
+        }
+
     val renderBarBlock: @Composable (BrowserBarBlock, Boolean, Int, Int) -> Unit =
         { block, isBottomZone, index, totalInZone ->
             when (block) {
@@ -547,58 +701,12 @@ fun TrueSeekrBrowserScreen(viewModel: BrowserViewModel) {
                 }
 
                 BrowserBarBlock.BUTTON_BAR -> {
-                    val jobActive = mangaState.isJobActiveInBackground
-                    val progressText = if (jobActive && mangaState.pageTasks.isNotEmpty()) {
-                        val done = mangaState.pageTasks.count { it.status == PageTaskStatus.SUCCEEDED }
-                        androidx.compose.ui.res.stringResource(
-                            R.string.manga_save_running_badge,
-                            done,
-                            mangaState.pageTasks.size,
-                        )
+                    if (floatBottomBarAsOverlay && isBottomZone && index == totalInZone - 1) {
+                        // Reserve fixed resting bar height so GeckoView never resizes when overlays expand
+                        Spacer(modifier = Modifier.height((buttonBarHeightDp + 8).dp))
                     } else {
-                        null
+                        renderFloatingButtonBar(isBottomZone, index, totalInZone, false)
                     }
-                    var showCompletedFeedback by remember { mutableStateOf(false) }
-                    val completedBannerName = processCenterState.lastCompletedBannerJobName
-                    LaunchedEffect(completedBannerName) {
-                        if (completedBannerName.isNotBlank()) {
-                            showCompletedFeedback = true
-                            kotlinx.coroutines.delay(2800L)
-                            showCompletedFeedback = false
-                        } else {
-                            showCompletedFeedback = false
-                        }
-                    }
-                    val miniProcessWidgetState = com.example.browser.computeMiniProcessWidgetState(
-                        state = processCenterState,
-                        showCompletedFeedback = showCompletedFeedback,
-                    )
-                    BrowserBottomBar(
-                        buttonIds = customLayout.bottomBarIds,
-                        shortPressActions = customLayout.shortPressActions,
-                        longPressActions = customLayout.longPressActions,
-                        hapticsEnabled = state.settings.smartNavHapticsEnabled,
-                        showHoldProgressIndicator = state.settings.smartNavShowHoldIndicator,
-                        processButtonIndicator = com.example.browser.computeProcessButtonIndicator(processCenterState),
-                        processWidgetState = miniProcessWidgetState,
-                        processWidgetDisplayMode = state.settings.processWidgetDisplayMode,
-                        processWidgetAnimationsEnabled = state.settings.processCenterAnimationsEnabled,
-                        displayModes = customLayout.displayModes,
-                        mediaState = mediaState,
-                        isHome = isHomePage,
-                        isLoading = state.activeLiveState.isLoading,
-                        canGoBack = state.activeLiveState.canGoBack && !isHomePage,
-                        canGoForward = state.activeLiveState.canGoForward && !isHomePage,
-                        canSaveManga = UrlUtils.isHttpOrHttps(activeUrl),
-                        mangaJobActive = jobActive,
-                        mangaJobProgressText = progressText,
-                        isDesktopMode = activeTab?.isDesktopMode ?: false,
-                        isAdBlockActive = state.isAdBlockEnabledForCurrentSite,
-                        tabCount = state.tabs.size.coerceAtLeast(1),
-                        showBottomDivider = isBottomZone && index < totalInZone - 1,
-                        heightDp = barDesign.heightFor(BrowserBarBlock.BUTTON_BAR),
-                        onExecuteAction = executeBrowserAction,
-                    )
                 }
             }
         }
@@ -684,6 +792,39 @@ fun TrueSeekrBrowserScreen(viewModel: BrowserViewModel) {
             }
         }
 
+        // Overlay: floating bottom navbar + unified Deck + Circle/Capsule (never resizes GeckoView)
+        if (floatBottomBarAsOverlay) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .windowInsetsPadding(bottomZoneInsets),
+                contentAlignment = Alignment.BottomCenter,
+            ) {
+                if (canShowMediaOverlay) {
+                    com.example.ui.components.FloatingMediaCircleAndCapsuleOverlay(
+                        mediaState = mediaState,
+                        displayState = floatingMedia.displayState,
+                        barHeightDp = buttonBarHeightDp + 8,
+                        mediaSlotCenterXFraction = mediaSlotCenterFraction,
+                        hapticsEnabled = state.settings.smartNavHapticsEnabled,
+                        hasLongPressAction = mediaHasLongPress,
+                        onTapCircle = { floatingMedia = floatingMedia.onTapCircle() },
+                        onLongPressCircle = {
+                            if (mediaHasLongPress) executeBrowserAction(mediaLongPressId)
+                        },
+                        onHideCircle = { floatingMedia = floatingMedia.onHideFromCircle() },
+                        onExpandToDeck = { floatingMedia = floatingMedia.onExpandToDeck() },
+                        onCollapseToCircle = { floatingMedia = floatingMedia.onCollapse() },
+                        onTogglePlayPause = { viewModel.mediaController.togglePlayPause() },
+                        onSkipPrevious = { viewModel.mediaController.skipPrevious() },
+                        onSkipNext = { viewModel.mediaController.skipNext() },
+                        onStopMedia = { viewModel.mediaController.stop() },
+                    )
+                }
+                renderFloatingButtonBar(true, barDesign.bottomBars.lastIndex, barDesign.bottomBars.size, true)
+            }
+        }
     }
 
     when (state.activeSheet) {
@@ -816,6 +957,9 @@ fun TrueSeekrBrowserScreen(viewModel: BrowserViewModel) {
             onToggleMediaAutoDetect = { viewModel.setMediaAutoDetectEnabled(it) },
             onToggleMediaBackgroundPlay = { viewModel.setMediaBackgroundPlaybackEnabled(it) },
             onToggleMediaMiniControls = { viewModel.setMediaMiniControlsEnabled(it) },
+            onSelectThemeMode = { viewModel.setThemeMode(it) },
+            onSelectThemeAccentPreset = { viewModel.setThemeAccentPreset(it) },
+            onToggleReducedMotion = { viewModel.setReducedMotionEnabled(it) },
         )
 
         BrowserSheet.CUSTOM_LAYOUT -> CustomLayoutScreen(

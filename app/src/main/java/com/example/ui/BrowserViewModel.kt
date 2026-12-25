@@ -159,6 +159,7 @@ data class TabLiveState(
     val lastBlockedEvent: BlockedEvent? = null,
     val sslFailure: SslFailureInfo? = null,
     val pageError: PageErrorInfo? = null,
+    val isFullscreen: Boolean = false,
 )
 
 data class BrowserUiState(
@@ -1664,6 +1665,18 @@ class BrowserViewModel(application: Application) :
         viewModelScope.launch { repository.setDarkThemeEnabled(enabled) }
     }
 
+    fun setThemeMode(mode: com.example.ui.theme.ThemeMode) {
+        viewModelScope.launch { repository.setThemeMode(mode) }
+    }
+
+    fun setThemeAccentPreset(preset: com.example.ui.theme.ThemeAccentPreset) {
+        viewModelScope.launch { repository.setThemeAccentPreset(preset) }
+    }
+
+    fun setReducedMotionEnabled(enabled: Boolean) {
+        viewModelScope.launch { repository.setReducedMotionEnabled(enabled) }
+    }
+
     fun setMenuStyle(style: MenuStyle) {
         viewModelScope.launch { repository.setMenuStyle(style) }
     }
@@ -2518,7 +2531,7 @@ class BrowserViewModel(application: Application) :
     }
 
     override fun onFullscreenChanged(tabId: Long, isFullscreen: Boolean) {
-        // Fullscreen state handled cleanly by GeckoView
+        updateLiveState(tabId) { it.copy(isFullscreen = isFullscreen) }
     }
 
     override fun onSessionTouched() {

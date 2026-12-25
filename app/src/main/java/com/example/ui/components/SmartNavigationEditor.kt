@@ -40,6 +40,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -54,6 +55,7 @@ import com.example.browser.MiniProcessWidgetState
 import com.example.browser.NavItemDisplayMode
 import com.example.browser.NavigationProfileId
 import com.example.browser.ProcessWidgetDisplayMode
+import com.example.ui.design.TsRadius
 
 /**
  * Navigation Profiles selector (Default, Reading, Custom) with restore-profile-default action.
@@ -66,7 +68,7 @@ fun NavigationProfilesCard(
     onRestoreProfileDefault: (NavigationProfileId) -> Unit,
 ) {
     Surface(
-        shape = RoundedCornerShape(16.dp),
+        shape = RoundedCornerShape(TsRadius.card),
         color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.72f),
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.45f)),
         modifier = Modifier
@@ -169,7 +171,7 @@ fun SmartNavigationLivePreviewBar(
     }
 
     Surface(
-        shape = RoundedCornerShape(16.dp),
+        shape = RoundedCornerShape(TsRadius.card),
         color = MaterialTheme.colorScheme.surface,
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.55f)),
         modifier = Modifier
@@ -194,44 +196,55 @@ fun SmartNavigationLivePreviewBar(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             Surface(
-                shape = RoundedCornerShape(14.dp),
-                color = MaterialTheme.colorScheme.background,
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.45f)),
+                shape = RoundedCornerShape(28.dp),
+                color = MaterialTheme.colorScheme.surfaceContainer,
+                border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)),
+                shadowElevation = 4.dp,
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 4.dp, vertical = 6.dp),
+                        .heightIn(min = 64.dp)
+                        .padding(horizontal = 6.dp, vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(2.dp),
                 ) {
+                    val sampleCometState = remember(sampleJobName) {
+                        com.example.browser.ProcessCometRingState.SingleRunning(
+                            jobName = sampleJobName,
+                            progressFraction = 0.64f,
+                            progressPercent = 64,
+                        )
+                    }
                     config.bottomBarIds.forEach { buttonId ->
                         val spec = BrowserActionRegistry.find(buttonId) ?: return@forEach
                         val actionEnum = BrowserActionId.fromId(buttonId)
                         val isSelected = buttonId == selectedButtonId
+                        val tint = if (isSelected) {
+                            MaterialTheme.colorScheme.onPrimary
+                        } else {
+                            MaterialTheme.colorScheme.onSurface
+                        }
                         Surface(
-                            shape = RoundedCornerShape(12.dp),
+                            shape = RoundedCornerShape(22.dp),
                             color = if (isSelected) {
-                                MaterialTheme.colorScheme.primaryContainer
+                                MaterialTheme.colorScheme.primary
                             } else {
-                                MaterialTheme.colorScheme.background
-                            },
-                            border = if (isSelected) {
-                                BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary)
-                            } else {
-                                null
+                                Color.Transparent
                             },
                             modifier = Modifier
-                                .weight(1f)
+                                .weight(if (isSelected) 1.5f else 1f)
                                 .minimumInteractiveComponentSize()
                                 .clickable { onSelectButton(buttonId) }
                                 .testTag("nav_preview_btn_$buttonId"),
                         ) {
-                            Box(
-                                contentAlignment = Alignment.Center,
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.Center,
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(horizontal = 2.dp, vertical = 8.dp),
+                                    .padding(horizontal = 4.dp, vertical = 10.dp),
                             ) {
                                 when (actionEnum) {
                                     BrowserActionId.PROCESS_CENTER -> MiniProcessWidget(
@@ -239,16 +252,34 @@ fun SmartNavigationLivePreviewBar(
                                         displayMode = processWidgetDisplayMode,
                                         animationsEnabled = false,
                                     )
-                                    BrowserActionId.MENU -> TrueSeekrAppIconNavBadge(size = 22.dp)
+                                    BrowserActionId.MENU -> ProcessCometRing(
+                                        state = sampleCometState,
+                                        onSelectedPill = isSelected,
+                                        animationsEnabled = false,
+                                        ringContainerSize = if (isSelected) 30.dp else 36.dp,
+                                        iconSize = 20.dp,
+                                    )
                                     else -> Icon(
                                         imageVector = spec.icon,
                                         contentDescription = stringResource(spec.labelRes),
-                                        tint = if (isSelected) {
-                                            MaterialTheme.colorScheme.primary
-                                        } else {
-                                            MaterialTheme.colorScheme.onSurfaceVariant
+                                        tint = tint,
+                                        modifier = Modifier.size(20.dp),
+                                    )
+                                }
+                                if (isSelected) {
+                                    Spacer(modifier = Modifier.width(4.dp))
+                                    Text(
+                                        text = when (actionEnum) {
+                                            BrowserActionId.MENU -> stringResource(R.string.nav_pill_setting)
+                                            BrowserActionId.HOME -> stringResource(R.string.nav_pill_home)
+                                            BrowserActionId.TABS -> stringResource(R.string.nav_pill_tabs)
+                                            else -> stringResource(spec.labelRes)
                                         },
-                                        modifier = Modifier.size(21.dp),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = MaterialTheme.colorScheme.onPrimary,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
                                     )
                                 }
                             }
@@ -301,7 +332,7 @@ fun SelectedButtonConfigCard(
         ?: stringResource(R.string.nav_action_none)
 
     Surface(
-        shape = RoundedCornerShape(16.dp),
+        shape = RoundedCornerShape(TsRadius.card),
         color = MaterialTheme.colorScheme.surfaceVariant,
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)),
         modifier = Modifier
@@ -320,7 +351,7 @@ fun SelectedButtonConfigCard(
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 Surface(
-                    shape = RoundedCornerShape(12.dp),
+                    shape = RoundedCornerShape(TsRadius.chip),
                     color = MaterialTheme.colorScheme.primaryContainer,
                 ) {
                     Box(modifier = Modifier.padding(10.dp), contentAlignment = Alignment.Center) {
@@ -455,7 +486,7 @@ fun SelectedButtonConfigCard(
                         }
                     }
                     Surface(
-                        shape = RoundedCornerShape(12.dp),
+                        shape = RoundedCornerShape(TsRadius.chip),
                         color = MaterialTheme.colorScheme.background,
                         border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.45f)),
                         modifier = Modifier.fillMaxWidth(),
@@ -523,7 +554,7 @@ fun SelectedButtonConfigCard(
             }
 
             Surface(
-                shape = RoundedCornerShape(12.dp),
+                shape = RoundedCornerShape(TsRadius.chip),
                 color = MaterialTheme.colorScheme.surface,
                 border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.45f)),
                 modifier = Modifier.fillMaxWidth(),
@@ -639,7 +670,7 @@ private fun ActionDropdownSelector(
         Box(modifier = Modifier.fillMaxWidth()) {
             OutlinedButton(
                 onClick = { expanded = true },
-                shape = RoundedCornerShape(12.dp),
+                shape = RoundedCornerShape(TsRadius.chip),
                 modifier = Modifier
                     .fillMaxWidth()
                     .heightIn(min = 48.dp)

@@ -11,6 +11,8 @@ import com.example.browser.ProcessWidgetDisplayMode
 import com.example.browser.SearchEngine
 import com.example.data.prefs.BrowserSettingsState
 import com.example.manga.LibraryDirectoryConfig
+import com.example.ui.theme.ThemeAccentPreset
+import com.example.ui.theme.ThemeMode
 
 /**
  * Security guard enforcing the strict non-export / non-import allowlist rule:
@@ -91,6 +93,9 @@ object BackupSettingsRegistry {
         "globalAdBlockEnabled",
         "popupBlockerEnabled",
         "darkThemeEnabled",
+        "themeModeId",
+        "themeAccentPresetId",
+        "reducedMotionEnabled",
         "mangaLibraryUri",
         "converterOutputUri",
         "excluderMangaUri",
@@ -599,6 +604,33 @@ object BackupSettingsRegistry {
             apply = { state, raw ->
                 val v = raw as? String ?: return@BackupSettingDescriptor state
                 state.copy(duplicateAutoSelectConfigEncoded = v)
+            },
+        ),
+        BackupSettingDescriptor(
+            backupKey = "themeModeId",
+            prefKeyName = "theme_mode",
+            extract = { it.themeMode.id },
+            apply = { state, raw ->
+                val id = raw as? String ?: return@BackupSettingDescriptor state
+                state.copy(themeMode = ThemeMode.fromId(id))
+            },
+        ),
+        BackupSettingDescriptor(
+            backupKey = "themeAccentPresetId",
+            prefKeyName = "theme_accent_preset",
+            extract = { it.themeAccentPreset.id },
+            apply = { state, raw ->
+                val id = raw as? String ?: return@BackupSettingDescriptor state
+                state.copy(themeAccentPreset = ThemeAccentPreset.fromId(id))
+            },
+        ),
+        BackupSettingDescriptor(
+            backupKey = "reducedMotionEnabled",
+            prefKeyName = "reduced_motion_enabled",
+            extract = { it.reducedMotionEnabled },
+            apply = { state, raw ->
+                val v = asBooleanOrNull(raw) ?: return@BackupSettingDescriptor state
+                state.copy(reducedMotionEnabled = v)
             },
         ),
     ) + barHeightDescriptors

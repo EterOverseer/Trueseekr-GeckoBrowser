@@ -1,85 +1,175 @@
 package com.example.ui.theme
 
+import android.animation.ValueAnimator
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Shapes
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.graphics.Color
+import com.example.ui.design.LocalReducedMotion
+import com.example.ui.design.TsRadius
 
-private val TrueSeekrDarkColorScheme = darkColorScheme(
-    primary = BrandPurpleDarkPrimary,
-    onPrimary = Color(0xFF22073B),
-    primaryContainer = BrandPurpleDarkContainer,
-    onPrimaryContainer = BrandPurpleOnDarkContainer,
-    secondary = ShieldEmerald,
-    onSecondary = Color(0xFF042117),
-    secondaryContainer = ShieldEmeraldContainer,
-    onSecondaryContainer = Color(0xFFA7F3D0),
-    tertiary = WarningAmber,
-    onTertiary = Color(0xFF2B1902),
-    tertiaryContainer = WarningAmberContainer,
-    onTertiaryContainer = Color(0xFFFDE68A),
-    background = ObsidianBackground,
-    onBackground = InkLightPrimary,
-    surface = ObsidianSurface,
-    onSurface = InkLightPrimary,
-    surfaceVariant = ObsidianSurfaceElevated,
-    onSurfaceVariant = InkLightSecondary,
-    surfaceContainerLowest = Color(0xFF150D22),
-    surfaceContainerLow = ObsidianSurface,
-    surfaceContainer = ObsidianSurfaceElevated,
-    surfaceContainerHigh = ObsidianSurfaceHigh,
-    surfaceContainerHighest = Color(0xFF392754),
-    outline = ObsidianOutline,
-    outlineVariant = Color(0xFF2F2047),
-    error = DangerRed,
-    onError = Color(0xFF2B070B),
-    errorContainer = DangerRedContainer,
-    onErrorContainer = Color(0xFFFECACA),
+private val TrueSeekrShapes = Shapes(
+    extraSmall = RoundedCornerShape(TsRadius.chip),
+    small = RoundedCornerShape(TsRadius.chip),
+    medium = RoundedCornerShape(TsRadius.card),
+    large = RoundedCornerShape(TsRadius.sheet),
+    extraLarge = RoundedCornerShape(TsRadius.sheet),
 )
 
-private val TrueSeekrLightColorScheme = lightColorScheme(
-    primary = BrandPurpleLightPrimary,
-    onPrimary = Color.White,
-    primaryContainer = BrandPurpleLightContainer,
-    onPrimaryContainer = BrandPurpleOnLightContainer,
-    secondary = Color(0xFF059669),
-    onSecondary = Color.White,
-    secondaryContainer = Color(0xFFD1FAE5),
-    onSecondaryContainer = Color(0xFF064E3B),
-    tertiary = Color(0xFFD97706),
-    onTertiary = Color.White,
-    tertiaryContainer = Color(0xFFFEF3C7),
-    onTertiaryContainer = Color(0xFF78350F),
-    background = LightBackground,
-    onBackground = LightInkPrimary,
-    surface = LightSurface,
-    onSurface = LightInkPrimary,
-    surfaceVariant = LightSurfaceVariant,
-    onSurfaceVariant = LightInkSecondary,
-    surfaceContainerLowest = Color.White,
-    surfaceContainerLow = LightSurface,
-    surfaceContainer = Color(0xFFEEE6FC),
-    surfaceContainerHigh = Color(0xFFE7DCFA),
-    surfaceContainerHighest = Color(0xFFDED0F5),
-    outline = LightOutline,
-    outlineVariant = Color(0xFFE4D8F6),
-    error = Color(0xFFDC2626),
-    onError = Color.White,
-    errorContainer = Color(0xFFFEE2E2),
-    onErrorContainer = Color(0xFF7F1D1D),
-)
+// ─────────────────────────────────────────────────────────────
+// Internal helpers that build a full M3 colour scheme from a
+// (ThemeMode, ThemeAccentPreset) pair.
+// ─────────────────────────────────────────────────────────────
 
+private fun buildDarkScheme(accent: ResolvedAccentColors, bg: Color, surf: Color, surfEl: Color, surfHigh: Color, outline: Color, outlineV: Color) =
+    darkColorScheme(
+        primary                 = accent.primary,
+        onPrimary               = accent.onPrimary,
+        primaryContainer        = accent.primaryContainer,
+        onPrimaryContainer      = accent.onPrimaryContainer,
+        secondary               = TsDarkSuccess,
+        onSecondary             = TsDarkOnSuccess,
+        secondaryContainer      = TsDarkSuccessContainer,
+        onSecondaryContainer    = TsDarkOnSuccessContainer,
+        tertiary                = TsDarkWarning,
+        onTertiary              = TsDarkOnWarning,
+        tertiaryContainer       = TsDarkWarningContainer,
+        onTertiaryContainer     = TsDarkOnWarningContainer,
+        background              = bg,
+        onBackground            = TsDarkOnBackground,
+        surface                 = surf,
+        onSurface               = TsDarkOnBackground,
+        surfaceVariant          = surfEl,
+        onSurfaceVariant        = TsDarkOnSurfaceVariant,
+        surfaceContainerLowest  = bg,
+        surfaceContainerLow     = surf,
+        surfaceContainer        = surfEl,
+        surfaceContainerHigh    = surfHigh,
+        surfaceContainerHighest = Color(0xFF2C373A),
+        outline                 = outline,
+        outlineVariant          = outlineV,
+        error                   = TsDarkError,
+        onError                 = TsDarkOnError,
+        errorContainer          = TsDarkErrorContainer,
+        onErrorContainer        = TsDarkOnErrorContainer,
+    )
+
+private fun buildLightScheme(accent: ResolvedAccentColors) =
+    lightColorScheme(
+        primary                 = accent.primary,
+        onPrimary               = accent.onPrimary,
+        primaryContainer        = accent.primaryContainer,
+        onPrimaryContainer      = accent.onPrimaryContainer,
+        secondary               = TsLightSuccess,
+        onSecondary             = TsLightOnSuccess,
+        secondaryContainer      = TsLightSuccessContainer,
+        onSecondaryContainer    = TsLightOnSuccessContainer,
+        tertiary                = TsLightWarning,
+        onTertiary              = TsLightOnWarning,
+        tertiaryContainer       = TsLightWarningContainer,
+        onTertiaryContainer     = TsLightOnWarningContainer,
+        background              = TsLightBackground,
+        onBackground            = TsLightOnBackground,
+        surface                 = TsLightSurface,
+        onSurface               = TsLightOnBackground,
+        surfaceVariant          = TsLightSurfaceElevated,
+        onSurfaceVariant        = TsLightOnSurfaceVariant,
+        surfaceContainerLowest  = TsLightSurface,
+        surfaceContainerLow     = TsLightSurfaceElevated,
+        surfaceContainer        = TsLightSurfaceHigh,
+        surfaceContainerHigh    = Color(0xFFD6DEDE),
+        surfaceContainerHighest = Color(0xFFCDD5D5),
+        outline                 = TsLightOutline,
+        outlineVariant          = TsLightOutlineVariant,
+        error                   = TsLightError,
+        onError                 = TsLightOnError,
+        errorContainer          = TsLightErrorContainer,
+        onErrorContainer        = TsLightOnErrorContainer,
+    )
+
+// ─────────────────────────────────────────────────────────────
+// Extended-colour provider helpers
+// ─────────────────────────────────────────────────────────────
+
+private fun extendedColors(mode: ThemeMode, accent: ResolvedAccentColors) =
+    TrueSeekrExtendedColors(
+        seekLine            = accent.primary,
+        dockSurface         = when (mode) {
+            ThemeMode.LIGHT  -> TsLightBackground
+            ThemeMode.DARK   -> TsDarkBackground
+            ThemeMode.AMOLED -> TsAmoledBackground
+        },
+        cardBorder          = when (mode) {
+            ThemeMode.LIGHT  -> TsLightOutlineVariant
+            ThemeMode.DARK   -> TsDarkOutlineVariant
+            ThemeMode.AMOLED -> TsAmoledOutlineVariant
+        },
+        success             = if (mode == ThemeMode.LIGHT) TsLightSuccess        else TsDarkSuccess,
+        onSuccess           = if (mode == ThemeMode.LIGHT) TsLightOnSuccess      else TsDarkOnSuccess,
+        successContainer    = if (mode == ThemeMode.LIGHT) TsLightSuccessContainer else TsDarkSuccessContainer,
+        onSuccessContainer  = if (mode == ThemeMode.LIGHT) TsLightOnSuccessContainer else TsDarkOnSuccessContainer,
+        warning             = if (mode == ThemeMode.LIGHT) TsLightWarning        else TsDarkWarning,
+        onWarning           = if (mode == ThemeMode.LIGHT) TsLightOnWarning      else TsDarkOnWarning,
+        warningContainer    = if (mode == ThemeMode.LIGHT) TsLightWarningContainer else TsDarkWarningContainer,
+        onWarningContainer  = if (mode == ThemeMode.LIGHT) TsLightOnWarningContainer else TsDarkOnWarningContainer,
+    )
+
+// ─────────────────────────────────────────────────────────────
+// Public theme composable
+// ─────────────────────────────────────────────────────────────
+
+/**
+ * Root theme composable.
+ *
+ * New call-sites should pass [themeMode] and [accentPreset].
+ *
+ * Existing call-sites using the legacy [darkTheme] Boolean parameter continue to work:
+ * - true  → ThemeMode.DARK  + SEA_GLASS (default)
+ * - false → ThemeMode.LIGHT + SEA_GLASS (default)
+ *
+ * When [themeMode] is supplied it takes precedence over [darkTheme].
+ */
 @Composable
 fun TrueSeekrBrowserTheme(
+    // Legacy parameter — still respected when themeMode is null
     darkTheme: Boolean = true,
+    // New parameters
+    themeMode: ThemeMode? = null,
+    accentPreset: ThemeAccentPreset = ThemeAccentPreset.DEFAULT,
+    reducedMotion: Boolean = false,
     content: @Composable () -> Unit,
 ) {
-    val colorScheme = if (darkTheme) TrueSeekrDarkColorScheme else TrueSeekrLightColorScheme
+    val resolvedMode = themeMode ?: ThemeMode.fromLegacyBool(darkTheme)
+    val accent = accentPreset.resolveColors(resolvedMode)
+    val motionReduced = reducedMotion || !ValueAnimator.areAnimatorsEnabled()
 
-    MaterialTheme(
-        colorScheme = colorScheme,
-        typography = Typography,
-        content = content,
-    )
+    val colorScheme = when (resolvedMode) {
+        ThemeMode.LIGHT  -> buildLightScheme(accent)
+        ThemeMode.DARK   -> buildDarkScheme(
+            accent, TsDarkBackground, TsDarkSurface, TsDarkSurfaceElevated, TsDarkSurfaceHigh,
+            TsDarkOutline, TsDarkOutlineVariant,
+        )
+        ThemeMode.AMOLED -> buildDarkScheme(
+            accent, TsAmoledBackground, TsAmoledSurface, TsAmoledSurfaceElevated, TsAmoledSurfaceHigh,
+            TsAmoledOutline, TsAmoledOutlineVariant,
+        )
+    }
+
+    val extended = extendedColors(resolvedMode, accent)
+
+    CompositionLocalProvider(
+        LocalTrueSeekrColors provides extended,
+        LocalReducedMotion provides motionReduced,
+    ) {
+        MaterialTheme(
+            colorScheme = colorScheme,
+            typography  = Typography,
+            shapes      = TrueSeekrShapes,
+            content     = content,
+        )
+    }
 }

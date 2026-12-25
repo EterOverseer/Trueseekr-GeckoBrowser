@@ -36,7 +36,7 @@ import org.junit.Test
 class SmartNavigationAndProcessCenterUnitTest {
 
     @Test
-    fun `action registry default 6 buttons have short press defaults and ALL long press None`() {
+    fun `action registry default 6 buttons have short press defaults and only MENU long press opens Process Center`() {
         val defaults = BrowserActionRegistry.defaultConfig()
         assertEquals(
             listOf(
@@ -44,7 +44,7 @@ class SmartNavigationAndProcessCenterUnitTest {
                 BrowserActionId.FORWARD.id,
                 BrowserActionId.HOME.id,
                 BrowserActionId.TABS.id,
-                BrowserActionId.PROCESS_CENTER.id,
+                BrowserActionId.MEDIA_PLAYER.id,
                 BrowserActionId.MENU.id,
             ),
             defaults.bottomBarIds,
@@ -55,14 +55,19 @@ class SmartNavigationAndProcessCenterUnitTest {
         assertEquals(BrowserActionId.FORWARD.id, defaults.shortPressActionFor(BrowserActionId.FORWARD.id))
         assertEquals(BrowserActionId.HOME.id, defaults.shortPressActionFor(BrowserActionId.HOME.id))
         assertEquals(BrowserActionId.TABS.id, defaults.shortPressActionFor(BrowserActionId.TABS.id))
-        assertEquals(BrowserActionId.PROCESS_CENTER.id, defaults.shortPressActionFor(BrowserActionId.PROCESS_CENTER.id))
+        assertEquals(BrowserActionId.MEDIA_PLAYER.id, defaults.shortPressActionFor(BrowserActionId.MEDIA_PLAYER.id))
         assertEquals(BrowserActionId.MENU.id, defaults.shortPressActionFor(BrowserActionId.MENU.id))
 
-        // ALL Long Press mappings MUST default to None
+        // MENU long press defaults to PROCESS_CENTER; all other buttons default to NONE
         defaults.bottomBarIds.forEach { buttonId ->
+            val expectedLong = if (buttonId == BrowserActionId.MENU.id) {
+                BrowserActionId.PROCESS_CENTER.id
+            } else {
+                BrowserActionId.NONE.id
+            }
             assertEquals(
-                "Expected default long press for '$buttonId' to be NONE",
-                BrowserActionId.NONE.id,
+                "Expected default long press for '$buttonId' to be '$expectedLong'",
+                expectedLong,
                 defaults.longPressActionFor(buttonId),
             )
         }
@@ -95,12 +100,12 @@ class SmartNavigationAndProcessCenterUnitTest {
     fun `v2 layout encode decode round trip preserves short long press reorder and none`() {
         val manager = BrowserCustomLayoutManager()
         var config = manager.resetToDefaults()
-        // Move PROCESS_CENTER and MENU positions to verify full behavior travels with them
+        // Move MEDIA_PLAYER and MENU positions to verify full behavior travels with them
         config = manager.reorderBottomBar(config, 4, 2)
         config = manager.reorderBottomBar(config, 5, 0)
         config = manager.setShortPressAction(config, BrowserActionId.HOME.id, BrowserActionId.LIBRARY.id)
         config = manager.setLongPressAction(config, BrowserActionId.HOME.id, BrowserActionId.BOOKMARKS.id)
-        config = manager.setLongPressAction(config, BrowserActionId.PROCESS_CENTER.id, BrowserActionId.PROCESS_LOGS.id)
+        config = manager.setLongPressAction(config, BrowserActionId.MEDIA_PLAYER.id, BrowserActionId.PROCESS_LOGS.id)
         config = manager.setLongPressAction(config, BrowserActionId.BACK.id, BrowserActionId.NONE.id)
 
         val encoded = config.encode()
@@ -112,18 +117,19 @@ class SmartNavigationAndProcessCenterUnitTest {
         assertEquals(config, report.config)
         assertEquals(BrowserActionId.LIBRARY.id, report.config.shortPressActionFor(BrowserActionId.HOME.id))
         assertEquals(BrowserActionId.BOOKMARKS.id, report.config.longPressActionFor(BrowserActionId.HOME.id))
-        assertEquals(BrowserActionId.PROCESS_LOGS.id, report.config.longPressActionFor(BrowserActionId.PROCESS_CENTER.id))
+        assertEquals(BrowserActionId.PROCESS_LOGS.id, report.config.longPressActionFor(BrowserActionId.MEDIA_PLAYER.id))
         assertEquals(BrowserActionId.NONE.id, report.config.longPressActionFor(BrowserActionId.BACK.id))
     }
 
     @Test
-    fun `legacy v1 default and 5-button layouts migrate safely to 6-button layout with None long press`() {
+    fun `legacy v1 default and 5-button layouts migrate safely to 6-button layout with MENU long press Process Center`() {
         val legacyDefault = "back,forward,home,save_manga,tabs,menu|bookmarks,history,library,settings"
         val defaultReport = BrowserCustomLayoutConfig.decodeWithReport(legacyDefault)
         assertTrue(defaultReport.migratedFromLegacy)
         assertEquals(BrowserActionRegistry.defaultBottomBarIds, defaultReport.config.bottomBarIds)
         defaultReport.config.bottomBarIds.forEach { id ->
-            assertEquals(BrowserActionId.NONE.id, defaultReport.config.longPressActionFor(id))
+            val expected = if (id == BrowserActionId.MENU.id) BrowserActionId.PROCESS_CENTER.id else BrowserActionId.NONE.id
+            assertEquals(expected, defaultReport.config.longPressActionFor(id))
         }
         assertTrue(defaultReport.warnings.isNotEmpty())
 
@@ -132,7 +138,8 @@ class SmartNavigationAndProcessCenterUnitTest {
         assertTrue(fiveReport.migratedFromLegacy)
         assertEquals(BrowserActionRegistry.defaultBottomBarIds, fiveReport.config.bottomBarIds)
         fiveReport.config.bottomBarIds.forEach { id ->
-            assertEquals(BrowserActionId.NONE.id, fiveReport.config.longPressActionFor(id))
+            val expected = if (id == BrowserActionId.MENU.id) BrowserActionId.PROCESS_CENTER.id else BrowserActionId.NONE.id
+            assertEquals(expected, fiveReport.config.longPressActionFor(id))
         }
 
         val legacyCustom = "forward,back,home,tabs,menu|bookmarks,settings"
@@ -172,7 +179,8 @@ class SmartNavigationAndProcessCenterUnitTest {
         assertEquals(6, readingProfile.layoutConfig.bottomBarIds.size)
         assertTrue(BrowserActionId.LIBRARY.id in readingProfile.layoutConfig.bottomBarIds)
         defaultProfile.layoutConfig.bottomBarIds.forEach {
-            assertEquals(BrowserActionId.NONE.id, defaultProfile.layoutConfig.longPressActionFor(it))
+            val expected = if (it == BrowserActionId.MENU.id) BrowserActionId.PROCESS_CENTER.id else BrowserActionId.NONE.id
+            assertEquals(expected, defaultProfile.layoutConfig.longPressActionFor(it))
         }
         readingProfile.layoutConfig.bottomBarIds.forEach {
             assertEquals(BrowserActionId.NONE.id, readingProfile.layoutConfig.longPressActionFor(it))
@@ -371,7 +379,8 @@ class SmartNavigationAndProcessCenterUnitTest {
         val legacyApplied = legacyParsed.snapshot.settings!!.applyOnto(BrowserSettingsState())
         assertEquals(BrowserActionRegistry.defaultBottomBarIds, legacyApplied.customLayoutConfig.bottomBarIds)
         legacyApplied.customLayoutConfig.bottomBarIds.forEach { id ->
-            assertEquals(BrowserActionId.NONE.id, legacyApplied.customLayoutConfig.longPressActionFor(id))
+            val expected = if (id == BrowserActionId.MENU.id) BrowserActionId.PROCESS_CENTER.id else BrowserActionId.NONE.id
+            assertEquals(expected, legacyApplied.customLayoutConfig.longPressActionFor(id))
         }
         assertEquals(ProcessWidgetDisplayMode.STANDARD, legacyApplied.processWidgetDisplayMode)
         assertTrue(legacyApplied.smartNavHapticsEnabled)

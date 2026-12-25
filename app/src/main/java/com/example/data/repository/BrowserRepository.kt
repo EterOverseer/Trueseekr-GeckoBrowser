@@ -384,6 +384,15 @@ class BrowserRepository(
     suspend fun setDarkThemeEnabled(enabled: Boolean) =
         preferences.setDarkThemeEnabled(enabled)
 
+    suspend fun setThemeMode(mode: com.example.ui.theme.ThemeMode) =
+        preferences.setThemeMode(mode)
+
+    suspend fun setThemeAccentPreset(preset: com.example.ui.theme.ThemeAccentPreset) =
+        preferences.setThemeAccentPreset(preset)
+
+    suspend fun setReducedMotionEnabled(enabled: Boolean) =
+        preferences.setReducedMotionEnabled(enabled)
+
     suspend fun saveReadingProgress(chapterKey: String, lastPageIndex: Int, totalPages: Int) {
         if (chapterKey.isBlank() || totalPages <= 0) return
         readingProgressDao.upsert(
@@ -1045,6 +1054,9 @@ class BrowserRepository(
                 preferences.setMediaMiniControlsEnabled(baseNext.mediaMiniControlsEnabled)
                 preferences.setRefixScanLimitsEncoded(baseNext.refixScanLimitsEncoded)
                 preferences.setDuplicateAutoSelectConfigEncoded(baseNext.duplicateAutoSelectConfigEncoded)
+                preferences.setThemeMode(baseNext.themeMode)
+                preferences.setThemeAccentPreset(baseNext.themeAccentPreset)
+                preferences.setReducedMotionEnabled(baseNext.reducedMotionEnabled)
             } else {
                 val mergedDirs = if (snapshot.directories.isNotEmpty()) {
                     BrowserDataBackupCodec.mergeDirectories(currentDirs, snapshot.directories)

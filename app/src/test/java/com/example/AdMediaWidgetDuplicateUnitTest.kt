@@ -369,25 +369,25 @@ class AdMediaWidgetDuplicateUnitTest {
     }
 
     @Test
-    fun customLayoutKeepsMediaPlayerDisabledByDefaultAndDecouplesDisplayMode() {
+    fun customLayoutIncludesMediaPlayerByDefaultAndDecouplesDisplayMode() {
         val defaultConfig = BrowserCustomLayoutConfig.decode(null)
-        assertFalse(defaultConfig.bottomBarIds.contains(BrowserActionId.MEDIA_PLAYER.id))
+        assertTrue(defaultConfig.bottomBarIds.contains(BrowserActionId.MEDIA_PLAYER.id))
 
         val manager = BrowserCustomLayoutManager()
-        val originalShort = defaultConfig.shortPressActionFor(BrowserActionId.PROCESS_CENTER.id)
-        val originalLong = defaultConfig.longPressActionFor(BrowserActionId.PROCESS_CENTER.id)
+        val originalShort = defaultConfig.shortPressActionFor(BrowserActionId.MEDIA_PLAYER.id)
+        val originalLong = defaultConfig.longPressActionFor(BrowserActionId.MEDIA_PLAYER.id)
 
         val updated = manager.setDisplayMode(
             config = defaultConfig,
-            buttonId = BrowserActionId.PROCESS_CENTER.id,
+            buttonId = BrowserActionId.MEDIA_PLAYER.id,
             mode = NavItemDisplayMode.PROCESS_BAR,
         )
-        assertEquals(NavItemDisplayMode.PROCESS_BAR, updated.displayModeFor(BrowserActionId.PROCESS_CENTER.id))
-        assertEquals(originalShort, updated.shortPressActionFor(BrowserActionId.PROCESS_CENTER.id))
-        assertEquals(originalLong, updated.longPressActionFor(BrowserActionId.PROCESS_CENTER.id))
+        assertEquals(NavItemDisplayMode.PROCESS_BAR, updated.displayModeFor(BrowserActionId.MEDIA_PLAYER.id))
+        assertEquals(originalShort, updated.shortPressActionFor(BrowserActionId.MEDIA_PLAYER.id))
+        assertEquals(originalLong, updated.longPressActionFor(BrowserActionId.MEDIA_PLAYER.id))
 
         val roundTripped = BrowserCustomLayoutConfig.decode(updated.encode())
-        assertEquals(NavItemDisplayMode.PROCESS_BAR, roundTripped.displayModeFor(BrowserActionId.PROCESS_CENTER.id))
+        assertEquals(NavItemDisplayMode.PROCESS_BAR, roundTripped.displayModeFor(BrowserActionId.MEDIA_PLAYER.id))
     }
 
     @Test

@@ -270,12 +270,21 @@ object BrowserActionRegistry {
         BrowserActionId.PROCESS_CENTER.id,
     )
 
-    val defaultBottomBarIds: List<String> = listOf(
+    private val legacyProcessCenterDefaultIds: List<String> = listOf(
         BrowserActionId.BACK.id,
         BrowserActionId.FORWARD.id,
         BrowserActionId.HOME.id,
         BrowserActionId.TABS.id,
         BrowserActionId.PROCESS_CENTER.id,
+        BrowserActionId.MENU.id,
+    )
+
+    val defaultBottomBarIds: List<String> = listOf(
+        BrowserActionId.BACK.id,
+        BrowserActionId.FORWARD.id,
+        BrowserActionId.HOME.id,
+        BrowserActionId.TABS.id,
+        BrowserActionId.MEDIA_PLAYER.id,
         BrowserActionId.MENU.id,
     )
 
@@ -297,7 +306,7 @@ object BrowserActionRegistry {
         BrowserActionId.FORWARD.id to BrowserActionId.FORWARD.id,
         BrowserActionId.HOME.id to BrowserActionId.HOME.id,
         BrowserActionId.TABS.id to BrowserActionId.TABS.id,
-        BrowserActionId.PROCESS_CENTER.id to BrowserActionId.PROCESS_CENTER.id,
+        BrowserActionId.MEDIA_PLAYER.id to BrowserActionId.MEDIA_PLAYER.id,
         BrowserActionId.MENU.id to BrowserActionId.MENU.id,
     )
 
@@ -306,8 +315,8 @@ object BrowserActionRegistry {
         BrowserActionId.FORWARD.id to BrowserActionId.NONE.id,
         BrowserActionId.HOME.id to BrowserActionId.NONE.id,
         BrowserActionId.TABS.id to BrowserActionId.NONE.id,
-        BrowserActionId.PROCESS_CENTER.id to BrowserActionId.NONE.id,
-        BrowserActionId.MENU.id to BrowserActionId.NONE.id,
+        BrowserActionId.MEDIA_PLAYER.id to BrowserActionId.NONE.id,
+        BrowserActionId.MENU.id to BrowserActionId.PROCESS_CENTER.id,
     )
 
     fun find(id: String): BrowserActionSpec? = byId[id]
@@ -331,7 +340,31 @@ object BrowserActionRegistry {
         actions.filter { it.isAvailable && it.supportsLongPress }
 
     fun isLegacyDefaultBottomBar(bottomBarIds: List<String>): Boolean =
-        bottomBarIds == legacyDefaultBottomBarIds || bottomBarIds == legacyFiveButtonDefaultIds
+        bottomBarIds == legacyDefaultBottomBarIds ||
+            bottomBarIds == legacyFiveButtonDefaultIds ||
+            bottomBarIds == legacyProcessCenterDefaultIds
+
+    fun isUntouchedOldV2Default(
+        bottomBarIds: List<String>,
+        shortPressActions: Map<String, String>,
+        longPressActions: Map<String, String>,
+        displayModes: Map<String, NavItemDisplayMode>,
+    ): Boolean {
+        if (bottomBarIds != legacyProcessCenterDefaultIds) return false
+        val shortUnchanged = bottomBarIds.all { id ->
+            val sp = shortPressActions[id] ?: id
+            sp == id
+        } && shortPressActions.keys.all { it in bottomBarIds }
+        val longUnchanged = bottomBarIds.all { id ->
+            val lp = longPressActions[id] ?: BrowserActionId.NONE.id
+            lp == BrowserActionId.NONE.id
+        } && longPressActions.keys.all { it in bottomBarIds }
+        val displayUnchanged = bottomBarIds.all { id ->
+            val dm = displayModes[id] ?: defaultDisplayModeFor(id)
+            dm == defaultDisplayModeFor(id)
+        } && displayModes.keys.all { it in bottomBarIds }
+        return shortUnchanged && longUnchanged && displayUnchanged
+    }
 
     fun defaultConfig(): BrowserCustomLayoutConfig = BrowserCustomLayoutConfig(
         bottomBarIds = defaultBottomBarIds,
@@ -460,13 +493,48 @@ data class BrowserCustomLayoutConfig(
             }
 
             val base = manager.resetToDefaults()
+            val isUntouchedOldV2 = isV2 &&
+                bottom != null &&
+                BrowserActionRegistry.isUntouchedOldV2Default(
+                    bottomBarIds = bottom!!,
+                    shortPressActions = shortMap,
+                    longPressActions = longMap,
+                    displayModes = displayModeMap,
+                )
             val resolvedBottom = when {
                 bottom == null -> base.bottomBarIds
+                isUntouchedOldV2 -> {
+                    warnings += "Old default v2 layout migrated to new Smart Navigation defaults."
+                    base.bottomBarIds
+                }
                 migratedFromLegacy && BrowserActionRegistry.isLegacyDefaultBottomBar(bottom) -> {
                     warnings += "Legacy default bottom bar migrated to 6-button Smart Navigation layout."
                     base.bottomBarIds
                 }
                 else -> bottom
+            }
+            val resolvedShortMap = if (isUntouchedOldV2) {
+                LinkedHashMap(base.shortPressActions)
+            } else {
+                shortMap
+            }
+            val resolvedLongMap = if (isUntouchedOldV2) {
+                LinkedHashMap(base.longPressActions)
+            } else if (migratedFromLegacy && !isV1Keyed) {
+                // Keep legacy unversioned custom buttons with NONE long press on other buttons,
+                // while adopting MENU -> PROCESS_CENTER only when migrating default bottom bar.
+                if (bottom != null && BrowserActionRegistry.isLegacyDefaultBottomBar(bottom)) {
+                    LinkedHashMap(base.longPressActions)
+                } else {
+                    longMap
+                }
+            } else {
+                longMap
+            }
+            val resolvedDisplayModeMap = if (isUntouchedOldV2) {
+                LinkedHashMap()
+            } else {
+                displayModeMap
             }
             val resolvedMenu = menu ?: base.menuIds
 
@@ -482,13 +550,13 @@ data class BrowserCustomLayoutConfig(
                     warnings += "Skipped unavailable menu action: $id"
                 }
             }
-            shortMap.forEach { (btn, act) ->
+            resolvedShortMap.forEach { (btn, act) ->
                 val spec = byId[act]
                 if (spec == null || !spec.isAvailable || !spec.supportsShortPress) {
                     warnings += "Reset invalid short-press action '$act' on button '$btn'."
                 }
             }
-            longMap.forEach { (btn, act) ->
+            resolvedLongMap.forEach { (btn, act) ->
                 val spec = byId[act]
                 if (spec == null || !spec.isAvailable || !spec.supportsLongPress) {
                     warnings += "Reset invalid long-press action '$act' on button '$btn'."
@@ -503,15 +571,15 @@ data class BrowserCustomLayoutConfig(
                 BrowserCustomLayoutConfig(
                     bottomBarIds = resolvedBottom,
                     menuIds = resolvedMenu,
-                    shortPressActions = shortMap,
-                    longPressActions = longMap,
-                    displayModes = displayModeMap,
+                    shortPressActions = resolvedShortMap,
+                    longPressActions = resolvedLongMap,
+                    displayModes = resolvedDisplayModeMap,
                 ),
             )
             return SmartNavDecodeResult(
                 config = sanitized,
                 warnings = warnings,
-                migratedFromLegacy = migratedFromLegacy,
+                migratedFromLegacy = migratedFromLegacy || isUntouchedOldV2,
             )
         }
     }

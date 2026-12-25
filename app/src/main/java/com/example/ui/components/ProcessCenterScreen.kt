@@ -1,7 +1,7 @@
 package com.example.ui.components
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.animation.AnimatedVisibility
+import com.example.ui.design.TsAnimatedVisibility as AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -50,7 +50,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
+import com.example.ui.design.TsLinearProgressIndicator as LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.PrimaryScrollableTabRow
@@ -71,7 +71,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -87,6 +86,8 @@ import com.example.process.ProcessPanelTab
 import com.example.process.ProcessTimestampFormatter
 import com.example.process.ProcessWorkflowStepRecord
 import com.example.process.ProcessWorkflowStepStatus
+import com.example.ui.design.TsRadius
+import com.example.ui.theme.JetBrainsMonoFamily
 
 /**
  * Dedicated full-screen Process Center destination integrated into Browser Bottom Navigation.
@@ -345,7 +346,7 @@ private fun ProcessJobsListSection(
         if (showSchedulerSummary) {
             val policy = state.schedulerPolicy
             Surface(
-                shape = RoundedCornerShape(12.dp),
+                shape = RoundedCornerShape(TsRadius.chip),
                 color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.3f)),
                 modifier = Modifier
@@ -466,7 +467,7 @@ private fun ProcessJobCard(
     val pad = if (compact) 10.dp else 14.dp
 
     Surface(
-        shape = RoundedCornerShape(16.dp),
+        shape = RoundedCornerShape(TsRadius.card),
         color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.72f),
         border = BorderStroke(1.dp, statusColor.copy(alpha = 0.35f)),
         modifier = Modifier
@@ -485,7 +486,7 @@ private fun ProcessJobCard(
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 Surface(
-                    shape = RoundedCornerShape(10.dp),
+                    shape = RoundedCornerShape(TsRadius.chip),
                     color = statusColor.copy(alpha = 0.16f),
                 ) {
                     Box(
@@ -537,7 +538,7 @@ private fun ProcessJobCard(
                 if (fraction != null) {
                     Text(
                         text = "${(fraction * 100f).toInt()}%",
-                        style = MaterialTheme.typography.labelLarge.copy(fontFamily = FontFamily.Monospace),
+                        style = MaterialTheme.typography.labelLarge.copy(fontFamily = JetBrainsMonoFamily),
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.onSurface,
                     )
@@ -561,7 +562,7 @@ private fun ProcessJobCard(
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(6.dp)
-                            .clip(RoundedCornerShape(999.dp)),
+                            .clip(RoundedCornerShape(TsRadius.pill)),
                     )
                 } else {
                     LinearProgressIndicator(
@@ -570,7 +571,7 @@ private fun ProcessJobCard(
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(6.dp)
-                            .clip(RoundedCornerShape(999.dp)),
+                            .clip(RoundedCornerShape(TsRadius.pill)),
                     )
                 }
             }
@@ -593,7 +594,7 @@ private fun ProcessJobCard(
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(
                             text = "${job.processedCount}/${job.totalItems}",
-                            style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
+                            style = MaterialTheme.typography.labelSmall.copy(fontFamily = JetBrainsMonoFamily),
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
@@ -635,13 +636,13 @@ private fun ProcessJobCard(
                         )
                         Text(
                             text = ProcessTimestampFormatter.formatDuration(job.durationMs),
-                            style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
+                            style = MaterialTheme.typography.labelSmall.copy(fontFamily = JetBrainsMonoFamily),
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
                     if (workflowSteps.isNotEmpty()) {
                         Surface(
-                            shape = RoundedCornerShape(10.dp),
+                            shape = RoundedCornerShape(TsRadius.chip),
                             color = MaterialTheme.colorScheme.surface.copy(alpha = 0.72f),
                             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.25f)),
                             modifier = Modifier.fillMaxWidth(),
@@ -691,7 +692,7 @@ private fun ProcessJobCard(
                         Text(
                             text = job.errorMessage,
                             style = MaterialTheme.typography.bodySmall,
-                            color = Color(0xFFFF8A93),
+                            color = MaterialTheme.colorScheme.error,
                         )
                     }
                     Row(

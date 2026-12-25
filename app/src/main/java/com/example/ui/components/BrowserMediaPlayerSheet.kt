@@ -39,7 +39,7 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
+import com.example.ui.design.TsLinearProgressIndicator as LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
@@ -61,6 +61,7 @@ import com.example.R
 import com.example.media.BrowserMediaController
 import com.example.media.BrowserMediaUiState
 import com.example.media.MediaPlaybackStatus
+import com.example.ui.design.TsRadius
 
 /**
  * Integrated Media Player Sheet (Design C) with playback controls, seek, speed selector,
@@ -98,7 +99,7 @@ fun BrowserMediaPlayerSheet(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Surface(
-                    shape = RoundedCornerShape(12.dp),
+                    shape = RoundedCornerShape(TsRadius.chip),
                     color = MaterialTheme.colorScheme.primaryContainer,
                     modifier = Modifier.size(48.dp),
                 ) {
@@ -150,7 +151,7 @@ fun BrowserMediaPlayerSheet(
 
             if (!state.isActive && state.status != MediaPlaybackStatus.ERROR) {
                 Surface(
-                    shape = RoundedCornerShape(12.dp),
+                    shape = RoundedCornerShape(TsRadius.chip),
                     color = MaterialTheme.colorScheme.surfaceVariant,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
@@ -164,7 +165,7 @@ fun BrowserMediaPlayerSheet(
             } else {
                 if (state.status == MediaPlaybackStatus.ERROR) {
                     Surface(
-                        shape = RoundedCornerShape(12.dp),
+                        shape = RoundedCornerShape(TsRadius.chip),
                         color = MaterialTheme.colorScheme.errorContainer,
                         modifier = Modifier.fillMaxWidth(),
                     ) {
@@ -344,7 +345,7 @@ fun BrowserMediaPlayerSheet(
                     itemsIndexed(state.queue, key = { _, item -> item.id }) { idx, item ->
                         val isCurrent = idx == state.currentQueueIndex
                         Surface(
-                            shape = RoundedCornerShape(10.dp),
+                            shape = RoundedCornerShape(TsRadius.chip),
                             color = if (isCurrent) {
                                 MaterialTheme.colorScheme.secondaryContainer
                             } else {

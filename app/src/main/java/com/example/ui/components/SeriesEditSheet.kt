@@ -36,7 +36,7 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
+import com.example.ui.design.TsLinearProgressIndicator as LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -62,6 +62,7 @@ import com.example.manga.SeriesEditUiState
 import com.example.manga.SeriesEditableField
 import com.example.manga.formatBytes
 import com.example.ui.theme.SeriesYellowBorder
+import com.example.ui.design.TsRadius
 
 @Composable
 fun SeriesEditDialog(
@@ -193,7 +194,7 @@ fun SeriesEditDialog(
                         )
                         if (state.seriesField.isDirty) {
                             Surface(
-                                shape = RoundedCornerShape(8.dp),
+                                shape = RoundedCornerShape(TsRadius.chip),
                                 color = SeriesYellowBorder.copy(alpha = 0.16f),
                                 border = BorderStroke(1.dp, SeriesYellowBorder.copy(alpha = 0.7f)),
                             ) {
@@ -257,7 +258,7 @@ private fun SeriesEditFormContent(
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Surface(
-                shape = RoundedCornerShape(12.dp),
+                shape = RoundedCornerShape(TsRadius.chip),
                 color = MaterialTheme.colorScheme.surfaceVariant,
                 modifier = Modifier.fillMaxWidth(),
             ) {
@@ -280,7 +281,7 @@ private fun SeriesEditFormContent(
 
             if (!state.errorMessage.isNullOrBlank()) {
                 Surface(
-                    shape = RoundedCornerShape(10.dp),
+                    shape = RoundedCornerShape(TsRadius.chip),
                     color = MaterialTheme.colorScheme.errorContainer,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
@@ -527,7 +528,7 @@ private fun SeriesEditableTextBox(
             singleLine = singleLine,
             minLines = minLines,
             maxLines = maxLines,
-            shape = RoundedCornerShape(12.dp),
+            shape = RoundedCornerShape(TsRadius.chip),
             modifier = Modifier
                 .fillMaxWidth()
                 .testTag(testTag),
@@ -557,7 +558,7 @@ private fun FieldStatusBadge(
     }
 
     Surface(
-        shape = RoundedCornerShape(6.dp),
+        shape = RoundedCornerShape(TsRadius.chip),
         color = bgColor,
         border = border,
     ) {
@@ -586,7 +587,7 @@ private fun SeriesEditProgressContent(
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         Surface(
-            shape = RoundedCornerShape(14.dp),
+            shape = RoundedCornerShape(TsRadius.button),
             color = MaterialTheme.colorScheme.surfaceVariant,
             modifier = Modifier.fillMaxWidth(),
         ) {
@@ -653,7 +654,7 @@ private fun SeriesEditReportContent(
 ) {
     Column(modifier = modifier.fillMaxWidth()) {
         Surface(
-            shape = RoundedCornerShape(14.dp),
+            shape = RoundedCornerShape(TsRadius.button),
             color = MaterialTheme.colorScheme.surfaceVariant,
             modifier = Modifier
                 .fillMaxWidth()
@@ -702,7 +703,7 @@ private fun SeriesEditReportContent(
                 }
                 items(state.conflictEntries) { entry ->
                     Surface(
-                        shape = RoundedCornerShape(10.dp),
+                        shape = RoundedCornerShape(TsRadius.chip),
                         color = MaterialTheme.colorScheme.surface,
                         modifier = Modifier.fillMaxWidth(),
                     ) {
@@ -748,7 +749,7 @@ private fun SeriesEditReportContent(
                 }
                 items(state.failedEntries) { entry ->
                     Surface(
-                        shape = RoundedCornerShape(10.dp),
+                        shape = RoundedCornerShape(TsRadius.chip),
                         color = MaterialTheme.colorScheme.surface,
                         modifier = Modifier.fillMaxWidth(),
                     ) {
@@ -794,7 +795,7 @@ private fun SeriesEditReportContent(
                 }
                 items(state.updatedEntries) { entry ->
                     Surface(
-                        shape = RoundedCornerShape(10.dp),
+                        shape = RoundedCornerShape(TsRadius.chip),
                         color = MaterialTheme.colorScheme.surface,
                         modifier = Modifier.fillMaxWidth(),
                     ) {

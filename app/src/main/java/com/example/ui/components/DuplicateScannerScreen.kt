@@ -48,7 +48,7 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
+import com.example.ui.design.TsLinearProgressIndicator as LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
@@ -77,6 +77,7 @@ import com.example.manga.DuplicateCategory
 import com.example.manga.DuplicateGroup
 import com.example.manga.DuplicateManagerTab
 import com.example.manga.DuplicateScannerUiState
+import com.example.ui.design.TsRadius
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -203,7 +204,7 @@ fun DuplicateScannerDialog(
                     group.items.forEach { item ->
                         val score = rec?.scores?.get(item.id)
                         Surface(
-                            shape = RoundedCornerShape(10.dp),
+                            shape = RoundedCornerShape(TsRadius.chip),
                             color = MaterialTheme.colorScheme.surfaceVariant,
                             modifier = Modifier.fillMaxWidth(),
                         ) {
@@ -580,7 +581,7 @@ fun DuplicateScannerDialog(
                             val rec = state.recommendations[group.id]
                             val isConfirmed = group.category == DuplicateCategory.CONFIRMED_DUPLICATE
                             Surface(
-                                shape = RoundedCornerShape(14.dp),
+                                shape = RoundedCornerShape(TsRadius.button),
                                 color = MaterialTheme.colorScheme.surfaceVariant,
                                 border = BorderStroke(
                                     1.dp,
@@ -640,7 +641,7 @@ fun DuplicateScannerDialog(
                                         val isManualKeep = item.id in state.manualKeepIds
                                         val itemScore = rec?.scores?.get(item.id)
                                         Surface(
-                                            shape = RoundedCornerShape(10.dp),
+                                            shape = RoundedCornerShape(TsRadius.chip),
                                             color = when {
                                                 checkedDelete -> MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.45f)
                                                 isRecommendedKeep || isManualKeep -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f)

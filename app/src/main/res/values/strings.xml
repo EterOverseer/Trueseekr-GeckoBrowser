@@ -1018,6 +1018,15 @@
     <string name="media_player_background_play">Continue playback in background</string>
     <string name="media_player_mini_controls">Show controls in Mini Player</string>
     <string name="media_player_limitations_note">Platform note: Media playback uses Mozilla GeckoView native MediaSession and HTML5 media. Encrypted DRM (Widevine) and some restricted players depend on site policies and device codec support.</string>
+    <string name="media_player_hide_circle_action">ซ่อนตัวเล่นสื่อ</string>
+    <string name="media_player_circle_cd">Media player: %1$s</string>
+    <string name="media_player_collapse">Collapse media player</string>
+    <string name="media_player_open_sheet">Open full media player</string>
+    <string name="media_player_seek_bar_cd">Seek position</string>
+    <string name="nav_pill_home">Home</string>
+    <string name="nav_pill_tabs">Tabs</string>
+    <string name="nav_pill_setting">Setting</string>
+    <string name="nav_pill_jobs">Jobs</string>
 
     <!-- Patch 2: Modular Navigation Widgets -->
     <string name="nav_display_mode_label">Display Style</string>
