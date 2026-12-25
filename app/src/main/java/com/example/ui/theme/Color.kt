@@ -209,11 +209,11 @@ val AuroraDarkOnContainer          = Color(0xFFBEEBF2)
 // ─────────────────────────────────────────────────────────────
 
 // Old Purple-based Obsidian palette → mapped to new Dark Sea-Glass tokens
-@Deprecated("Use TsDarkBackground", ReplaceWith("TsDarkBackground"))
+@Deprecated("Use TsLightBackground", ReplaceWith("TsLightBackground"))
 val LightBackground          = TsLightBackground
-@Deprecated("Use TsDarkSurface", ReplaceWith("TsDarkSurface"))
+@Deprecated("Use TsLightSurface", ReplaceWith("TsLightSurface"))
 val LightSurface             = TsLightSurface
-@Deprecated("Use TsDarkSurfaceElevated", ReplaceWith("TsDarkSurfaceElevated"))
+@Deprecated("Use TsLightSurfaceElevated", ReplaceWith("TsLightSurfaceElevated"))
 val LightSurfaceElevated     = TsLightSurfaceElevated
 @Deprecated("Use TsLightSurfaceHigh", ReplaceWith("TsLightSurfaceHigh"))
 val LightSurfaceVariant      = TsLightSurfaceHigh

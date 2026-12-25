@@ -39,7 +39,7 @@ import androidx.compose.material3.Checkbox
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
+import com.example.ui.design.TsLinearProgressIndicator as LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
@@ -61,6 +61,7 @@ import com.example.manga.CbzReformatStage
 import com.example.manga.CbzReformatUiState
 import com.example.manga.formatBytes
 import com.example.ui.theme.SeriesYellowBorder
+import com.example.ui.design.TsRadius
 
 @Composable
 fun CbzReformatDialog(
@@ -250,7 +251,7 @@ private fun CbzReformatPreviewContent(
 ) {
     Column(modifier = modifier.fillMaxWidth()) {
         Surface(
-            shape = RoundedCornerShape(12.dp),
+            shape = RoundedCornerShape(TsRadius.chip),
             color = MaterialTheme.colorScheme.surfaceVariant,
             modifier = Modifier
                 .fillMaxWidth()
@@ -412,7 +413,7 @@ private fun CbzReformatPreviewRow(
     }
 
     Surface(
-        shape = RoundedCornerShape(12.dp),
+        shape = RoundedCornerShape(TsRadius.chip),
         color = MaterialTheme.colorScheme.surfaceVariant,
         border = border,
         modifier = Modifier
@@ -441,7 +442,7 @@ private fun CbzReformatPreviewRow(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     Surface(
-                        shape = RoundedCornerShape(6.dp),
+                        shape = RoundedCornerShape(TsRadius.chip),
                         color = if (plan.isMoveToOtherUnmodified) {
                             MaterialTheme.colorScheme.tertiaryContainer
                         } else {
@@ -513,7 +514,7 @@ private fun CbzReformatProgressContent(
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Surface(
-            shape = RoundedCornerShape(14.dp),
+            shape = RoundedCornerShape(TsRadius.button),
             color = MaterialTheme.colorScheme.surfaceVariant,
             modifier = Modifier.fillMaxWidth(),
         ) {
@@ -605,7 +606,7 @@ private fun CbzReformatReportContent(
 ) {
     Column(modifier = modifier.fillMaxWidth()) {
         Surface(
-            shape = RoundedCornerShape(14.dp),
+            shape = RoundedCornerShape(TsRadius.button),
             color = MaterialTheme.colorScheme.surfaceVariant,
             modifier = Modifier
                 .fillMaxWidth()
@@ -666,7 +667,7 @@ private fun CbzReformatReportContent(
                 }
                 items(state.failedEntries) { entry ->
                     Surface(
-                        shape = RoundedCornerShape(10.dp),
+                        shape = RoundedCornerShape(TsRadius.chip),
                         color = MaterialTheme.colorScheme.surface,
                         modifier = Modifier.fillMaxWidth(),
                     ) {
@@ -711,7 +712,7 @@ private fun CbzReformatReportContent(
                 }
                 items(state.skippedEntries) { entry ->
                     Surface(
-                        shape = RoundedCornerShape(10.dp),
+                        shape = RoundedCornerShape(TsRadius.chip),
                         color = MaterialTheme.colorScheme.surface,
                         modifier = Modifier.fillMaxWidth(),
                     ) {
@@ -753,7 +754,7 @@ private fun CbzReformatReportContent(
                 }
                 items(state.movedEntries) { entry ->
                     Surface(
-                        shape = RoundedCornerShape(10.dp),
+                        shape = RoundedCornerShape(TsRadius.chip),
                         color = MaterialTheme.colorScheme.surface,
                         modifier = Modifier.fillMaxWidth(),
                     ) {

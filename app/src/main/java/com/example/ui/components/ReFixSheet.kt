@@ -42,7 +42,7 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
+import com.example.ui.design.TsLinearProgressIndicator as LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
@@ -68,6 +68,7 @@ import com.example.manga.RecursiveScanLimits
 import com.example.manga.ReFixFolderStatus
 import com.example.manga.ReFixStage
 import com.example.manga.ReFixUiState
+import com.example.ui.design.TsRadius
 
 @Composable
 fun ReFixDialog(
@@ -257,7 +258,7 @@ private fun ReFixReadyContent(
             )
 
             Surface(
-                shape = RoundedCornerShape(12.dp),
+                shape = RoundedCornerShape(TsRadius.chip),
                 color = MaterialTheme.colorScheme.surfaceVariant,
                 modifier = Modifier.fillMaxWidth(),
             ) {
@@ -377,7 +378,7 @@ private fun ReFixReadyContent(
         ) {
             items(state.discoveredFolders, key = { it.id }) { folder ->
                 Surface(
-                    shape = RoundedCornerShape(12.dp),
+                    shape = RoundedCornerShape(TsRadius.chip),
                     color = MaterialTheme.colorScheme.surfaceVariant,
                     border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.4f)),
                     modifier = Modifier.fillMaxWidth(),
@@ -429,7 +430,7 @@ private fun ReFixReadyContent(
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 Surface(
-                    shape = RoundedCornerShape(10.dp),
+                    shape = RoundedCornerShape(TsRadius.chip),
                     color = MaterialTheme.colorScheme.surfaceVariant,
                     modifier = Modifier
                         .fillMaxWidth()
@@ -500,7 +501,7 @@ private fun ArchiveSizeLimitSelector(
     }
 
     Surface(
-        shape = RoundedCornerShape(12.dp),
+        shape = RoundedCornerShape(TsRadius.chip),
         color = MaterialTheme.colorScheme.surfaceVariant,
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.35f)),
         modifier = modifier.fillMaxWidth(),
@@ -581,7 +582,7 @@ private fun ReFixProcessingContent(
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Surface(
-            shape = RoundedCornerShape(14.dp),
+            shape = RoundedCornerShape(TsRadius.button),
             color = MaterialTheme.colorScheme.surfaceVariant,
             modifier = Modifier.fillMaxWidth(),
         ) {
@@ -686,7 +687,7 @@ private fun ReFixReportContent(
 ) {
     Column(modifier = modifier.fillMaxWidth()) {
         Surface(
-            shape = RoundedCornerShape(14.dp),
+            shape = RoundedCornerShape(TsRadius.button),
             color = MaterialTheme.colorScheme.surfaceVariant,
             modifier = Modifier
                 .fillMaxWidth()
@@ -824,7 +825,7 @@ private fun ReFixResultRow(res: ReFixFolderResult) {
     }
 
     Surface(
-        shape = RoundedCornerShape(12.dp),
+        shape = RoundedCornerShape(TsRadius.chip),
         color = surfaceColor,
         border = border,
         modifier = Modifier
@@ -919,7 +920,7 @@ private fun ReFixResultRow(res: ReFixFolderResult) {
 
             if (res.hasZeroReadableMedia) {
                 Surface(
-                    shape = RoundedCornerShape(8.dp),
+                    shape = RoundedCornerShape(TsRadius.chip),
                     color = MaterialTheme.colorScheme.error,
                     modifier = Modifier
                         .fillMaxWidth()

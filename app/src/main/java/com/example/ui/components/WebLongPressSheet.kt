@@ -53,6 +53,7 @@ import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.browser.WebLongPressMenuSpec
 import com.example.browser.WebLongPressTarget
+import com.example.ui.design.TsRadius
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -153,7 +154,7 @@ fun WebLongPressSheet(
                 .testTag("web_long_press_sheet"),
         ) {
             Surface(
-                shape = RoundedCornerShape(12.dp),
+                shape = RoundedCornerShape(TsRadius.chip),
                 color = MaterialTheme.colorScheme.surfaceVariant,
                 modifier = Modifier.fillMaxWidth(),
             ) {
@@ -259,7 +260,7 @@ fun WebLongPressSheet(
 
                 if (!linkOptions.limitationNote.isNullOrBlank()) {
                     Surface(
-                        shape = RoundedCornerShape(10.dp),
+                        shape = RoundedCornerShape(TsRadius.chip),
                         color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.65f),
                         modifier = Modifier
                             .fillMaxWidth()
@@ -349,7 +350,7 @@ fun WebLongPressSheet(
 
                 if (!imageOptions.limitationNote.isNullOrBlank()) {
                     Surface(
-                        shape = RoundedCornerShape(10.dp),
+                        shape = RoundedCornerShape(TsRadius.chip),
                         color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.65f),
                         modifier = Modifier
                             .fillMaxWidth()

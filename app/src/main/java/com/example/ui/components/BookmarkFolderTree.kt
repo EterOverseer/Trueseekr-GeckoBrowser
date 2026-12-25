@@ -1,6 +1,6 @@
 package com.example.ui.components
 
-import androidx.compose.animation.AnimatedVisibility
+import com.example.ui.design.TsAnimatedVisibility as AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -60,6 +60,7 @@ import com.example.R
 import com.example.browser.UrlUtils
 import com.example.data.db.BookmarkEntity
 import com.example.data.db.BookmarkFolderEntity
+import com.example.ui.design.TsRadius
 
 /**
  * Pure helper functions for building and filtering hierarchical bookmark folder trees.
@@ -250,7 +251,7 @@ fun BookmarkFolderTree(
                             }
                         },
                         singleLine = true,
-                        shape = RoundedCornerShape(14.dp),
+                        shape = RoundedCornerShape(TsRadius.button),
                         modifier = Modifier
                             .weight(1f)
                             .testTag("bookmark_search_input"),
@@ -258,11 +259,11 @@ fun BookmarkFolderTree(
                 }
                 if (showFolderManagement && onCreateFolder != null) {
                     Surface(
-                        shape = RoundedCornerShape(14.dp),
+                        shape = RoundedCornerShape(TsRadius.button),
                         color = MaterialTheme.colorScheme.primaryContainer,
                         modifier = Modifier
                             .minimumInteractiveComponentSize()
-                            .clip(RoundedCornerShape(14.dp))
+                            .clip(RoundedCornerShape(TsRadius.button))
                             .clickable {
                                 createDialogParentId = BookmarkFolderEntity.SYSTEM_LOCAL_ID
                                 showCreateDialog = true
@@ -287,7 +288,7 @@ fun BookmarkFolderTree(
 
         if (isSearching && filteredBookmarks.isEmpty()) {
             Surface(
-                shape = RoundedCornerShape(14.dp),
+                shape = RoundedCornerShape(TsRadius.button),
                 color = MaterialTheme.colorScheme.surfaceContainerLow,
                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.6f)),
                 modifier = Modifier
@@ -495,7 +496,7 @@ private fun BookmarkFolderBranch(
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         Surface(
-            shape = RoundedCornerShape(14.dp),
+            shape = RoundedCornerShape(TsRadius.button),
             color = if (depth == 0) {
                 MaterialTheme.colorScheme.surfaceContainerLow
             } else {
@@ -511,7 +512,7 @@ private fun BookmarkFolderBranch(
             ),
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(14.dp))
+                .clip(RoundedCornerShape(TsRadius.button))
                 .clickable { onToggleExpand(folder.id) }
                 .testTag("bookmark_folder_row_${folder.id}"),
         ) {
@@ -563,7 +564,7 @@ private fun BookmarkFolderBranch(
                     Spacer(modifier = Modifier.width(6.dp))
                 }
                 Surface(
-                    shape = RoundedCornerShape(999.dp),
+                    shape = RoundedCornerShape(TsRadius.pill),
                     color = MaterialTheme.colorScheme.primaryContainer,
                 ) {
                     Text(
@@ -650,7 +651,7 @@ private fun BookmarkFolderBranch(
 
                 if (directBookmarks.isEmpty() && childFolders.isEmpty() && !isSearching) {
                     Surface(
-                        shape = RoundedCornerShape(12.dp),
+                        shape = RoundedCornerShape(TsRadius.chip),
                         color = MaterialTheme.colorScheme.surface.copy(alpha = 0.7f),
                         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.45f)),
                         modifier = Modifier
@@ -692,12 +693,12 @@ private fun BookmarkTreeItemRow(
     modifier: Modifier = Modifier,
 ) {
     Surface(
-        shape = RoundedCornerShape(12.dp),
+        shape = RoundedCornerShape(TsRadius.chip),
         color = MaterialTheme.colorScheme.surface,
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.6f)),
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
+            .clip(RoundedCornerShape(TsRadius.chip))
             .clickable { onOpenInCurrentTab(bookmark.url) }
             .testTag("bookmark_item_${bookmark.id}"),
     ) {
@@ -821,7 +822,7 @@ fun BookmarkFolderPickerDialog(
                 ordered.forEach { (folder, depth) ->
                     val isCurrent = folder.id == currentFolderId
                     Surface(
-                        shape = RoundedCornerShape(12.dp),
+                        shape = RoundedCornerShape(TsRadius.chip),
                         color = if (isCurrent) {
                             MaterialTheme.colorScheme.primaryContainer
                         } else {
@@ -830,7 +831,7 @@ fun BookmarkFolderPickerDialog(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(start = (depth * 14).dp)
-                            .clip(RoundedCornerShape(12.dp))
+                            .clip(RoundedCornerShape(TsRadius.chip))
                             .clickable {
                                 onSelectFolder(folder.id)
                                 onDismiss()

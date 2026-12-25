@@ -22,7 +22,21 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
+import com.example.ui.theme.TsAmoledBackground
+import com.example.ui.theme.TsAmoledOnBackground
+import com.example.ui.theme.TsAmoledOnSurfaceVariant
+import com.example.ui.theme.TsAmoledOutlineVariant
+import com.example.ui.theme.TsAmoledSurface
+import com.example.ui.theme.TsDarkBackground
+import com.example.ui.theme.TsDarkOnBackground
+import com.example.ui.theme.TsDarkOnSurfaceVariant
+import com.example.ui.theme.TsDarkOutlineVariant
+import com.example.ui.theme.TsDarkSurface
+import com.example.ui.theme.TsLightBackground
+import com.example.ui.theme.TsLightOnBackground
+import com.example.ui.theme.TsLightOnSurfaceVariant
+import com.example.ui.theme.TsLightOutlineVariant
+import com.example.ui.theme.TsLightSurface
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.ui.theme.ThemeAccentPreset
@@ -92,27 +106,29 @@ fun ThemePreviewCard(
 ) {
     val accent = preset.resolveColors(mode)
     val bgColor = when (mode) {
-        ThemeMode.LIGHT  -> Color(0xFFF5F7F7)
-        ThemeMode.DARK   -> Color(0xFF0E1213)
-        ThemeMode.AMOLED -> Color(0xFF000000)
+        ThemeMode.LIGHT  -> TsLightBackground
+        ThemeMode.DARK   -> TsDarkBackground
+        ThemeMode.AMOLED -> TsAmoledBackground
     }
     val surfColor = when (mode) {
-        ThemeMode.LIGHT  -> Color(0xFFFFFFFF)
-        ThemeMode.DARK   -> Color(0xFF151B1C)
-        ThemeMode.AMOLED -> Color(0xFF0B0E0F)
+        ThemeMode.LIGHT  -> TsLightSurface
+        ThemeMode.DARK   -> TsDarkSurface
+        ThemeMode.AMOLED -> TsAmoledSurface
     }
     val onBg = when (mode) {
-        ThemeMode.LIGHT  -> Color(0xFF121818)
-        else             -> Color(0xFFEDF2F2)
+        ThemeMode.LIGHT  -> TsLightOnBackground
+        ThemeMode.DARK   -> TsDarkOnBackground
+        ThemeMode.AMOLED -> TsAmoledOnBackground
     }
     val onSurfVar = when (mode) {
-        ThemeMode.LIGHT  -> Color(0xFF4A5656)
-        else             -> Color(0xFF9BA8A8)
+        ThemeMode.LIGHT  -> TsLightOnSurfaceVariant
+        ThemeMode.DARK   -> TsDarkOnSurfaceVariant
+        ThemeMode.AMOLED -> TsAmoledOnSurfaceVariant
     }
     val outlineV = when (mode) {
-        ThemeMode.LIGHT  -> Color(0xFFDCE3E3)
-        ThemeMode.DARK   -> Color(0xFF222B2D)
-        ThemeMode.AMOLED -> Color(0xFF1B2123)
+        ThemeMode.LIGHT  -> TsLightOutlineVariant
+        ThemeMode.DARK   -> TsDarkOutlineVariant
+        ThemeMode.AMOLED -> TsAmoledOutlineVariant
     }
 
     Surface(

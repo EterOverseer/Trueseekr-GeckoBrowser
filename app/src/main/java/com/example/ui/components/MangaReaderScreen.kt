@@ -4,7 +4,7 @@ import android.app.Activity
 import android.graphics.BitmapFactory
 import android.util.LruCache
 import androidx.activity.compose.BackHandler
-import androidx.compose.animation.AnimatedVisibility
+import com.example.ui.design.TsAnimatedVisibility as AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.Image
@@ -45,7 +45,7 @@ import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.SwapHoriz
 import androidx.compose.material.icons.rounded.ViewDay
 import androidx.compose.material3.Button
-import androidx.compose.material3.CircularProgressIndicator
+import com.example.ui.design.TsCircularProgressIndicator as CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -91,6 +91,8 @@ import com.example.manga.CbzChapterItem
 import com.example.manga.MangaReaderUiState
 import com.example.manga.ReaderMode
 import com.example.manga.ReaderPageItem
+import com.example.ui.design.LocalReducedMotion
+import com.example.ui.design.TsRadius
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
@@ -113,6 +115,7 @@ fun MangaReaderScreen(
     }
 
     val view = LocalView.current
+    val reducedMotion = LocalReducedMotion.current
     val showHud = !state.isFullscreen
 
     // Sync system bars with fullscreen state and always restore on exit
@@ -281,7 +284,10 @@ fun MangaReaderScreen(
                                             } else {
                                                 (pagerState.currentPage - 1).coerceAtLeast(0)
                                             }
-                                            scope.launch { pagerState.animateScrollToPage(targetPage) }
+                                            scope.launch {
+                                                if (reducedMotion) pagerState.scrollToPage(targetPage)
+                                                else pagerState.animateScrollToPage(targetPage)
+                                            }
                                             return@detectTapGestures
                                         } else if (xFrac > 0.75f) {
                                             val targetPage = if (state.rightToLeft) {
@@ -289,7 +295,10 @@ fun MangaReaderScreen(
                                             } else {
                                                 (pagerState.currentPage + 1).coerceAtMost(pages.size)
                                             }
-                                            scope.launch { pagerState.animateScrollToPage(targetPage) }
+                                            scope.launch {
+                                                if (reducedMotion) pagerState.scrollToPage(targetPage)
+                                                else pagerState.animateScrollToPage(targetPage)
+                                            }
                                             return@detectTapGestures
                                         }
                                     }
@@ -406,7 +415,7 @@ fun MangaReaderScreen(
                 if (state.isFullscreen) {
                     Surface(
                         color = Color.Black.copy(alpha = 0.6f),
-                        shape = RoundedCornerShape(999.dp),
+                        shape = RoundedCornerShape(TsRadius.pill),
                         modifier = Modifier
                             .align(Alignment.BottomEnd)
                             .padding(12.dp),
@@ -661,7 +670,7 @@ private fun ReaderPageBitmapImage(
         )
     } else {
         Box(
-            modifier = modifier.background(Color(0xFF141418)),
+            modifier = modifier.background(MaterialTheme.colorScheme.background),
             contentAlignment = Alignment.Center,
         ) {
             CircularProgressIndicator(modifier = Modifier.size(28.dp), strokeWidth = 2.dp)
@@ -677,7 +686,7 @@ private fun EndOfChapterFooterCard(
     modifier: Modifier = Modifier,
 ) {
     Surface(
-        shape = RoundedCornerShape(16.dp),
+        shape = RoundedCornerShape(TsRadius.card),
         color = MaterialTheme.colorScheme.surfaceVariant,
         modifier = modifier,
     ) {

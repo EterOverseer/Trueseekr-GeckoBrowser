@@ -72,6 +72,7 @@ import com.example.R
 import com.example.browser.UrlUtils
 import com.example.data.db.BookmarkEntity
 import com.example.data.db.BookmarkFolderEntity
+import com.example.ui.design.TsRadius
 
 @Composable
 fun StartPage(
@@ -160,7 +161,7 @@ fun StartPage(
 
             // Live AdBlock status badge reflecting actual protection state
             Surface(
-                shape = RoundedCornerShape(999.dp),
+                shape = RoundedCornerShape(TsRadius.pill),
                 color = if (isProtectionActive) {
                     MaterialTheme.colorScheme.secondary.copy(alpha = 0.14f)
                 } else {
@@ -218,7 +219,7 @@ fun StartPage(
 
             // Capsule Search / URL Bar with clear button and purple gradient submit button
             Surface(
-                shape = RoundedCornerShape(999.dp),
+                shape = RoundedCornerShape(TsRadius.pill),
                 color = MaterialTheme.colorScheme.surfaceContainerLowest,
                 border = BorderStroke(
                     width = if (isSearchFocused) 1.5.dp else 1.dp,
@@ -306,7 +307,7 @@ fun StartPage(
                         modifier = Modifier
                             .minimumInteractiveComponentSize()
                             .heightIn(min = 48.dp)
-                            .clip(RoundedCornerShape(999.dp))
+                            .clip(RoundedCornerShape(TsRadius.pill))
                             .background(MaterialTheme.colorScheme.primary)
                             .clickable {
                                 if (query.isNotBlank()) {
@@ -441,12 +442,12 @@ private fun HomeActionCard(
 ) {
     val primaryAccent = MaterialTheme.colorScheme.primary
     Surface(
-        shape = RoundedCornerShape(18.dp),
+        shape = RoundedCornerShape(TsRadius.card),
         color = MaterialTheme.colorScheme.surface,
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.85f)),
         modifier = modifier
             .heightIn(min = 108.dp)
-            .clip(RoundedCornerShape(18.dp))
+            .clip(RoundedCornerShape(TsRadius.card))
             .clickable(onClick = onClick)
             .testTag(testTag),
     ) {
@@ -458,7 +459,7 @@ private fun HomeActionCard(
             verticalArrangement = Arrangement.Center,
         ) {
             Surface(
-                shape = RoundedCornerShape(14.dp),
+                shape = RoundedCornerShape(TsRadius.button),
                 color = MaterialTheme.colorScheme.primaryContainer,
                 modifier = Modifier.size(42.dp),
             ) {

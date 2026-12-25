@@ -292,7 +292,8 @@ class BrowserLayoutAndTabsUnitTest {
         val defaults = BrowserBarDesignConfig.defaultConfig()
         assertEquals(48, defaults.heightFor(BrowserBarBlock.TAB_STRIP))
         assertEquals(54, defaults.heightFor(BrowserBarBlock.ADDRESS_BAR))
-        assertEquals(52, defaults.heightFor(BrowserBarBlock.BUTTON_BAR))
+        // Design spec updated default from 52 → 60 for new users / Reset to Default
+        assertEquals(60, defaults.heightFor(BrowserBarBlock.BUTTON_BAR))
 
         // Adjust each bar independently
         val custom = defaults

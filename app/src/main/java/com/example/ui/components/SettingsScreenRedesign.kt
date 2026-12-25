@@ -3,7 +3,7 @@ package com.example.ui.components
 import android.content.Context
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.AnimatedVisibility
+import com.example.ui.design.TsAnimatedVisibility as AnimatedVisibility
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
@@ -68,12 +68,12 @@ import androidx.compose.material.icons.rounded.WarningAmber
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.CircularProgressIndicator
+import com.example.ui.design.TsCircularProgressIndicator as CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
+import com.example.ui.design.TsLinearProgressIndicator as LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -131,6 +131,9 @@ import com.example.manga.formatBytes
 import com.example.ui.theme.ThemeAccentPreset
 import com.example.ui.theme.ThemeMode
 import com.example.ui.theme.resolveColors
+import com.example.ui.design.ThemePreviewCard
+import com.example.ui.design.TsCard
+import com.example.ui.design.TsRadius
 import io.github.edsuns.adfilter.DownloadState
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -799,7 +802,7 @@ private fun StatusTile(
     modifier: Modifier = Modifier,
 ) {
     Surface(
-        shape = RoundedCornerShape(14.dp),
+        shape = RoundedCornerShape(TsRadius.button),
         color = palette.cardElevated,
         border = BorderStroke(1.dp, palette.border),
         modifier = modifier
@@ -860,7 +863,7 @@ private fun SettingsCategoryCard(
             Box(
                 modifier = Modifier
                     .size(44.dp)
-                    .clip(RoundedCornerShape(14.dp))
+                    .clip(RoundedCornerShape(TsRadius.button))
                     .background(iconTint.copy(alpha = 0.14f)),
                 contentAlignment = Alignment.Center,
             ) {
@@ -917,20 +920,13 @@ private fun SettingsCardContainer(
     modifier: Modifier = Modifier,
     content: @Composable () -> Unit,
 ) {
-    Surface(
-        shape = RoundedCornerShape(SettingsCardRadius),
-        color = palette.card,
-        border = BorderStroke(1.dp, borderColor),
+    TsCard(
         modifier = modifier.fillMaxWidth(),
+        padding = PaddingValues(16.dp),
+        surfaceColor = palette.card,
+        borderColor = borderColor,
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            content()
-        }
+        content()
     }
 }
 
@@ -948,7 +944,7 @@ private fun SettingsStyledSwitchRow(
         modifier = Modifier
             .fillMaxWidth()
             .heightIn(min = 52.dp)
-            .clip(RoundedCornerShape(14.dp))
+            .clip(RoundedCornerShape(TsRadius.button))
             .clickable { onCheckedChange(!checked) }
             .padding(vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -1022,7 +1018,7 @@ private fun SettingsGeneralSection(
             onValueChange = onHomepageTextChange,
             placeholder = { Text(stringResource(R.string.settings_homepage_hint), color = palette.textSecondary) },
             singleLine = true,
-            shape = RoundedCornerShape(14.dp),
+            shape = RoundedCornerShape(TsRadius.button),
             colors = OutlinedTextFieldDefaults.colors(
                 focusedContainerColor = palette.cardElevated,
                 unfocusedContainerColor = palette.cardElevated,
@@ -1041,7 +1037,7 @@ private fun SettingsGeneralSection(
                 containerColor = palette.accent,
                 contentColor = palette.onAccent,
             ),
-            shape = RoundedCornerShape(14.dp),
+            shape = RoundedCornerShape(TsRadius.button),
             modifier = Modifier
                 .fillMaxWidth()
                 .heightIn(min = 48.dp)
@@ -1065,7 +1061,7 @@ private fun SettingsGeneralSection(
         SearchEngine.entries.forEach { engine ->
             val selected = settings.searchEngine == engine
             Surface(
-                shape = RoundedCornerShape(14.dp),
+                shape = RoundedCornerShape(TsRadius.button),
                 color = if (selected) palette.accent.copy(alpha = 0.14f) else palette.cardElevated,
                 border = BorderStroke(1.dp, if (selected) palette.accent else palette.border),
                 modifier = Modifier
@@ -1129,7 +1125,7 @@ private fun SettingsGeneralSection(
                 }
                 val selected = settings.themeMode == mode
                 Surface(
-                    shape = RoundedCornerShape(14.dp),
+                    shape = RoundedCornerShape(TsRadius.button),
                     color = if (selected) palette.accent.copy(alpha = 0.16f) else palette.cardElevated,
                     border = BorderStroke(1.dp, if (selected) palette.accent else palette.border),
                     modifier = Modifier
@@ -1170,7 +1166,7 @@ private fun SettingsGeneralSection(
                 val selected = settings.themeAccentPreset == preset
                 val borderColor = if (selected) accent.primary else accent.primary.copy(alpha = 0.35f)
                 Surface(
-                    shape = RoundedCornerShape(12.dp),
+                    shape = RoundedCornerShape(TsRadius.chip),
                     color = if (selected) accent.primaryContainer else palette.cardElevated,
                     border = BorderStroke(if (selected) 2.dp else 1.dp, borderColor),
                     modifier = Modifier
@@ -1203,6 +1199,19 @@ private fun SettingsGeneralSection(
                 }
             }
         }
+    }
+
+    SettingsCardContainer(palette) {
+        Text(
+            text = "Theme preview",
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
+            color = palette.textPrimary,
+        )
+        ThemePreviewCard(
+            preset = settings.themeAccentPreset,
+            mode = settings.themeMode,
+        )
     }
 
     // ── Reduced Motion toggle ──
@@ -1258,7 +1267,7 @@ private fun SettingsAppearanceSection(
                     stringResource(R.string.settings_menu_style_list)
                 }
                 Surface(
-                    shape = RoundedCornerShape(14.dp),
+                    shape = RoundedCornerShape(TsRadius.button),
                     color = if (selected) palette.accent.copy(alpha = 0.16f) else palette.cardElevated,
                     border = BorderStroke(1.dp, if (selected) palette.accent else palette.border),
                     modifier = Modifier
@@ -1308,7 +1317,7 @@ private fun SettingsAppearanceSection(
                     MenuAnimationSpeed.FAST -> stringResource(R.string.settings_menu_animation_fast)
                 }
                 Surface(
-                    shape = RoundedCornerShape(12.dp),
+                    shape = RoundedCornerShape(TsRadius.chip),
                     color = if (selected && settings.menuAnimationEnabled) {
                         palette.accent.copy(alpha = 0.16f)
                     } else {
@@ -1417,7 +1426,7 @@ private fun SettingsAppearanceSection(
             listOf(30, 90, 180, 365).forEach { days ->
                 val selected = settings.processCenterLogRetentionDays == days
                 Surface(
-                    shape = RoundedCornerShape(12.dp),
+                    shape = RoundedCornerShape(TsRadius.chip),
                     color = if (selected) palette.accent.copy(alpha = 0.16f) else palette.cardElevated,
                     border = BorderStroke(1.dp, if (selected) palette.accent else palette.border),
                     modifier = Modifier
@@ -1438,7 +1447,7 @@ private fun SettingsAppearanceSection(
             }
         }
         Surface(
-            shape = RoundedCornerShape(14.dp),
+            shape = RoundedCornerShape(TsRadius.button),
             color = palette.accent.copy(alpha = 0.14f),
             border = BorderStroke(1.dp, palette.accent.copy(alpha = 0.45f)),
             modifier = Modifier
@@ -1485,7 +1494,7 @@ private fun SettingsLinkCard(
             Box(
                 modifier = Modifier
                     .size(40.dp)
-                    .clip(RoundedCornerShape(12.dp))
+                    .clip(RoundedCornerShape(TsRadius.chip))
                     .background(palette.accent.copy(alpha = 0.14f)),
                 contentAlignment = Alignment.Center,
             ) {
@@ -1633,7 +1642,7 @@ private fun SettingsPrivacySection(
                             onClick = onUpdateAllFilters,
                             enabled = adFilterState.isLibraryInitialized && !adFilterState.isUpdatingAny,
                             border = BorderStroke(1.dp, palette.accent),
-                            shape = RoundedCornerShape(12.dp),
+                            shape = RoundedCornerShape(TsRadius.chip),
                             modifier = Modifier
                                 .heightIn(min = 48.dp)
                                 .testTag("settings_adblock_update_all"),
@@ -1659,7 +1668,7 @@ private fun SettingsPrivacySection(
                         settings.globalAdBlockEnabled
                     ) {
                         Surface(
-                            shape = RoundedCornerShape(12.dp),
+                            shape = RoundedCornerShape(TsRadius.chip),
                             color = palette.cardElevated,
                             border = BorderStroke(1.dp, palette.accent.copy(alpha = 0.4f)),
                             modifier = Modifier.fillMaxWidth(),
@@ -1690,7 +1699,7 @@ private fun SettingsPrivacySection(
                         label = { Text(stringResource(R.string.settings_adblock_add_url_label)) },
                         placeholder = { Text(stringResource(R.string.settings_adblock_add_url_hint)) },
                         singleLine = true,
-                        shape = RoundedCornerShape(14.dp),
+                        shape = RoundedCornerShape(TsRadius.button),
                         colors = OutlinedTextFieldDefaults.colors(
                             focusedContainerColor = palette.cardElevated,
                             unfocusedContainerColor = palette.cardElevated,
@@ -1710,7 +1719,7 @@ private fun SettingsPrivacySection(
                             }
                         },
                         enabled = customFilterUrl.isNotBlank() && adFilterState.isLibraryInitialized,
-                        shape = RoundedCornerShape(14.dp),
+                        shape = RoundedCornerShape(TsRadius.button),
                         modifier = Modifier
                             .fillMaxWidth()
                             .heightIn(min = 48.dp)
@@ -1733,7 +1742,7 @@ private fun SettingsPrivacySection(
             )
             customBlockRules.forEach { rule ->
                 Surface(
-                    shape = RoundedCornerShape(14.dp),
+                    shape = RoundedCornerShape(TsRadius.button),
                     color = palette.cardElevated,
                     modifier = Modifier
                         .fillMaxWidth()
@@ -1958,7 +1967,7 @@ private fun RedesignedFilterCard(
         (item.downloadState == DownloadState.FAILED || item.downloadState == DownloadState.CANCELLED || !item.hasDownloaded)
 
     Surface(
-        shape = RoundedCornerShape(14.dp),
+        shape = RoundedCornerShape(TsRadius.button),
         color = palette.cardElevated,
         border = BorderStroke(1.dp, palette.border),
         modifier = Modifier
@@ -2178,7 +2187,7 @@ private fun RedesignedSystemDirCard(
             OutlinedButton(
                 onClick = onChooseClick,
                 border = BorderStroke(1.dp, palette.accent),
-                shape = RoundedCornerShape(12.dp),
+                shape = RoundedCornerShape(TsRadius.chip),
                 modifier = Modifier
                     .heightIn(min = 48.dp)
                     .testTag(buttonTestTag),
@@ -2243,7 +2252,7 @@ private fun SettingsDataSection(
                 containerColor = palette.accent,
                 contentColor = palette.onAccent,
             ),
-            shape = RoundedCornerShape(14.dp),
+            shape = RoundedCornerShape(TsRadius.button),
             modifier = Modifier
                 .fillMaxWidth()
                 .heightIn(min = 48.dp)
@@ -2328,7 +2337,7 @@ private fun CleanupRowButton(
     onClick: () -> Unit,
 ) {
     Surface(
-        shape = RoundedCornerShape(14.dp),
+        shape = RoundedCornerShape(TsRadius.button),
         color = palette.cardElevated,
         border = BorderStroke(1.dp, palette.border),
         modifier = Modifier
@@ -2370,7 +2379,7 @@ private fun HoldToClearAllButton(
         modifier = Modifier
             .fillMaxWidth()
             .heightIn(min = 54.dp)
-            .clip(RoundedCornerShape(16.dp))
+            .clip(RoundedCornerShape(TsRadius.card))
             .background(palette.red.copy(alpha = 0.14f))
             .semantics {
                 role = Role.Button
@@ -2423,7 +2432,7 @@ private fun HoldToClearAllButton(
         Surface(
             color = Color.Transparent,
             border = BorderStroke(1.dp, palette.red.copy(alpha = 0.7f)),
-            shape = RoundedCornerShape(16.dp),
+            shape = RoundedCornerShape(TsRadius.card),
             modifier = Modifier.fillMaxWidth().heightIn(min = 54.dp),
         ) {
             Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp)) {

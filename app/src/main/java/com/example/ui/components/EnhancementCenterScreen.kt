@@ -43,7 +43,7 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
+import com.example.ui.design.TsLinearProgressIndicator as LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Slider
@@ -80,10 +80,7 @@ import com.example.manga.enhancer.ModelCompatibilityStatus
 import com.example.manga.enhancer.ModelDownloadStatus
 import com.example.manga.enhancer.ModelListItemState
 import com.example.manga.formatBytes
-import com.example.ui.theme.EnhancerPurple
-import com.example.ui.theme.EnhancerPurpleContainer
-import com.example.ui.theme.EnhancerPurpleLight
-import com.example.ui.theme.EnhancerVerificationBlue
+import com.example.ui.design.TsRadius
 
 /**
  * Full-screen Enhancement Center integrated with TrueSeekr Browser's Global Process Center,
@@ -153,7 +150,7 @@ fun EnhancementCenterScreen(
                     Icon(
                         imageVector = Icons.Rounded.AutoAwesome,
                         contentDescription = null,
-                        tint = EnhancerPurple,
+                        tint = MaterialTheme.colorScheme.primary,
                         modifier = Modifier.size(22.dp),
                     )
                     Spacer(modifier = Modifier.width(8.dp))
@@ -180,7 +177,7 @@ fun EnhancementCenterScreen(
                     ) {
                         Text(
                             text = stringResource(R.string.enhancer_open_process_center),
-                            color = EnhancerPurpleLight,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer,
                         )
                     }
                 }
@@ -195,9 +192,9 @@ fun EnhancementCenterScreen(
                     state.statusMessage?.let { msg ->
                         item(key = "status_banner") {
                             Surface(
-                                shape = RoundedCornerShape(14.dp),
-                                color = EnhancerPurpleContainer,
-                                border = BorderStroke(1.dp, EnhancerPurple.copy(alpha = 0.55f)),
+                                shape = RoundedCornerShape(TsRadius.button),
+                                color = MaterialTheme.colorScheme.primaryContainer,
+                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.55f)),
                                 modifier = Modifier.fillMaxWidth(),
                             ) {
                                 Row(
@@ -214,7 +211,7 @@ fun EnhancementCenterScreen(
                                         onClick = onDismissStatusMessage,
                                         modifier = Modifier.minimumInteractiveComponentSize(),
                                     ) {
-                                        Text("OK", color = EnhancerPurpleLight)
+                                        Text("OK", color = MaterialTheme.colorScheme.onPrimaryContainer)
                                     }
                                 }
                             }
@@ -225,9 +222,9 @@ fun EnhancementCenterScreen(
                     if (state.isEnhancing) {
                         item(key = "active_job") {
                             Surface(
-                                shape = RoundedCornerShape(18.dp),
-                                color = EnhancerPurpleContainer,
-                                border = BorderStroke(1.dp, EnhancerPurple),
+                                shape = RoundedCornerShape(TsRadius.card),
+                                color = MaterialTheme.colorScheme.primaryContainer,
+                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary),
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .testTag("enhancer_active_progress_card"),
@@ -240,14 +237,14 @@ fun EnhancementCenterScreen(
                                         Icon(
                                             imageVector = Icons.Rounded.AutoAwesome,
                                             contentDescription = null,
-                                            tint = EnhancerPurpleLight,
+                                            tint = MaterialTheme.colorScheme.onPrimaryContainer,
                                             modifier = Modifier.size(18.dp),
                                         )
                                         Spacer(modifier = Modifier.width(8.dp))
                                         Text(
                                             text = state.activeStageText.ifBlank { "Enhancing CBZ…" },
                                             style = MaterialTheme.typography.titleSmall,
-                                            color = EnhancerPurpleLight,
+                                            color = MaterialTheme.colorScheme.onPrimaryContainer,
                                             modifier = Modifier.weight(1f),
                                         )
                                         if (state.queuedCount > 0) {
@@ -264,12 +261,12 @@ fun EnhancementCenterScreen(
                                                 (state.activeJobProgressCompleted.toFloat() /
                                                     state.activeJobProgressTotal.toFloat()).coerceIn(0f, 1f)
                                             },
-                                            color = EnhancerPurple,
+                                            color = MaterialTheme.colorScheme.primary,
                                             modifier = Modifier.fillMaxWidth(),
                                         )
                                     } else {
                                         LinearProgressIndicator(
-                                            color = EnhancerPurple,
+                                            color = MaterialTheme.colorScheme.primary,
                                             modifier = Modifier.fillMaxWidth(),
                                         )
                                     }
@@ -289,9 +286,9 @@ fun EnhancementCenterScreen(
                             val totalBytes = state.selectedChapters.sumOf { it.sizeBytes }
                             val preflight = state.storagePreflight
                             Surface(
-                                shape = RoundedCornerShape(20.dp),
+                                shape = RoundedCornerShape(TsRadius.cardLarge),
                                 color = MaterialTheme.colorScheme.surface,
-                                border = BorderStroke(1.dp, EnhancerPurple.copy(alpha = 0.5f)),
+                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.5f)),
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .testTag("enhancer_selected_chapters_card"),
@@ -327,8 +324,8 @@ fun EnhancementCenterScreen(
                                     Button(
                                         onClick = onStartEnhancement,
                                         enabled = (preflight?.sufficient != false) && engineAvail.available,
-                                        colors = ButtonDefaults.buttonColors(containerColor = EnhancerPurple),
-                                        shape = RoundedCornerShape(14.dp),
+                                        colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
+                                        shape = RoundedCornerShape(TsRadius.button),
                                         modifier = Modifier
                                             .fillMaxWidth()
                                             .heightIn(min = 48.dp)
@@ -408,13 +405,13 @@ fun EnhancementCenterScreen(
                             )
                             if (state.awaitingApprovalCount > 0) {
                                 Surface(
-                                    shape = RoundedCornerShape(999.dp),
-                                    color = EnhancerVerificationBlue.copy(alpha = 0.18f),
+                                    shape = RoundedCornerShape(TsRadius.pill),
+                                    color = MaterialTheme.colorScheme.primary.copy(alpha = 0.18f),
                                 ) {
                                     Text(
                                         text = "${state.awaitingApprovalCount} awaiting approval",
                                         style = MaterialTheme.typography.labelSmall,
-                                        color = EnhancerVerificationBlue,
+                                        color = MaterialTheme.colorScheme.primary,
                                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
                                     )
                                 }
@@ -425,7 +422,7 @@ fun EnhancementCenterScreen(
                     if (state.candidates.isEmpty()) {
                         item(key = "candidates_empty") {
                             Surface(
-                                shape = RoundedCornerShape(16.dp),
+                                shape = RoundedCornerShape(TsRadius.card),
                                 color = MaterialTheme.colorScheme.surface,
                                 modifier = Modifier.fillMaxWidth(),
                             ) {
@@ -482,7 +479,7 @@ fun EnhancementCenterScreen(
                         pendingReplaceCandidate = null
                         onApproveReplace(target)
                     },
-                    colors = ButtonDefaults.buttonColors(containerColor = EnhancerPurple),
+                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
                     modifier = Modifier
                         .minimumInteractiveComponentSize()
                         .testTag("enhancer_replace_confirm_button"),
@@ -510,7 +507,7 @@ private fun CapabilitiesCard(
     onRefresh: () -> Unit,
 ) {
     Surface(
-        shape = RoundedCornerShape(20.dp),
+        shape = RoundedCornerShape(TsRadius.cardLarge),
         color = MaterialTheme.colorScheme.surface,
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.35f)),
         modifier = Modifier
@@ -525,7 +522,7 @@ private fun CapabilitiesCard(
                 Icon(
                     imageVector = Icons.Rounded.Memory,
                     contentDescription = null,
-                    tint = EnhancerPurple,
+                    tint = MaterialTheme.colorScheme.primary,
                     modifier = Modifier.size(20.dp),
                 )
                 Spacer(modifier = Modifier.width(8.dp))
@@ -587,7 +584,7 @@ private fun CapabilitiesCard(
                         Icon(
                             imageVector = Icons.Rounded.WarningAmber,
                             contentDescription = null,
-                            tint = Color(0xFFFFC107),
+                            tint = MaterialTheme.colorScheme.tertiary,
                             modifier = Modifier.size(16.dp).padding(top = 2.dp),
                         )
                         Spacer(modifier = Modifier.width(6.dp))
@@ -615,7 +612,7 @@ private fun PresetsAndSettingsCard(
         EnhancementEngineRegistry.adapterFor(config.engineId)
     }
     Surface(
-        shape = RoundedCornerShape(20.dp),
+        shape = RoundedCornerShape(TsRadius.cardLarge),
         color = MaterialTheme.colorScheme.surface,
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.35f)),
         modifier = Modifier
@@ -640,11 +637,11 @@ private fun PresetsAndSettingsCard(
                 EnhancementPreset.entries.forEach { preset ->
                     val selected = config.preset == preset
                     Surface(
-                        shape = RoundedCornerShape(12.dp),
-                        color = if (selected) EnhancerPurpleContainer else MaterialTheme.colorScheme.surfaceVariant,
+                        shape = RoundedCornerShape(TsRadius.chip),
+                        color = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant,
                         border = BorderStroke(
                             1.dp,
-                            if (selected) EnhancerPurple else MaterialTheme.colorScheme.outline.copy(alpha = 0.35f),
+                            if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline.copy(alpha = 0.35f),
                         ),
                         modifier = Modifier
                             .minimumInteractiveComponentSize()
@@ -659,7 +656,7 @@ private fun PresetsAndSettingsCard(
                             Text(
                                 text = preset.displayName,
                                 style = MaterialTheme.typography.labelMedium,
-                                color = if (selected) EnhancerPurpleLight else MaterialTheme.colorScheme.onSurface,
+                                color = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
                                 fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
                             )
                         }
@@ -684,11 +681,11 @@ private fun PresetsAndSettingsCard(
                 EnhancementEngineId.entries.forEach { engine ->
                     val selected = config.engineId == engine
                     Surface(
-                        shape = RoundedCornerShape(10.dp),
-                        color = if (selected) EnhancerPurpleContainer else MaterialTheme.colorScheme.surfaceVariant,
+                        shape = RoundedCornerShape(TsRadius.chip),
+                        color = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant,
                         border = BorderStroke(
                             1.dp,
-                            if (selected) EnhancerPurple else MaterialTheme.colorScheme.outline.copy(alpha = 0.35f),
+                            if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline.copy(alpha = 0.35f),
                         ),
                         modifier = Modifier
                             .minimumInteractiveComponentSize()
@@ -703,7 +700,7 @@ private fun PresetsAndSettingsCard(
                             Text(
                                 text = engine.shortLabel,
                                 style = MaterialTheme.typography.labelMedium,
-                                color = if (selected) EnhancerPurpleLight else MaterialTheme.colorScheme.onSurface,
+                                color = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
                             )
                         }
                     }
@@ -721,9 +718,9 @@ private fun PresetsAndSettingsCard(
                     val supported = if (factor == 4) activeAdapter.capabilities.supports4x else activeAdapter.capabilities.supports2x
                     val selected = config.scale == factor
                     Surface(
-                        shape = RoundedCornerShape(10.dp),
-                        color = if (selected) EnhancerPurpleContainer else MaterialTheme.colorScheme.surfaceVariant,
-                        border = BorderStroke(1.dp, if (selected) EnhancerPurple else MaterialTheme.colorScheme.outline.copy(alpha = 0.35f)),
+                        shape = RoundedCornerShape(TsRadius.chip),
+                        color = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant,
+                        border = BorderStroke(1.dp, if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline.copy(alpha = 0.35f)),
                         modifier = Modifier
                             .weight(1f)
                             .heightIn(min = 48.dp)
@@ -739,7 +736,7 @@ private fun PresetsAndSettingsCard(
                                 color = if (!supported) {
                                     MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
                                 } else if (selected) {
-                                    EnhancerPurpleLight
+                                    MaterialTheme.colorScheme.onPrimaryContainer
                                 } else {
                                     MaterialTheme.colorScheme.onSurface
                                 },
@@ -761,7 +758,7 @@ private fun PresetsAndSettingsCard(
                         onValueChange = { v ->
                             onUpdateConfig { it.copy(preset = EnhancementPreset.CUSTOM, denoiseStrength = v) }
                         },
-                        colors = SliderDefaults.colors(thumbColor = EnhancerPurple, activeTrackColor = EnhancerPurple),
+                        colors = SliderDefaults.colors(thumbColor = MaterialTheme.colorScheme.primary, activeTrackColor = MaterialTheme.colorScheme.primary),
                     )
                 }
             }
@@ -776,7 +773,7 @@ private fun PresetsAndSettingsCard(
                         onValueChange = { v ->
                             onUpdateConfig { it.copy(preset = EnhancementPreset.CUSTOM, sharpenStrength = v) }
                         },
-                        colors = SliderDefaults.colors(thumbColor = EnhancerPurple, activeTrackColor = EnhancerPurple),
+                        colors = SliderDefaults.colors(thumbColor = MaterialTheme.colorScheme.primary, activeTrackColor = MaterialTheme.colorScheme.primary),
                     )
                 }
             }
@@ -811,9 +808,9 @@ private fun PresetsAndSettingsCard(
                 EnhancementOutputFormat.entries.forEach { fmt ->
                     val selected = config.outputFormat == fmt
                     Surface(
-                        shape = RoundedCornerShape(10.dp),
-                        color = if (selected) EnhancerPurpleContainer else MaterialTheme.colorScheme.surfaceVariant,
-                        border = BorderStroke(1.dp, if (selected) EnhancerPurple else MaterialTheme.colorScheme.outline.copy(alpha = 0.35f)),
+                        shape = RoundedCornerShape(TsRadius.chip),
+                        color = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant,
+                        border = BorderStroke(1.dp, if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline.copy(alpha = 0.35f)),
                         modifier = Modifier
                             .minimumInteractiveComponentSize()
                             .heightIn(min = 48.dp)
@@ -828,7 +825,7 @@ private fun PresetsAndSettingsCard(
                             Text(
                                 text = fmt.label,
                                 style = MaterialTheme.typography.labelSmall,
-                                color = if (selected) EnhancerPurpleLight else MaterialTheme.colorScheme.onSurface,
+                                color = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
                             )
                         }
                     }
@@ -855,12 +852,12 @@ private fun ModelCard(
     onDelete: () -> Unit,
 ) {
     val borderColor = when {
-        item.isSelected -> EnhancerPurple
+        item.isSelected -> MaterialTheme.colorScheme.primary
         item.status == ModelDownloadStatus.CORRUPTED || item.status == ModelDownloadStatus.FAILED -> MaterialTheme.colorScheme.error
         else -> MaterialTheme.colorScheme.outline.copy(alpha = 0.35f)
     }
     Surface(
-        shape = RoundedCornerShape(18.dp),
+        shape = RoundedCornerShape(TsRadius.card),
         color = MaterialTheme.colorScheme.surface,
         border = BorderStroke(1.dp, borderColor),
         modifier = Modifier
@@ -880,9 +877,9 @@ private fun ModelCard(
                     modifier = Modifier.weight(1f),
                 )
                 Surface(
-                    shape = RoundedCornerShape(8.dp),
+                    shape = RoundedCornerShape(TsRadius.chip),
                     color = when (item.status) {
-                        ModelDownloadStatus.BUILTIN_READY, ModelDownloadStatus.INSTALLED -> Color(0xFF1F3B2C)
+                        ModelDownloadStatus.BUILTIN_READY, ModelDownloadStatus.INSTALLED -> MaterialTheme.colorScheme.secondaryContainer
                         ModelDownloadStatus.CORRUPTED, ModelDownloadStatus.FAILED -> MaterialTheme.colorScheme.errorContainer
                         else -> MaterialTheme.colorScheme.surfaceVariant
                     },
@@ -891,7 +888,7 @@ private fun ModelCard(
                         text = item.status.label,
                         style = MaterialTheme.typography.labelSmall,
                         color = when (item.status) {
-                            ModelDownloadStatus.BUILTIN_READY, ModelDownloadStatus.INSTALLED -> Color(0xFF7EE2A8)
+                            ModelDownloadStatus.BUILTIN_READY, ModelDownloadStatus.INSTALLED -> MaterialTheme.colorScheme.onSecondaryContainer
                             ModelDownloadStatus.CORRUPTED, ModelDownloadStatus.FAILED -> MaterialTheme.colorScheme.error
                             else -> MaterialTheme.colorScheme.onSurfaceVariant
                         },
@@ -909,9 +906,9 @@ private fun ModelCard(
                     if (item.spec.expectedSizeBytes > 0L) " • ~${formatBytes(item.spec.expectedSizeBytes)}" else " • Built-in",
                 style = MaterialTheme.typography.labelSmall,
                 color = if (item.compatibility == ModelCompatibilityStatus.READY) {
-                    EnhancerPurpleLight
+                    MaterialTheme.colorScheme.onPrimaryContainer
                 } else {
-                    Color(0xFFFFC107)
+                    MaterialTheme.colorScheme.tertiary
                 },
             )
             if (item.errorMessage.isNotBlank()) {
@@ -924,7 +921,7 @@ private fun ModelCard(
             item.progressFraction?.let { frac ->
                 LinearProgressIndicator(
                     progress = { frac },
-                    color = EnhancerPurple,
+                    color = MaterialTheme.colorScheme.primary,
                     modifier = Modifier.fillMaxWidth(),
                 )
             }
@@ -993,15 +990,15 @@ private fun CandidateCard(
     onDismiss: () -> Unit,
 ) {
     val badgeColor = when (candidate.phase) {
-        EnhancementJobPhase.AWAITING_APPROVAL, EnhancementJobPhase.VERIFYING -> EnhancerVerificationBlue
-        EnhancementJobPhase.ENHANCING, EnhancementJobPhase.REBUILDING_CBZ, EnhancementJobPhase.COPYING_SOURCE -> EnhancerPurple
-        EnhancementJobPhase.REPLACED -> Color(0xFF7EE2A8)
+        EnhancementJobPhase.AWAITING_APPROVAL, EnhancementJobPhase.VERIFYING -> MaterialTheme.colorScheme.tertiary
+        EnhancementJobPhase.ENHANCING, EnhancementJobPhase.REBUILDING_CBZ, EnhancementJobPhase.COPYING_SOURCE -> MaterialTheme.colorScheme.primary
+        EnhancementJobPhase.REPLACED -> MaterialTheme.colorScheme.secondary
         EnhancementJobPhase.FAILED -> MaterialTheme.colorScheme.error
         else -> MaterialTheme.colorScheme.onSurfaceVariant
     }
 
     Surface(
-        shape = RoundedCornerShape(18.dp),
+        shape = RoundedCornerShape(TsRadius.card),
         color = MaterialTheme.colorScheme.surface,
         border = BorderStroke(1.dp, badgeColor.copy(alpha = 0.45f)),
         modifier = Modifier
@@ -1022,7 +1019,7 @@ private fun CandidateCard(
                     modifier = Modifier.weight(1f),
                 )
                 Surface(
-                    shape = RoundedCornerShape(8.dp),
+                    shape = RoundedCornerShape(TsRadius.chip),
                     color = badgeColor.copy(alpha = 0.16f),
                 ) {
                     Row(
@@ -1057,14 +1054,14 @@ private fun CandidateCard(
                     Icon(
                         imageVector = Icons.Rounded.CheckCircle,
                         contentDescription = null,
-                        tint = EnhancerVerificationBlue,
+                        tint = MaterialTheme.colorScheme.primary,
                         modifier = Modifier.size(14.dp),
                     )
                     Spacer(modifier = Modifier.width(4.dp))
                     Text(
                         text = candidate.verificationSummary,
                         style = MaterialTheme.typography.labelSmall,
-                        color = EnhancerVerificationBlue,
+                        color = MaterialTheme.colorScheme.primary,
                     )
                 }
             }
@@ -1122,7 +1119,7 @@ private fun CandidateCard(
                         }
                         Button(
                             onClick = onRequestReplace,
-                            colors = ButtonDefaults.buttonColors(containerColor = EnhancerPurple),
+                            colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
                             modifier = Modifier.minimumInteractiveComponentSize(),
                         ) {
                             Text(stringResource(R.string.enhancer_replace_original), color = Color.White)

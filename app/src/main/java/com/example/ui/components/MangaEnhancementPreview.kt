@@ -29,7 +29,7 @@ import androidx.compose.material.icons.rounded.ZoomIn
 import androidx.compose.material.icons.rounded.ZoomOut
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.CircularProgressIndicator
+import com.example.ui.design.TsCircularProgressIndicator as CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -71,8 +71,7 @@ import com.example.R
 import com.example.manga.enhancer.EnhancementCandidate
 import com.example.manga.enhancer.EnhancementJobPhase
 import com.example.manga.formatBytes
-import com.example.ui.theme.EnhancerPurple
-import com.example.ui.theme.EnhancerPurpleLight
+import com.example.ui.design.TsRadius
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -137,8 +136,8 @@ fun MangaEnhancementPreviewDialog(
     ) {
         Surface(
             color = MaterialTheme.colorScheme.background,
-            shape = RoundedCornerShape(20.dp),
-            border = BorderStroke(1.dp, EnhancerPurple.copy(alpha = 0.45f)),
+            shape = RoundedCornerShape(TsRadius.cardLarge),
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)),
             modifier = Modifier
                 .fillMaxSize()
                 .padding(12.dp)
@@ -203,8 +202,8 @@ fun MangaEnhancementPreviewDialog(
                         .weight(1f)
                         .fillMaxWidth()
                         .padding(horizontal = 12.dp)
-                        .clip(RoundedCornerShape(16.dp))
-                        .background(Color(0xFF0A0F14))
+                        .clip(RoundedCornerShape(TsRadius.card))
+                        .background(MaterialTheme.colorScheme.background)
                         .pointerInput(Unit) {
                             detectTransformGestures { _, pan, zoom, _ ->
                                 val nextZoom = (zoomScale * zoom).coerceIn(1f, 4f)
@@ -223,7 +222,7 @@ fun MangaEnhancementPreviewDialog(
                 ) {
                     val pair = previewPair
                     when {
-                        pair == null -> CircularProgressIndicator(color = EnhancerPurple)
+                        pair == null -> CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
                         pair.error != null -> Text(
                             text = pair.error,
                             style = MaterialTheme.typography.bodyMedium,
@@ -271,7 +270,7 @@ fun MangaEnhancementPreviewDialog(
                             // Labels
                             Surface(
                                 color = Color.Black.copy(alpha = 0.65f),
-                                shape = RoundedCornerShape(8.dp),
+                                shape = RoundedCornerShape(TsRadius.chip),
                                 modifier = Modifier
                                     .align(Alignment.TopStart)
                                     .padding(10.dp),
@@ -284,8 +283,8 @@ fun MangaEnhancementPreviewDialog(
                                 )
                             }
                             Surface(
-                                color = EnhancerPurple.copy(alpha = 0.85f),
-                                shape = RoundedCornerShape(8.dp),
+                                color = MaterialTheme.colorScheme.primary.copy(alpha = 0.85f),
+                                shape = RoundedCornerShape(TsRadius.chip),
                                 modifier = Modifier
                                     .align(Alignment.TopEnd)
                                     .padding(10.dp),
@@ -318,11 +317,11 @@ fun MangaEnhancementPreviewDialog(
                                     modifier = Modifier
                                         .width(2.dp)
                                         .fillMaxHeight()
-                                        .background(EnhancerPurpleLight),
+                                        .background(MaterialTheme.colorScheme.onPrimaryContainer),
                                 )
                                 Surface(
                                     shape = CircleShape,
-                                    color = EnhancerPurple,
+                                    color = MaterialTheme.colorScheme.primary,
                                     border = BorderStroke(2.dp, Color.White),
                                     modifier = Modifier.size(34.dp),
                                 ) {
@@ -351,8 +350,8 @@ fun MangaEnhancementPreviewDialog(
                         value = splitFraction,
                         onValueChange = { splitFraction = it.coerceIn(0.05f, 0.95f) },
                         colors = SliderDefaults.colors(
-                            thumbColor = EnhancerPurple,
-                            activeTrackColor = EnhancerPurple,
+                            thumbColor = MaterialTheme.colorScheme.primary,
+                            activeTrackColor = MaterialTheme.colorScheme.primary,
                         ),
                         modifier = Modifier
                             .fillMaxWidth()
@@ -370,7 +369,7 @@ fun MangaEnhancementPreviewDialog(
                         Text(
                             text = "Zoom: ${"%.1f".format(zoomScale)}x",
                             style = MaterialTheme.typography.labelSmall,
-                            color = EnhancerPurpleLight,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer,
                         )
                         Text(
                             text = "Enhanced: ${formatBytes(candidate.outputSizeBytes)}",
@@ -398,7 +397,7 @@ fun MangaEnhancementPreviewDialog(
                             }
                             Button(
                                 onClick = onRequestReplace,
-                                colors = ButtonDefaults.buttonColors(containerColor = EnhancerPurple),
+                                colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
                                 modifier = Modifier
                                     .weight(1f)
                                     .minimumInteractiveComponentSize()

@@ -321,10 +321,8 @@ class BrowserPreferences(private val context: Context) {
     suspend fun setDarkThemeEnabled(enabled: Boolean) {
         context.browserDataStore.edit {
             it[Keys.DARK_THEME] = enabled
-            // Keep theme_mode in sync with legacy boolean when it hasn't been set explicitly
-            if (it[Keys.THEME_MODE] == null) {
-                it[Keys.THEME_MODE] = ThemeMode.fromLegacyBool(enabled).id
-            }
+            // Keep the legacy toggle and the new mode picker in sync.
+            it[Keys.THEME_MODE] = ThemeMode.fromLegacyBool(enabled).id
         }
     }
 

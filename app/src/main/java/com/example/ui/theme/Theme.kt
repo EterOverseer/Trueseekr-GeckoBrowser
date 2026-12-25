@@ -1,11 +1,24 @@
 package com.example.ui.theme
 
+import android.animation.ValueAnimator
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Shapes
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.graphics.Color
+import com.example.ui.design.LocalReducedMotion
+import com.example.ui.design.TsRadius
+
+private val TrueSeekrShapes = Shapes(
+    extraSmall = RoundedCornerShape(TsRadius.chip),
+    small = RoundedCornerShape(TsRadius.chip),
+    medium = RoundedCornerShape(TsRadius.card),
+    large = RoundedCornerShape(TsRadius.sheet),
+    extraLarge = RoundedCornerShape(TsRadius.sheet),
+)
 
 // ─────────────────────────────────────────────────────────────
 // Internal helpers that build a full M3 colour scheme from a
@@ -132,6 +145,7 @@ fun TrueSeekrBrowserTheme(
 ) {
     val resolvedMode = themeMode ?: ThemeMode.fromLegacyBool(darkTheme)
     val accent = accentPreset.resolveColors(resolvedMode)
+    val motionReduced = reducedMotion || !ValueAnimator.areAnimatorsEnabled()
 
     val colorScheme = when (resolvedMode) {
         ThemeMode.LIGHT  -> buildLightScheme(accent)
@@ -149,11 +163,12 @@ fun TrueSeekrBrowserTheme(
 
     CompositionLocalProvider(
         LocalTrueSeekrColors provides extended,
-        LocalReducedMotion provides reducedMotion,
+        LocalReducedMotion provides motionReduced,
     ) {
         MaterialTheme(
             colorScheme = colorScheme,
             typography  = Typography,
+            shapes      = TrueSeekrShapes,
             content     = content,
         )
     }

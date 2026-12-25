@@ -19,6 +19,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.example.ui.theme.LocalTrueSeekrColors
@@ -31,13 +32,14 @@ import com.example.ui.theme.LocalTrueSeekrColors
 fun TsCard(
     modifier: Modifier = Modifier,
     padding: PaddingValues = PaddingValues(horizontal = TsSpacing.base, vertical = TsSpacing.md),
+    surfaceColor: Color = MaterialTheme.colorScheme.surfaceContainer,
+    borderColor: Color = LocalTrueSeekrColors.current.cardBorder,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    val border = LocalTrueSeekrColors.current.cardBorder
     Surface(
         shape     = RoundedCornerShape(TsRadius.card),
-        color     = MaterialTheme.colorScheme.surfaceContainer,
-        border    = BorderStroke(1.dp, border),
+        color     = surfaceColor,
+        border    = BorderStroke(1.dp, borderColor),
         tonalElevation = 0.dp,
         modifier  = modifier,
     ) {

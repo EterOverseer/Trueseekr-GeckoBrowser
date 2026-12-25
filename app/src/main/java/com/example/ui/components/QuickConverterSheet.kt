@@ -48,11 +48,11 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Checkbox
-import androidx.compose.material3.CircularProgressIndicator
+import com.example.ui.design.TsCircularProgressIndicator as CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
+import com.example.ui.design.TsLinearProgressIndicator as LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
@@ -91,6 +91,7 @@ import com.example.manga.QuickConverterStage
 import com.example.manga.QuickConverterUiState
 import com.example.manga.formatBytes
 import com.example.ui.theme.SeriesYellowBorder
+import com.example.ui.design.TsRadius
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -344,7 +345,7 @@ private fun QuickConverterQueueSetupContent(
             // Fixed Destination Banner
             item {
                 Surface(
-                    shape = RoundedCornerShape(12.dp),
+                    shape = RoundedCornerShape(TsRadius.chip),
                     color = MaterialTheme.colorScheme.surfaceVariant,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
@@ -446,7 +447,7 @@ private fun QuickConverterQueueSetupContent(
             if (state.registeredSourceFolders.isEmpty()) {
                 item {
                     Surface(
-                        shape = RoundedCornerShape(12.dp),
+                        shape = RoundedCornerShape(TsRadius.chip),
                         color = MaterialTheme.colorScheme.surfaceVariant,
                         modifier = Modifier.fillMaxWidth(),
                     ) {
@@ -474,7 +475,7 @@ private fun QuickConverterQueueSetupContent(
                     val isDraggingThis = draggingFolderId == entry.id
 
                     Surface(
-                        shape = RoundedCornerShape(12.dp),
+                        shape = RoundedCornerShape(TsRadius.chip),
                         color = if (isDraggingThis) {
                             MaterialTheme.colorScheme.primaryContainer
                         } else {
@@ -621,7 +622,7 @@ private fun QuickConverterQueueSetupContent(
             item {
                 Spacer(modifier = Modifier.height(4.dp))
                 Surface(
-                    shape = RoundedCornerShape(14.dp),
+                    shape = RoundedCornerShape(TsRadius.button),
                     color = if (isDragHoveringQueue) {
                         MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f)
                     } else {
@@ -666,7 +667,7 @@ private fun QuickConverterQueueSetupContent(
                         } else {
                             state.queuedSourceFolders.forEachIndexed { idx, qEntry ->
                                 Surface(
-                                    shape = RoundedCornerShape(10.dp),
+                                    shape = RoundedCornerShape(TsRadius.chip),
                                     color = MaterialTheme.colorScheme.surface,
                                     modifier = Modifier
                                         .fillMaxWidth()
@@ -970,7 +971,7 @@ private fun QuickConverterPreviewContent(
                 // 3-Stage Delete After Converted Safeguard Card
                 item {
                     Surface(
-                        shape = RoundedCornerShape(12.dp),
+                        shape = RoundedCornerShape(TsRadius.chip),
                         color = if (state.deleteAfterConvertedChecked) {
                             MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.45f)
                         } else {
@@ -1094,7 +1095,7 @@ private fun QuickConverterPreviewRow(
     }
 
     Surface(
-        shape = RoundedCornerShape(14.dp),
+        shape = RoundedCornerShape(TsRadius.button),
         color = MaterialTheme.colorScheme.surface,
         border = border,
         modifier = Modifier
@@ -1139,7 +1140,7 @@ private fun QuickConverterPreviewRow(
                             stringResource(R.string.qc_kind_zip_convert) to MaterialTheme.colorScheme.primary
                     }
                     Surface(
-                        shape = RoundedCornerShape(6.dp),
+                        shape = RoundedCornerShape(TsRadius.chip),
                         color = kindColor.copy(alpha = 0.16f),
                         border = BorderStroke(1.dp, kindColor.copy(alpha = 0.55f)),
                     ) {
@@ -1152,7 +1153,7 @@ private fun QuickConverterPreviewRow(
                     }
                     if (item.chapterNumber != null) {
                         Surface(
-                            shape = RoundedCornerShape(6.dp),
+                            shape = RoundedCornerShape(TsRadius.chip),
                             color = SeriesYellowBorder.copy(alpha = 0.2f),
                             border = BorderStroke(1.dp, SeriesYellowBorder.copy(alpha = 0.7f)),
                         ) {
@@ -1228,7 +1229,7 @@ private fun QuickConverterProgressContent(
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Surface(
-            shape = RoundedCornerShape(14.dp),
+            shape = RoundedCornerShape(TsRadius.button),
             color = MaterialTheme.colorScheme.surfaceVariant,
             modifier = Modifier.fillMaxWidth(),
         ) {
@@ -1309,7 +1310,7 @@ private fun QuickConverterProgressContent(
             ) {
                 items(state.folderProgressList, key = { it.folderId }) { fp ->
                     Surface(
-                        shape = RoundedCornerShape(10.dp),
+                        shape = RoundedCornerShape(TsRadius.chip),
                         color = MaterialTheme.colorScheme.surface,
                         modifier = Modifier.fillMaxWidth(),
                     ) {
@@ -1389,7 +1390,7 @@ private fun QuickConverterReportContent(
 ) {
     Column(modifier = modifier.fillMaxWidth()) {
         Surface(
-            shape = RoundedCornerShape(14.dp),
+            shape = RoundedCornerShape(TsRadius.button),
             color = MaterialTheme.colorScheme.surfaceVariant,
             modifier = Modifier
                 .fillMaxWidth()
@@ -1452,7 +1453,7 @@ private fun QuickConverterReportContent(
                 }
                 items(state.convertedEntries) { entry ->
                     Surface(
-                        shape = RoundedCornerShape(10.dp),
+                        shape = RoundedCornerShape(TsRadius.chip),
                         color = MaterialTheme.colorScheme.surface,
                         modifier = Modifier.fillMaxWidth(),
                     ) {
@@ -1500,7 +1501,7 @@ private fun QuickConverterReportContent(
                 }
                 items(state.skippedEntries) { entry ->
                     Surface(
-                        shape = RoundedCornerShape(10.dp),
+                        shape = RoundedCornerShape(TsRadius.chip),
                         color = MaterialTheme.colorScheme.surface,
                         modifier = Modifier.fillMaxWidth(),
                     ) {
@@ -1546,7 +1547,7 @@ private fun QuickConverterReportContent(
                 }
                 items(state.failedEntries) { entry ->
                     Surface(
-                        shape = RoundedCornerShape(10.dp),
+                        shape = RoundedCornerShape(TsRadius.chip),
                         color = MaterialTheme.colorScheme.surface,
                         modifier = Modifier.fillMaxWidth(),
                     ) {
@@ -1656,7 +1657,7 @@ private fun QuickConverterCoverThumb(
     }
 
     Surface(
-        shape = RoundedCornerShape(8.dp),
+        shape = RoundedCornerShape(TsRadius.chip),
         color = MaterialTheme.colorScheme.surfaceVariant,
         modifier = modifier,
     ) {
@@ -1667,7 +1668,7 @@ private fun QuickConverterCoverThumb(
                 contentScale = ContentScale.Crop,
                 modifier = Modifier
                     .fillMaxSize()
-                    .clip(RoundedCornerShape(8.dp)),
+                    .clip(RoundedCornerShape(TsRadius.chip)),
             )
         } else {
             Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {

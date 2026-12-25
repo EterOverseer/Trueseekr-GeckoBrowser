@@ -26,7 +26,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LinearProgressIndicator
+import com.example.ui.design.TsLinearProgressIndicator as LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -51,6 +51,7 @@ import com.example.R
 import com.example.manga.BatchConflictAction
 import com.example.manga.ExistingSeriesFolderOption
 import com.example.manga.SeriesMoveCasUiState
+import com.example.ui.design.TsRadius
 
 @Composable
 fun SeriesMoveCasDialogs(
@@ -121,7 +122,7 @@ fun SeriesMoveCasDialogs(
                         ) {
                             items(items = state.existingSeriesFolders, key = { it.id }) { folder ->
                                 Surface(
-                                    shape = RoundedCornerShape(12.dp),
+                                    shape = RoundedCornerShape(TsRadius.chip),
                                     color = MaterialTheme.colorScheme.surfaceVariant,
                                     modifier = Modifier
                                         .fillMaxWidth()
@@ -212,7 +213,7 @@ fun SeriesMoveCasDialogs(
                         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             state.availableRoots.forEach { root ->
                                 Surface(
-                                    shape = RoundedCornerShape(10.dp),
+                                    shape = RoundedCornerShape(TsRadius.chip),
                                     color = if (root.treeUri == state.selectedRootTreeUri) {
                                         MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f)
                                     } else {
@@ -272,7 +273,7 @@ fun SeriesMoveCasDialogs(
                         placeholder = { Text(stringResource(R.string.library_cas_name_hint)) },
                         singleLine = true,
                         isError = state.casValidationError != null,
-                        shape = RoundedCornerShape(12.dp),
+                        shape = RoundedCornerShape(TsRadius.chip),
                         modifier = Modifier
                             .fillMaxWidth()
                             .testTag("cas_series_name_input"),

@@ -54,6 +54,7 @@ import com.example.browser.MiniProcessWidgetState
 import com.example.browser.NavItemDisplayMode
 import com.example.browser.NavigationProfileId
 import com.example.browser.ProcessWidgetDisplayMode
+import com.example.ui.design.TsRadius
 
 /**
  * Navigation Profiles selector (Default, Reading, Custom) with restore-profile-default action.
@@ -66,7 +67,7 @@ fun NavigationProfilesCard(
     onRestoreProfileDefault: (NavigationProfileId) -> Unit,
 ) {
     Surface(
-        shape = RoundedCornerShape(16.dp),
+        shape = RoundedCornerShape(TsRadius.card),
         color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.72f),
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.45f)),
         modifier = Modifier
@@ -169,7 +170,7 @@ fun SmartNavigationLivePreviewBar(
     }
 
     Surface(
-        shape = RoundedCornerShape(16.dp),
+        shape = RoundedCornerShape(TsRadius.card),
         color = MaterialTheme.colorScheme.surface,
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.55f)),
         modifier = Modifier
@@ -194,7 +195,7 @@ fun SmartNavigationLivePreviewBar(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             Surface(
-                shape = RoundedCornerShape(14.dp),
+                shape = RoundedCornerShape(TsRadius.button),
                 color = MaterialTheme.colorScheme.background,
                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.45f)),
                 modifier = Modifier.fillMaxWidth(),
@@ -210,7 +211,7 @@ fun SmartNavigationLivePreviewBar(
                         val actionEnum = BrowserActionId.fromId(buttonId)
                         val isSelected = buttonId == selectedButtonId
                         Surface(
-                            shape = RoundedCornerShape(12.dp),
+                            shape = RoundedCornerShape(TsRadius.chip),
                             color = if (isSelected) {
                                 MaterialTheme.colorScheme.primaryContainer
                             } else {
@@ -301,7 +302,7 @@ fun SelectedButtonConfigCard(
         ?: stringResource(R.string.nav_action_none)
 
     Surface(
-        shape = RoundedCornerShape(16.dp),
+        shape = RoundedCornerShape(TsRadius.card),
         color = MaterialTheme.colorScheme.surfaceVariant,
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)),
         modifier = Modifier
@@ -320,7 +321,7 @@ fun SelectedButtonConfigCard(
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 Surface(
-                    shape = RoundedCornerShape(12.dp),
+                    shape = RoundedCornerShape(TsRadius.chip),
                     color = MaterialTheme.colorScheme.primaryContainer,
                 ) {
                     Box(modifier = Modifier.padding(10.dp), contentAlignment = Alignment.Center) {
@@ -455,7 +456,7 @@ fun SelectedButtonConfigCard(
                         }
                     }
                     Surface(
-                        shape = RoundedCornerShape(12.dp),
+                        shape = RoundedCornerShape(TsRadius.chip),
                         color = MaterialTheme.colorScheme.background,
                         border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.45f)),
                         modifier = Modifier.fillMaxWidth(),
@@ -523,7 +524,7 @@ fun SelectedButtonConfigCard(
             }
 
             Surface(
-                shape = RoundedCornerShape(12.dp),
+                shape = RoundedCornerShape(TsRadius.chip),
                 color = MaterialTheme.colorScheme.surface,
                 border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.45f)),
                 modifier = Modifier.fillMaxWidth(),
@@ -639,7 +640,7 @@ private fun ActionDropdownSelector(
         Box(modifier = Modifier.fillMaxWidth()) {
             OutlinedButton(
                 onClick = { expanded = true },
-                shape = RoundedCornerShape(12.dp),
+                shape = RoundedCornerShape(TsRadius.chip),
                 modifier = Modifier
                     .fillMaxWidth()
                     .heightIn(min = 48.dp)

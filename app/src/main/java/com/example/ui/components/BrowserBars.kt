@@ -1,6 +1,6 @@
 package com.example.ui.components
 
-import androidx.compose.animation.AnimatedVisibility
+import com.example.ui.design.TsAnimatedVisibility as AnimatedVisibility
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -47,11 +47,10 @@ import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Security
 import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.WarningAmber
-import androidx.compose.material3.CircularProgressIndicator
+import com.example.ui.design.TsCircularProgressIndicator as CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -94,10 +93,12 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import com.example.R
+import com.example.ui.design.LocalReducedMotion
 import com.example.browser.BlockReason
 import com.example.browser.BlockedEvent
 import com.example.browser.UrlUtils
-import com.example.ui.theme.TrueSeekrRainbowBrush
+import com.example.ui.design.TsRadius
+import com.example.ui.design.TsSeekLine
 
 @Composable
 fun BrowserTopBar(
@@ -234,7 +235,7 @@ fun BrowserTopBar(
                         MaterialTheme.colorScheme.onSurfaceVariant
                     }
                     Surface(
-                        shape = RoundedCornerShape(999.dp),
+                        shape = RoundedCornerShape(TsRadius.pill),
                         color = pillContainerColor,
                         border = BorderStroke(1.dp, pillBorderColor),
                     ) {
@@ -359,7 +360,7 @@ fun BrowserTopBar(
                 }
 
                 Surface(
-                    shape = RoundedCornerShape(22.dp),
+                    shape = RoundedCornerShape(TsRadius.cardLarge),
                     color = MaterialTheme.colorScheme.surfaceContainer,
                     border = if (isEditingAddress) {
                         BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary)
@@ -728,6 +729,7 @@ fun BrowserBottomBar(
                 ),
             )
     }
+    val reducedMotion = LocalReducedMotion.current
     val resolvedWidgetState = processWidgetState ?: when (processButtonIndicator) {
         com.example.browser.ProcessButtonIndicator.Idle ->
             com.example.browser.MiniProcessWidgetState.Idle
@@ -762,37 +764,12 @@ fun BrowserBottomBar(
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
             // Seek-line: shows active progress from ProcessCenter at the top edge of the bar
-            val hasActiveProcess = resolvedWidgetState is com.example.browser.MiniProcessWidgetState.Running ||
-                resolvedWidgetState is com.example.browser.MiniProcessWidgetState.Warning
-            val seekProgress = when (resolvedWidgetState) {
-                is com.example.browser.MiniProcessWidgetState.Running ->
-                    resolvedWidgetState.progressPercent?.div(100f)
-                else -> null
-            }
-            if (hasActiveProcess) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(2.dp)
-                        .background(MaterialTheme.colorScheme.outlineVariant),
-                ) {
-                    if (seekProgress != null) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth(seekProgress.coerceIn(0f, 1f))
-                                .height(2.dp)
-                                .background(MaterialTheme.colorScheme.primary),
-                        )
-                    } else {
-                        // indeterminate — static teal fill at 40%
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth(0.4f)
-                                .height(2.dp)
-                                .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.72f)),
-                        )
-                    }
-                }
+            val runningState = resolvedWidgetState as? com.example.browser.MiniProcessWidgetState.Running
+            if (runningState != null) {
+                TsSeekLine(
+                    progress = runningState.progressPercent?.div(100f),
+                    visible = true,
+                )
             } else {
                 HorizontalDivider(
                     thickness = 0.5.dp,
@@ -895,7 +872,7 @@ fun BrowserBottomBar(
                             )
 
                             com.example.browser.BrowserActionId.SAVE_MANGA -> Surface(
-                                shape = RoundedCornerShape(999.dp),
+                                shape = RoundedCornerShape(TsRadius.pill),
                                 color = when {
                                     mangaJobActive -> MaterialTheme.colorScheme.secondaryContainer
                                     canSaveManga -> MaterialTheme.colorScheme.primaryContainer
@@ -938,7 +915,7 @@ fun BrowserBottomBar(
                             }
 
                             com.example.browser.BrowserActionId.TABS -> Surface(
-                                shape = RoundedCornerShape(6.dp),
+                                shape = RoundedCornerShape(TsRadius.chip),
                                 color = MaterialTheme.colorScheme.surfaceVariant,
                                 border = BorderStroke(1.5.dp, MaterialTheme.colorScheme.onSurface),
                                 modifier = Modifier.size(22.dp),
@@ -969,7 +946,7 @@ fun BrowserBottomBar(
                                                 com.example.browser.ProcessWidgetDisplayMode.EXPANDED
                                             else -> processWidgetDisplayMode
                                         },
-                                        animationsEnabled = processWidgetAnimationsEnabled,
+                                        animationsEnabled = processWidgetAnimationsEnabled && !reducedMotion,
                                     )
                                 }
                             }

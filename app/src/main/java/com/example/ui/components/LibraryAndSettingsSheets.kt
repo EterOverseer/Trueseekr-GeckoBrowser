@@ -1,6 +1,6 @@
 package com.example.ui.components
 
-import androidx.compose.animation.AnimatedVisibility
+import com.example.ui.design.TsAnimatedVisibility as AnimatedVisibility
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -35,13 +35,13 @@ import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.CircularProgressIndicator
+import com.example.ui.design.TsCircularProgressIndicator as CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
+import com.example.ui.design.TsLinearProgressIndicator as LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
@@ -85,6 +85,7 @@ import com.example.manga.DirectoryHealthSnapshot
 import com.example.manga.SafLibrarySaver
 import com.example.manga.SystemDirectoryRoleStatus
 import com.example.ui.PendingImportConfirmation
+import com.example.ui.design.TsRadius
 import io.github.edsuns.adfilter.DownloadState
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -257,7 +258,7 @@ fun HistoryBottomSheet(
                     placeholder = { Text(stringResource(R.string.history_search_hint)) },
                     leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
                     singleLine = true,
-                    shape = RoundedCornerShape(12.dp),
+                    shape = RoundedCornerShape(TsRadius.chip),
                     modifier = Modifier.fillMaxWidth(),
                 )
             }
@@ -280,7 +281,7 @@ fun HistoryBottomSheet(
                 ) {
                     items(filtered, key = { it.id }) { item ->
                         Surface(
-                            shape = RoundedCornerShape(12.dp),
+                            shape = RoundedCornerShape(TsRadius.chip),
                             color = MaterialTheme.colorScheme.surfaceVariant,
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -381,7 +382,7 @@ fun DownloadsBottomSheet(
                 ) {
                     items(downloads, key = { it.id }) { item ->
                         Surface(
-                            shape = RoundedCornerShape(12.dp),
+                            shape = RoundedCornerShape(TsRadius.chip),
                             color = MaterialTheme.colorScheme.surfaceVariant,
                             modifier = Modifier.fillMaxWidth(),
                         ) {
@@ -672,7 +673,7 @@ fun ImportBackupConfirmDialog(
                         } else {
                             MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.4f)
                         },
-                        shape = RoundedCornerShape(10.dp),
+                        shape = RoundedCornerShape(TsRadius.chip),
                         modifier = Modifier
                             .fillMaxWidth()
                             .testTag("smart_path_restore_card"),
@@ -747,7 +748,7 @@ fun ImportBackupConfirmDialog(
                                     plan.items.forEach { item ->
                                         Surface(
                                             color = MaterialTheme.colorScheme.surface.copy(alpha = 0.85f),
-                                            shape = RoundedCornerShape(8.dp),
+                                            shape = RoundedCornerShape(TsRadius.chip),
                                             modifier = Modifier.fillMaxWidth(),
                                         ) {
                                             Row(
@@ -795,7 +796,7 @@ fun ImportBackupConfirmDialog(
                 } else if (pending.directoriesNeedingReconnectionCount > 0) {
                     Surface(
                         color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.55f),
-                        shape = RoundedCornerShape(10.dp),
+                        shape = RoundedCornerShape(TsRadius.chip),
                         modifier = Modifier
                             .fillMaxWidth()
                             .testTag("backup_import_reconnect_warning"),
