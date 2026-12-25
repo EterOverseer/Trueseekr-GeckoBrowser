@@ -86,6 +86,7 @@ object BackupSettingsRegistry {
         "active_tab_id",
         "media_tab_id",
         "workspace_folder_uri",
+        "button_bar_height_72_migrated",
     )
 
     private val STATIC_RECORD_BACKUP_KEYS: Set<String> = setOf(
@@ -799,7 +800,14 @@ object BackupSettingsRegistry {
                 result = descriptor.apply(result, valueMap[descriptor.backupKey])
             }
         }
-        return result
+        val restoredDesign = BarHeightRegistry.migrateLegacyButtonBarDesign(
+            config = result.barDesignConfig,
+            alreadyMigrated = false,
+        )
+        return result.copy(
+            barDesignConfig = restoredDesign,
+            barHeights = restoredDesign.barHeights,
+        )
     }
 
     fun countPresentSettings(record: BackupSettingsRecord?): Int {

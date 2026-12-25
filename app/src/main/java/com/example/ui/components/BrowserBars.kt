@@ -781,6 +781,7 @@ fun BrowserBottomBar(
     selectedDestinationId: String? = null,
     deckContent: (@Composable () -> Unit)? = null,
     onMediaButtonBoundsChanged: ((Rect) -> Unit)? = null,
+    onMediaSlotCenterXFractionChanged: ((Float) -> Unit)? = null,
     onExecuteAction: (String) -> Unit,
 ) {
     val clampedHeightDp = com.example.browser.BarHeightRegistry.clamp(
@@ -871,14 +872,14 @@ fun BrowserBottomBar(
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 8.dp, vertical = 4.dp),
+            .padding(start = 8.dp, end = 8.dp, bottom = 12.dp),
     ) {
         Surface(
             shape = RoundedCornerShape(28.dp),
-            color = colorScheme.surfaceContainer,
-            tonalElevation = 2.dp,
-            shadowElevation = 6.dp,
-            border = BorderStroke(0.5.dp, colorScheme.outlineVariant.copy(alpha = 0.45f)),
+            color = colorScheme.surfaceContainerHigh,
+            tonalElevation = 0.dp,
+            shadowElevation = 0.dp,
+            border = null,
             modifier = Modifier
                 .fillMaxWidth()
                 .testTag("browser_button_bar"),
@@ -894,24 +895,47 @@ fun BrowserBottomBar(
                         .fillMaxWidth()
                         .height(clampedHeightDp.dp)
                         .clipToBounds()
-                        .padding(horizontal = 6.dp),
+                        .padding(horizontal = 8.dp),
                     contentAlignment = Alignment.CenterStart,
                 ) {
                     val items = sanitizedConfig.bottomBarIds
                     val count = items.size.coerceAtLeast(1)
                     val availableWidth = maxWidth
-                    val minUnselectedWidth = 38.dp
-                    val targetPillWidth = if (selectedIndex >= 0 && count > 1) {
-                        96.dp
-                            .coerceAtMost(availableWidth - minUnselectedWidth * (count - 1))
-                            .coerceAtLeast(availableWidth / count)
-                    } else {
-                        availableWidth / count
-                    }
+                    val targetPillWidth = computeNavPillWidthDp(
+                        innerWidthDp = availableWidth.value,
+                        itemCount = count,
+                    ).dp
                     val targetUnselectedWidth = if (selectedIndex >= 0 && count > 1) {
                         ((availableWidth - targetPillWidth) / (count - 1)).coerceAtLeast(0.dp)
                     } else {
                         availableWidth / count
+                    }
+                    // Report exact normalized center X of the MEDIA_PLAYER slot relative to the full bar width
+                    val mediaSlotIndex = items.indexOf(com.example.browser.BrowserActionId.MEDIA_PLAYER.id)
+                    val reportedMediaCenterFraction = remember(
+                        mediaSlotIndex,
+                        selectedIndex,
+                        availableWidth,
+                        targetPillWidth,
+                        targetUnselectedWidth,
+                    ) {
+                        if (mediaSlotIndex < 0) {
+                            null
+                        } else {
+                            val innerStartDp = 8f
+                            val barWidthDp = (availableWidth.value + 16f).coerceAtLeast(1f)
+                            var cursorDp = innerStartDp
+                            for (i in 0 until mediaSlotIndex) {
+                                cursorDp += if (i == selectedIndex) targetPillWidth.value else targetUnselectedWidth.value
+                            }
+                            val slotW = if (mediaSlotIndex == selectedIndex) targetPillWidth.value else targetUnselectedWidth.value
+                            ((cursorDp + slotW / 2f) / barWidthDp).coerceIn(0.05f, 0.95f)
+                        }
+                    }
+                    LaunchedEffect(reportedMediaCenterFraction) {
+                        if (reportedMediaCenterFraction != null) {
+                            onMediaSlotCenterXFractionChanged?.invoke(reportedMediaCenterFraction)
+                        }
                     }
 
                     // Sliding pill leading & trailing edges:
@@ -962,7 +986,7 @@ fun BrowserBottomBar(
                                 .height(pillHeightDp)
                                 .background(
                                     color = colorScheme.primary,
-                                    shape = RoundedCornerShape(24.dp),
+                                    shape = RoundedCornerShape(28.dp),
                                 )
                                 .testTag("nav_selected_pill"),
                         )
@@ -1072,8 +1096,7 @@ fun BrowserBottomBar(
                                 },
                                 modifier = Modifier
                                     .width(animatedItemWidth)
-                                    .heightIn(min = 48.dp)
-                                    .fillMaxHeight()
+                                    .height(pillHeightDp.coerceAtLeast(48.dp).coerceAtMost(clampedHeightDp.dp))
                                     .then(
                                         if (actionEnum == com.example.browser.BrowserActionId.MEDIA_PLAYER &&
                                             onMediaButtonBoundsChanged != null
@@ -1146,7 +1169,7 @@ fun BrowserBottomBar(
                                                         } else {
                                                             contentTint.copy(alpha = 0.45f)
                                                         },
-                                                        modifier = Modifier.size(20.dp),
+                                                        modifier = Modifier.size(22.dp),
                                                     )
                                                 }
                                             }
@@ -1233,8 +1256,8 @@ fun BrowserBottomBar(
                                                     state = processCometState,
                                                     onSelectedPill = isSelected,
                                                     animationsEnabled = processWidgetAnimationsEnabled && !reducedMotion,
-                                                    ringContainerSize = if (isSelected) 34.dp else 44.dp,
-                                                    iconSize = 24.dp,
+                                                    ringContainerSize = if (isSelected) 38.dp else 44.dp,
+                                                    iconSize = 26.dp,
                                                 )
 
                                             com.example.browser.BrowserActionId.RELOAD -> Icon(
@@ -1267,16 +1290,18 @@ fun BrowserBottomBar(
                                         }
 
                                         if (isSelected && showLabels) {
-                                            Spacer(modifier = Modifier.width(5.dp))
+                                            Spacer(modifier = Modifier.width(7.dp))
                                             Text(
                                                 text = navPillLabelFor(buttonId, processCometState),
                                                 style = MaterialTheme.typography.labelMedium.copy(
                                                     fontWeight = FontWeight.SemiBold,
-                                                    fontSize = 12.sp,
+                                                    fontSize = 13.5.sp,
                                                 ),
                                                 color = colorScheme.onPrimary,
                                                 maxLines = 1,
+                                                softWrap = false,
                                                 overflow = TextOverflow.Ellipsis,
+                                                modifier = Modifier.weight(1f, fill = false),
                                             )
                                         }
                                     }
@@ -1288,5 +1313,19 @@ fun BrowserBottomBar(
             }
         }
     }
+}
+
+/**
+ * Computes the selected pill width matching section B of navbar-media.html:
+ * - Formula for N buttons: min(104dp, max(92dp, innerWidth - 48dp * (N - 1)))
+ * - Narrow screens never let unselected items drop below 38dp.
+ */
+fun computeNavPillWidthDp(innerWidthDp: Float, itemCount: Int): Float {
+    val count = itemCount.coerceAtLeast(1)
+    if (count <= 1) return innerWidthDp.coerceAtLeast(0f)
+    val equalWidth = innerWidthDp / count
+    val desired = (innerWidthDp - 48f * (count - 1)).coerceIn(92f, 104f)
+    val maxAllowed = (innerWidthDp - 38f * (count - 1)).coerceAtLeast(equalWidth)
+    return desired.coerceAtMost(maxAllowed).coerceAtLeast(equalWidth)
 }
 

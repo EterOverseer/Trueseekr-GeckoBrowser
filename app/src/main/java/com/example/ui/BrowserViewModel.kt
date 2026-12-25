@@ -760,6 +760,7 @@ class BrowserViewModel(application: Application) :
 
     init {
         viewModelScope.launch {
+            repository.migrateLegacyButtonBarHeightIfNeeded()
             // Sync initial settings & per-site overrides into engines
             val initialSettings = repository.settings.first()
             val initialSchedulerPolicy = com.example.process.JobConcurrencyPolicy.fromJson(initialSettings.schedulerPolicyJson)

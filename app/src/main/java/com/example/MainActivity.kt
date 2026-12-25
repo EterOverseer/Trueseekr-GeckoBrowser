@@ -653,6 +653,7 @@ fun TrueSeekrBrowserScreen(viewModel: BrowserViewModel) {
     } else {
         0.75f
     }
+    var measuredMediaSlotCenterFraction by remember { mutableStateOf<Float?>(null) }
     val mediaLongPressId = customLayout.longPressActionFor(BrowserActionId.MEDIA_PLAYER.id)
     val mediaHasLongPress = mediaLongPressId != BrowserActionId.NONE.id &&
         BrowserActionRegistry.find(mediaLongPressId) != null
@@ -767,6 +768,7 @@ fun TrueSeekrBrowserScreen(viewModel: BrowserViewModel) {
                     null
                 },
                 onMediaButtonBoundsChanged = { bounds -> mediaButtonBounds = bounds },
+                onMediaSlotCenterXFractionChanged = { frac -> measuredMediaSlotCenterFraction = frac },
                 onExecuteAction = executeBrowserAction,
             )
         }
@@ -875,8 +877,8 @@ fun TrueSeekrBrowserScreen(viewModel: BrowserViewModel) {
 
                 BrowserBarBlock.BUTTON_BAR -> {
                     if (floatBottomBarAsOverlay && isBottomZone && index == totalInZone - 1) {
-                        // Reserve fixed resting bar height so GeckoView never resizes when overlays expand
-                        Spacer(modifier = Modifier.height((buttonBarHeightDp + 8).dp))
+                        // Reserve fixed resting bar height (bar + 12dp bottom gap) so GeckoView never resizes when overlays expand
+                        Spacer(modifier = Modifier.height((buttonBarHeightDp + 12).dp))
                     } else {
                         renderFloatingButtonBar(isBottomZone, index, totalInZone, false)
                     }
@@ -990,8 +992,8 @@ fun TrueSeekrBrowserScreen(viewModel: BrowserViewModel) {
                     com.example.ui.components.FloatingMediaCircleAndCapsuleOverlay(
                         mediaState = mediaState,
                         displayState = floatingMedia.displayState,
-                        barHeightDp = buttonBarHeightDp + 8,
-                        mediaSlotCenterXFraction = mediaSlotCenterFraction,
+                        barHeightDp = buttonBarHeightDp + 12,
+                        mediaSlotCenterXFraction = measuredMediaSlotCenterFraction ?: mediaSlotCenterFraction,
                         hapticsEnabled = state.settings.smartNavHapticsEnabled,
                         hasLongPressAction = mediaHasLongPress,
                         onTapCircle = { floatingMedia = floatingMedia.onTapCircle() },

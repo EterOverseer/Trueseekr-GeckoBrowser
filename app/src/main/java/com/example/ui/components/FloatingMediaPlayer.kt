@@ -317,9 +317,10 @@ private fun FloatingMediaCircle(
     val scope = rememberCoroutineScope()
     val colorScheme = MaterialTheme.colorScheme
     val hideThresholdPx = with(density) { HIDE_DRAG_THRESHOLD_DP.dp.toPx() }
-    val ringOffsetBottomDp = barHeightDp + CIRCLE_ABOVE_BAR_DP
     val circleDiameterDp = CIRCLE_SIZE_DP.dp
     val totalSizeDp = (CIRCLE_SIZE_DP + CIRCLE_RING_WIDTH_DP * 2).dp
+    // Position the outer 68dp ring box so the circle CENTER sits exactly 3dp above the bar top edge.
+    val circleBottomOffsetDp = barHeightDp + CIRCLE_ABOVE_BAR_DP - (CIRCLE_SIZE_DP + CIRCLE_RING_WIDTH_DP * 2) / 2f
 
     // Rise animation from bar edge: spring(230, 0.49)
     val riseProgress = remember { Animatable(if (reducedMotion) 1f else 0f) }
@@ -365,7 +366,7 @@ private fun FloatingMediaCircle(
     androidx.compose.foundation.layout.BoxWithConstraints(
         modifier = Modifier
             .fillMaxWidth()
-            .height((ringOffsetBottomDp + CIRCLE_SIZE_DP + CIRCLE_RING_WIDTH_DP * 2 + 18).dp),
+            .height((barHeightDp + CIRCLE_ABOVE_BAR_DP + (CIRCLE_SIZE_DP + CIRCLE_RING_WIDTH_DP * 2) / 2 + 18).dp),
         contentAlignment = Alignment.BottomStart,
     ) {
         val maxW = maxWidth
@@ -379,7 +380,7 @@ private fun FloatingMediaCircle(
                     val riseShift = with(density) { (28.dp.toPx() * (1f - riseProgress.value)) }
                     IntOffset(
                         x = with(density) { xOffset.roundToPx() },
-                        y = (riseShift + dragOffsetY.value - with(density) { ringOffsetBottomDp.dp.toPx() }).roundToInt(),
+                        y = (riseShift + dragOffsetY.value - with(density) { circleBottomOffsetDp.dp.toPx() }).roundToInt(),
                     )
                 }
                 .size(totalSizeDp)

@@ -460,6 +460,9 @@ class BrowserRepository(
     suspend fun setBarHeightDp(block: BrowserBarBlock, heightDp: Int) =
         preferences.setBarHeightDp(block, heightDp)
 
+    suspend fun migrateLegacyButtonBarHeightIfNeeded() =
+        preferences.migrateLegacyButtonBarHeightIfNeeded()
+
     suspend fun setLibraryGridView(isGrid: Boolean) = preferences.setLibraryGridView(isGrid)
 
     suspend fun setConfirmBeforeExitingGroup(enabled: Boolean) =

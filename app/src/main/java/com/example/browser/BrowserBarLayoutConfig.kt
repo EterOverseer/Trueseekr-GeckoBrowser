@@ -49,6 +49,32 @@ object BarHeightRegistry {
     const val MIN_HEIGHT_DP = 8
     const val MAX_HEIGHT_DP = 80
     const val STEP_DP = 1
+    const val LEGACY_BUTTON_BAR_DEFAULT_HEIGHT_DP = 52
+    const val CURRENT_BUTTON_BAR_DEFAULT_HEIGHT_DP = 72
+
+    /**
+     * Migrates the old default BUTTON_BAR height (52dp) to the new default (72dp) once.
+     * Any other height chosen by the user is preserved unchanged.
+     */
+    fun migrateLegacyButtonBarHeight(savedHeightDp: Int, alreadyMigrated: Boolean): Int =
+        if (!alreadyMigrated && savedHeightDp == LEGACY_BUTTON_BAR_DEFAULT_HEIGHT_DP) {
+            CURRENT_BUTTON_BAR_DEFAULT_HEIGHT_DP
+        } else {
+            savedHeightDp
+        }
+
+    fun migrateLegacyButtonBarDesign(
+        config: BrowserBarDesignConfig,
+        alreadyMigrated: Boolean,
+    ): BrowserBarDesignConfig {
+        val current = config.heightFor(BrowserBarBlock.BUTTON_BAR)
+        val migrated = migrateLegacyButtonBarHeight(current, alreadyMigrated)
+        return if (migrated != current) {
+            config.withHeight(BrowserBarBlock.BUTTON_BAR, migrated)
+        } else {
+            config
+        }
+    }
 
     val specs: List<BarHeightSpec> = listOf(
         BarHeightSpec(
@@ -67,7 +93,7 @@ object BarHeightRegistry {
             block = BrowserBarBlock.BUTTON_BAR,
             prefKeyName = "bar_height_button_bar_dp",
             backupKey = "barHeightButtonBarDp",
-            defaultHeightDp = 72, // Updated default for new floating navbar; existing saved values are preserved
+            defaultHeightDp = CURRENT_BUTTON_BAR_DEFAULT_HEIGHT_DP,
         ),
     )
 

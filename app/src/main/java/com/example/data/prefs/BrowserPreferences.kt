@@ -129,6 +129,7 @@ class BrowserPreferences(private val context: Context) {
             BarHeightRegistry.specs.associate { spec ->
                 spec.block to intPreferencesKey(spec.prefKeyName)
             }
+        val BUTTON_BAR_HEIGHT_72_MIGRATED = booleanPreferencesKey("button_bar_height_72_migrated")
         val LIBRARY_GRID_VIEW = booleanPreferencesKey("library_grid_view")
         val CONFIRM_BEFORE_EXITING_GROUP = booleanPreferencesKey("confirm_before_exiting_group")
         val PROCESS_CENTER_ENABLED = booleanPreferencesKey("process_center_enabled")
@@ -186,6 +187,7 @@ class BrowserPreferences(private val context: Context) {
             MENU_ANIMATION_SPEED.name,
             CUSTOM_LAYOUT_CONFIG.name,
             BAR_DESIGN_CONFIG.name,
+            BUTTON_BAR_HEIGHT_72_MIGRATED.name,
             LIBRARY_GRID_VIEW.name,
             CONFIRM_BEFORE_EXITING_GROUP.name,
             PROCESS_CENTER_ENABLED.name,
@@ -420,6 +422,30 @@ class BrowserPreferences(private val context: Context) {
             Keys.BAR_HEIGHT_KEYS[block]?.let { prefs[it] = clamped }
             val currentDesign = BrowserBarDesignConfig.decode(prefs[Keys.BAR_DESIGN_CONFIG])
             prefs[Keys.BAR_DESIGN_CONFIG] = currentDesign.withHeight(block, clamped).encode()
+        }
+    }
+
+    /**
+     * Runs once per install: migrates legacy saved BUTTON_BAR height 52dp -> 72dp.
+     * Leaves any other user-chosen height untouched and persists the migration flag so it never repeats.
+     */
+    suspend fun migrateLegacyButtonBarHeightIfNeeded() {
+        context.browserDataStore.edit { prefs ->
+            if (prefs[Keys.BUTTON_BAR_HEIGHT_72_MIGRATED] == true) return@edit
+            val buttonBarKey = Keys.BAR_HEIGHT_KEYS[BrowserBarBlock.BUTTON_BAR]
+            val rawDesign = BrowserBarDesignConfig.decode(prefs[Keys.BAR_DESIGN_CONFIG])
+            val storedHeight = buttonBarKey?.let { prefs[it] } ?: rawDesign.heightFor(BrowserBarBlock.BUTTON_BAR)
+            val migratedHeight = BarHeightRegistry.migrateLegacyButtonBarHeight(
+                savedHeightDp = storedHeight,
+                alreadyMigrated = false,
+            )
+            if (migratedHeight != storedHeight) {
+                if (buttonBarKey != null) {
+                    prefs[buttonBarKey] = migratedHeight
+                }
+                prefs[Keys.BAR_DESIGN_CONFIG] = rawDesign.withHeight(BrowserBarBlock.BUTTON_BAR, migratedHeight).encode()
+            }
+            prefs[Keys.BUTTON_BAR_HEIGHT_72_MIGRATED] = true
         }
     }
 
