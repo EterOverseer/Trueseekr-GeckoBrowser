@@ -110,6 +110,7 @@ class BrowserRepository(
     val processJobs: Flow<List<ProcessJobEntity>> = processJobDao.observeAll()
     val processActivityLogs: Flow<List<ProcessActivityLogEntity>> = processActivityLogDao.observeRecent()
     val activeTabId: Flow<Long> = preferences.activeTabId
+    val mediaTabId: Flow<Long> = preferences.mediaTabId
     val settings: Flow<BrowserSettingsState> = preferences.settings
 
     val siteAdBlockOverrides: Flow<Map<String, Boolean>> =
@@ -161,6 +162,8 @@ class BrowserRepository(
     suspend fun deleteTab(tabId: Long) = tabDao.deleteById(tabId)
 
     suspend fun setActiveTabId(tabId: Long) = preferences.setActiveTabId(tabId)
+
+    suspend fun setMediaTabId(tabId: Long) = preferences.setMediaTabId(tabId)
 
     private suspend fun ensureSystemBookmarkFoldersLocked(): Pair<BookmarkFolderEntity, BookmarkFolderEntity> {
         val now = System.currentTimeMillis()

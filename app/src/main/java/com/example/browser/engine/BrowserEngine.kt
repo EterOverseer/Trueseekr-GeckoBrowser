@@ -83,7 +83,10 @@ interface BrowserEngineSession {
     val isPrivate: Boolean
 
     fun attachToView(view: View)
+    fun attachToPlayerView(view: View) { attachToView(view) }
     fun detachFromView()
+    fun captureSnapshotBitmap(callback: (Bitmap?) -> Unit) { callback(null) }
+    fun setCompactVideoMode(enabled: Boolean) {}
     fun loadUrl(url: String, headers: Map<String, String> = emptyMap())
     fun goBack()
     fun goForward()

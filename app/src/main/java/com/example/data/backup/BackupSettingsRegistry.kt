@@ -84,6 +84,7 @@ object BackupSettingsRegistry {
     // is the SAF locator of the Workspace itself and must not recursively back itself up.
     val APP_DATA_COVERED_PREF_KEYS: Set<String> = setOf(
         "active_tab_id",
+        "media_tab_id",
         "workspace_folder_uri",
     )
 

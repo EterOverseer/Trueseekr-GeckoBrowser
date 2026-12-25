@@ -687,6 +687,85 @@ class BrowserMediaController(
         syncService()
     }
 
+    /**
+     * Associates a YouTube tab moved into the Media Player with this controller without
+     * reloading or losing playback position. When [startPaused] is true (e.g. app restart),
+     * publishes the tab in PAUSED state so it never auto-plays unexpectedly.
+     */
+    fun attachDedicatedMediaTab(
+        tabId: Long,
+        title: String,
+        url: String,
+        startPaused: Boolean = false,
+        preserveIfAlreadyPlaying: Boolean = true,
+    ) {
+        val current = _state.value
+        val alreadySamePlaying = preserveIfAlreadyPlaying && current.sourceTabId == tabId && current.isPlaying
+        val nextStatus = when {
+            startPaused -> MediaPlaybackStatus.PAUSED
+            alreadySamePlaying -> MediaPlaybackStatus.PLAYING
+            current.sourceTabId == tabId && current.isActive -> current.status
+            else -> MediaPlaybackStatus.PAUSED
+        }
+        if (startPaused) {
+            resumeOnAudioFocusGain = false
+            manuallyPaused = true
+        }
+        val host = com.example.browser.UrlUtils.displayHostOrUrl(url).ifBlank { "youtube.com" }
+        val cleanTitle = title.trim().ifBlank { host }
+        _state.update {
+            it.copy(
+                sourceTabId = tabId,
+                title = cleanTitle,
+                sourceUrl = url,
+                sourceHost = host,
+                isVideo = true,
+                status = nextStatus,
+                positionMs = if (it.sourceTabId == tabId) it.positionMs else 0L,
+                durationMs = if (it.sourceTabId == tabId) it.durationMs else 0L,
+                errorMessage = "",
+            )
+        }
+        syncKeepAlive()
+        syncService()
+    }
+
+    /** Detaches the dedicated media tab when returned to the strip without deleting the tab. */
+    fun detachDedicatedMediaTab(tabId: Long, pausePlayback: Boolean = true) {
+        val current = _state.value
+        if (pausePlayback && current.sourceTabId == tabId) {
+            runOnMain {
+                runCatching { sessionProvider?.invoke(tabId)?.pauseMedia() }
+            }
+        }
+        if (current.sourceTabId == tabId) {
+            playRequestSeq.incrementAndGet()
+            resumeOnAudioFocusGain = false
+            manuallyPaused = true
+            backgroundPlaybackRequested = false
+            abandonAudioFocus()
+            _state.update {
+                it.copy(
+                    status = MediaPlaybackStatus.IDLE,
+                    title = "",
+                    artist = "",
+                    artworkBitmap = null,
+                    sourceHost = "",
+                    sourceUrl = "",
+                    sourceTabId = null,
+                    positionMs = 0L,
+                    durationMs = 0L,
+                    supportsPrevious = false,
+                    supportsNext = false,
+                    errorMessage = "",
+                    isExpandedSheetOpen = false,
+                )
+            }
+            syncKeepAlive()
+            syncService()
+        }
+    }
+
     private fun mediaElementCommand(command: String): String = """
         (function(){
             var yt=document.querySelector('.html5-main-video');

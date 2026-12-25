@@ -1092,4 +1092,15 @@
     <!-- Excluder Manga Quick Access -->
     <string name="excluder_manga_quick_access_cd">Excluder Manga</string>
     <string name="action_save">Save</string>
+
+    <!-- YouTube Tab in Media Player -->
+    <string name="media_drag_hint_default">ลากมาที่ปุ่มเพลง</string>
+    <string name="media_drag_hint_ready">ปล่อยเพื่อเล่นใน Player</string>
+    <string name="media_drag_hint_youtube_only">Media Player รับเฉพาะแท็บ YouTube</string>
+    <string name="media_tab_action_play_in_player">เล่นใน Media Player</string>
+    <string name="media_tab_source_subtitle">%1$s · แท็บของ Media Player</string>
+    <string name="media_tab_browse_done">เสร็จ</string>
+    <string name="media_tab_browse_cd">เรียกดูหน้า YouTube</string>
+    <string name="media_tab_return_cd">ส่งกลับเป็นแท็บปกติ</string>
+    <string name="media_tab_drop_target_cd">วางแท็บ YouTube เพื่อเล่นใน Media Player</string>
 </resources>

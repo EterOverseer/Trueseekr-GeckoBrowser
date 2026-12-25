@@ -1,5 +1,6 @@
 package com.example.ui.components
 
+import android.graphics.Bitmap
 import android.graphics.ColorMatrix
 import android.graphics.ColorMatrixColorFilter
 import android.graphics.RenderEffect
@@ -33,6 +34,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -46,9 +48,11 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.MusicNote
+import androidx.compose.material.icons.rounded.OpenInBrowser
 import androidx.compose.material.icons.rounded.OpenInFull
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.SkipPrevious
 import androidx.compose.material3.Icon
@@ -70,6 +74,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
@@ -81,6 +86,8 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalViewConfiguration
@@ -209,6 +216,7 @@ fun mediaSessionKeyFor(state: BrowserMediaUiState): String? {
 }
 
 const val FLOATING_MEDIA_DECK_HEIGHT_DP = 162
+const val FLOATING_MEDIA_TAB_DECK_HEIGHT_DP = 356
 const val FLOATING_MEDIA_AUTO_EXPAND_MS = 620L
 private const val CIRCLE_SIZE_DP = 58
 private const val CIRCLE_RING_WIDTH_DP = 5
@@ -238,6 +246,7 @@ fun FloatingMediaCircleAndCapsuleOverlay(
     onSkipPrevious: () -> Unit,
     onSkipNext: () -> Unit,
     onStopMedia: () -> Unit,
+    thumbnailBitmap: Bitmap? = null,
     modifier: Modifier = Modifier,
 ) {
     val reducedMotion = LocalReducedMotion.current
@@ -260,6 +269,7 @@ fun FloatingMediaCircleAndCapsuleOverlay(
                 reducedMotion = reducedMotion,
                 hapticsEnabled = hapticsEnabled,
                 hasLongPressAction = hasLongPressAction,
+                thumbnailBitmap = thumbnailBitmap ?: mediaState.artworkBitmap,
                 onTap = onTapCircle,
                 onLongPress = onLongPressCircle,
                 onHide = onHideCircle,
@@ -296,6 +306,7 @@ private fun FloatingMediaCircle(
     reducedMotion: Boolean,
     hapticsEnabled: Boolean,
     hasLongPressAction: Boolean,
+    thumbnailBitmap: Bitmap? = null,
     onTap: () -> Unit,
     onLongPress: () -> Unit,
     onHide: () -> Unit,
@@ -491,15 +502,30 @@ private fun FloatingMediaCircle(
                     contentAlignment = Alignment.Center,
                     modifier = Modifier
                         .size(circleDiameterDp)
+                        .clip(CircleShape)
                         .background(colorScheme.primary, CircleShape),
                 ) {
+                    if (thumbnailBitmap != null) {
+                        Image(
+                            bitmap = thumbnailBitmap.asImageBitmap(),
+                            contentDescription = null,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize().clip(CircleShape),
+                        )
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .background(Color.Black.copy(alpha = 0.36f)),
+                        )
+                    }
+
                     // Real progress ring around circle edge
                     Canvas(modifier = Modifier.fillMaxSize()) {
                         val strokePx = 3.dp.toPx()
                         val inset = strokePx / 2f + 2.dp.toPx()
                         val arcSize = Size(size.width - inset * 2f, size.height - inset * 2f)
                         drawArc(
-                            color = colorScheme.onPrimary.copy(alpha = 0.25f),
+                            color = (if (thumbnailBitmap != null) Color.White else colorScheme.onPrimary).copy(alpha = 0.25f),
                             startAngle = -90f,
                             sweepAngle = 360f,
                             useCenter = false,
@@ -509,7 +535,7 @@ private fun FloatingMediaCircle(
                         )
                         if (mediaState.progressFraction > 0f) {
                             drawArc(
-                                color = colorScheme.onPrimary,
+                                color = if (thumbnailBitmap != null) Color.White else colorScheme.onPrimary,
                                 startAngle = -90f,
                                 sweepAngle = mediaState.progressFraction * 360f,
                                 useCenter = false,
@@ -524,7 +550,7 @@ private fun FloatingMediaCircle(
                     MediaEqualizerBars(
                         isPlaying = mediaState.isPlaying,
                         animationsEnabled = !reducedMotion,
-                        color = colorScheme.onPrimary,
+                        color = if (thumbnailBitmap != null) Color.White else colorScheme.onPrimary,
                         modifier = Modifier.size(width = 24.dp, height = 22.dp),
                     )
                 }
@@ -705,18 +731,28 @@ fun FloatingMediaDeckSection(
     onSkipPrevious: () -> Unit,
     onSkipNext: () -> Unit,
     onSeekTo: (Long) -> Unit,
+    hasMediaTab: Boolean = false,
+    mediaTabHost: String = "",
+    onBrowseMediaTab: (() -> Unit)? = null,
+    onReturnMediaTab: (() -> Unit)? = null,
+    onMediaVideoBoundsChanged: ((Rect) -> Unit)? = null,
+    videoSlotContent: (@Composable (Modifier) -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     val reducedMotion = LocalReducedMotion.current
     val colorScheme = MaterialTheme.colorScheme
 
-    val targetHeight = if (visible) FLOATING_MEDIA_DECK_HEIGHT_DP.dp else 0.dp
+    val targetHeight = when {
+        !visible -> 0.dp
+        hasMediaTab -> FLOATING_MEDIA_TAB_DECK_HEIGHT_DP.dp
+        else -> FLOATING_MEDIA_DECK_HEIGHT_DP.dp
+    }
     val animatedHeight by animateDpAsState(
         targetValue = targetHeight,
         animationSpec = if (reducedMotion) {
-            tween(durationMillis = 60)
+            tween(durationMillis = 0)
         } else {
-            spring(dampingRatio = 0.76f, stiffness = 230f)
+            tween(durationMillis = 360, easing = MediaDropOvershootEasing)
         },
         label = "media_deck_height",
     )
@@ -726,6 +762,201 @@ fun FloatingMediaDeckSection(
     }
 
     if (animatedHeight <= 1.dp && !visible) return
+
+    if (hasMediaTab) {
+        Box(
+            modifier = modifier
+                .fillMaxWidth()
+                .height(animatedHeight)
+                .clip(RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp))
+                .background(colorScheme.primary)
+                .testTag("floating_media_deck"),
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                // Live 16:9 video area on top
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f)
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(Color.Black)
+                        .onGloballyPositioned { coords ->
+                            onMediaVideoBoundsChanged?.invoke(coords.boundsInWindow())
+                        }
+                        .testTag("media_deck_video_slot"),
+                ) {
+                    if (videoSlotContent != null) {
+                        videoSlotContent(
+                            Modifier
+                                .aspectRatio(16f / 9f)
+                                .fillMaxSize(),
+                        )
+                    }
+                }
+
+                // Title + "<host> · แท็บของ Media Player" + close (returns tab paused)
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = mediaState.title.ifBlank { stringResource(R.string.media_player_title) },
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = colorScheme.onPrimary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        val hostLabel = mediaTabHost.ifBlank { mediaState.sourceHost }.ifBlank { "youtube.com" }
+                        Text(
+                            text = stringResource(R.string.media_tab_source_subtitle, hostLabel),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = colorScheme.onPrimary.copy(alpha = 0.85f),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    IconButton(
+                        onClick = onStopMedia,
+                        modifier = Modifier.minimumInteractiveComponentSize().testTag("media_deck_close"),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Close,
+                            contentDescription = stringResource(R.string.media_tab_return_cd),
+                            tint = colorScheme.onPrimary,
+                            modifier = Modifier.size(20.dp),
+                        )
+                    }
+                }
+
+                // Real seek bar + timestamps
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text(
+                        text = BrowserMediaController.formatTimeMs(mediaState.positionMs),
+                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp),
+                        color = colorScheme.onPrimary.copy(alpha = 0.85f),
+                        modifier = Modifier.width(38.dp),
+                    )
+                    WaveformSeekBar(
+                        progressFraction = mediaState.progressFraction,
+                        enabled = mediaState.supportsSeek && mediaState.durationMs > 0L,
+                        activeColor = colorScheme.onPrimary,
+                        inactiveColor = colorScheme.onPrimary.copy(alpha = 0.30f),
+                        onSeekFraction = { frac ->
+                            if (mediaState.durationMs > 0L) {
+                                onSeekTo((frac * mediaState.durationMs).toLong())
+                            }
+                        },
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(28.dp)
+                            .padding(horizontal = 4.dp)
+                            .testTag("media_deck_waveform"),
+                    )
+                    Text(
+                        text = BrowserMediaController.formatTimeMs(mediaState.durationMs),
+                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp),
+                        color = colorScheme.onPrimary.copy(alpha = 0.85f),
+                        modifier = Modifier.width(38.dp),
+                        textAlign = androidx.compose.ui.text.style.TextAlign.End,
+                    )
+                }
+
+                // Controls: browse, return to tab, previous, play/pause, next, collapse
+                Row(
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    IconButton(
+                        onClick = { onBrowseMediaTab?.invoke() },
+                        modifier = Modifier.minimumInteractiveComponentSize().testTag("media_deck_browse"),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Search,
+                            contentDescription = stringResource(R.string.media_tab_browse_cd),
+                            tint = colorScheme.onPrimary,
+                            modifier = Modifier.size(22.dp),
+                        )
+                    }
+                    IconButton(
+                        onClick = { onReturnMediaTab?.invoke() },
+                        modifier = Modifier.minimumInteractiveComponentSize().testTag("media_deck_return_tab"),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.OpenInBrowser,
+                            contentDescription = stringResource(R.string.media_tab_return_cd),
+                            tint = colorScheme.onPrimary,
+                            modifier = Modifier.size(22.dp),
+                        )
+                    }
+                    IconButton(
+                        onClick = onSkipPrevious,
+                        enabled = mediaState.canSkipPrevious,
+                        modifier = Modifier.minimumInteractiveComponentSize().testTag("media_deck_prev"),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.SkipPrevious,
+                            contentDescription = stringResource(R.string.media_player_prev),
+                            tint = if (mediaState.canSkipPrevious) colorScheme.onPrimary else colorScheme.onPrimary.copy(alpha = 0.35f),
+                            modifier = Modifier.size(24.dp),
+                        )
+                    }
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .size(44.dp)
+                            .clip(CircleShape)
+                            .background(colorScheme.onPrimary)
+                            .clickable(onClick = onTogglePlayPause)
+                            .testTag("media_deck_play_pause"),
+                    ) {
+                        Icon(
+                            imageVector = if (mediaState.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                            contentDescription = stringResource(if (mediaState.isPlaying) R.string.media_player_pause else R.string.media_player_play),
+                            tint = colorScheme.primary,
+                            modifier = Modifier.size(26.dp),
+                        )
+                    }
+                    IconButton(
+                        onClick = onSkipNext,
+                        enabled = mediaState.canSkipNext,
+                        modifier = Modifier.minimumInteractiveComponentSize().testTag("media_deck_next"),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.SkipNext,
+                            contentDescription = stringResource(R.string.media_player_next),
+                            tint = if (mediaState.canSkipNext) colorScheme.onPrimary else colorScheme.onPrimary.copy(alpha = 0.35f),
+                            modifier = Modifier.size(24.dp),
+                        )
+                    }
+                    IconButton(
+                        onClick = onCollapseToCapsule,
+                        modifier = Modifier.minimumInteractiveComponentSize().testTag("media_deck_collapse"),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.KeyboardArrowDown,
+                            contentDescription = stringResource(R.string.media_player_collapse),
+                            tint = colorScheme.onPrimary,
+                            modifier = Modifier.size(24.dp),
+                        )
+                    }
+                }
+            }
+        }
+        return
+    }
 
     // Spinning disc angle decelerates smoothly when paused
     var discAngle by remember { mutableFloatStateOf(0f) }

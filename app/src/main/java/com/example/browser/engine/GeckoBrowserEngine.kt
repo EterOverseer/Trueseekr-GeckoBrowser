@@ -1,6 +1,7 @@
 package com.example.browser.engine
 
 import android.content.Context
+import android.graphics.Bitmap
 import android.media.AudioManager
 import android.os.SystemClock
 import android.util.Log
@@ -606,6 +607,10 @@ class GeckoBrowserSession(
             navigationDelegate.onSessionTouched()
             false
         }
+        val previous = attachedView
+        if (previous != null && previous !== geckoView && previous.session === geckoSession) {
+            previous.releaseSession()
+        }
         if (geckoView.session !== geckoSession) {
             geckoView.releaseSession()
             geckoView.setSession(geckoSession)
@@ -614,12 +619,56 @@ class GeckoBrowserSession(
         GeckoRuntimeProvider.setActiveTabSession(geckoSession)
     }
 
+    override fun attachToPlayerView(view: View) {
+        val geckoView = view as? GeckoView ?: return
+        geckoView.setOnTouchListener { _, _ ->
+            lastUserTouchElapsedMs = SystemClock.uptimeMillis()
+            navigationDelegate.onSessionTouched()
+            false
+        }
+        val previous = attachedView
+        if (previous != null && previous !== geckoView && previous.session === geckoSession) {
+            previous.releaseSession()
+        }
+        if (geckoView.session !== geckoSession) {
+            geckoView.releaseSession()
+            geckoView.setSession(geckoSession)
+        }
+        attachedView = geckoView
+        // Intentionally do not overwrite GeckoRuntimeProvider's active browser tab session.
+    }
+
     override fun detachFromView() {
         val gv = attachedView
         if (gv != null && gv.session === geckoSession) {
             gv.releaseSession()
         }
         attachedView = null
+    }
+
+    override fun captureSnapshotBitmap(callback: (Bitmap?) -> Unit) {
+        val gv = attachedView
+        if (isClosed || gv == null || gv.session !== geckoSession) {
+            callback(null)
+            return
+        }
+        runCatching {
+            gv.capturePixels().accept(
+                { bitmap -> callback(bitmap) },
+                { _ -> callback(null) },
+            )
+        }.onFailure {
+            callback(null)
+        }
+    }
+
+    override fun setCompactVideoMode(enabled: Boolean) {
+        if (isClosed) return
+        GeckoRuntimeProvider.setCompactVideoModeForTab(
+            appTabId = tabId,
+            pageUrl = _currentUrl,
+            enabled = enabled,
+        )
     }
 
     override fun loadUrl(url: String, headers: Map<String, String>) {

@@ -123,6 +123,8 @@ fun TabsBottomSheet(
     onCloseGroup: (Long) -> Unit,
     onSaveOrganizedWorkspace: (TabWorkspaceState) -> Unit = {},
     onConsumedInitialOrganizeMode: () -> Unit = {},
+    canPlayInMediaPlayer: Boolean = false,
+    onPlayInMediaPlayer: ((Long) -> Unit)? = null,
     onDismiss: () -> Unit,
 ) {
     val context = LocalContext.current
@@ -320,6 +322,8 @@ fun TabsBottomSheet(
                     onSaveOrganizedWorkspace(draft.buildCommitState())
                     exitGroupOrganizer()
                 },
+                canPlayInMediaPlayer = canPlayInMediaPlayer,
+                onPlayInMediaPlayer = onPlayInMediaPlayer,
                 onCloseX = { requestExitGroupOrganizer() },
             )
         } else {
@@ -526,6 +530,8 @@ private fun GroupOrganizerSheetContent(
     onUngroupClick: (Long) -> Unit,
     onAssignTabToGroup: (tabId: Long, targetGroupId: Long?) -> Unit,
     onSave: () -> Unit,
+    canPlayInMediaPlayer: Boolean = false,
+    onPlayInMediaPlayer: ((Long) -> Unit)? = null,
     onCloseX: () -> Unit,
 ) {
     Column(
@@ -676,6 +682,8 @@ private fun GroupOrganizerSheetContent(
                                     onAssignToGroup = { targetGroupId ->
                                         onAssignTabToGroup(member.id, targetGroupId)
                                     },
+                                    canPlayInMediaPlayer = canPlayInMediaPlayer,
+                                    onPlayInMediaPlayer = onPlayInMediaPlayer,
                                 )
                             }
                         }
@@ -703,6 +711,8 @@ private fun GroupOrganizerSheetContent(
                         onAssignToGroup = { targetGroupId ->
                             onAssignTabToGroup(tab.id, targetGroupId)
                         },
+                        canPlayInMediaPlayer = canPlayInMediaPlayer,
+                        onPlayInMediaPlayer = onPlayInMediaPlayer,
                     )
                 }
             }
@@ -717,6 +727,8 @@ private fun OrganizerTabRow(
     isActive: Boolean,
     groups: List<TabGroupEntity>,
     onAssignToGroup: (Long?) -> Unit,
+    canPlayInMediaPlayer: Boolean = false,
+    onPlayInMediaPlayer: ((Long) -> Unit)? = null,
 ) {
     var menuExpanded by remember { mutableStateOf(false) }
     val isHome = UrlUtils.isHomeUrl(tab.url)
@@ -778,6 +790,18 @@ private fun OrganizerTabRow(
                     expanded = menuExpanded,
                     onDismissRequest = { menuExpanded = false },
                 ) {
+                    if (canPlayInMediaPlayer && UrlUtils.isYouTubeUrl(tab.url) && onPlayInMediaPlayer != null) {
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.media_tab_action_play_in_player)) },
+                            leadingIcon = {
+                                Icon(Icons.Rounded.Public, contentDescription = null)
+                            },
+                            onClick = {
+                                menuExpanded = false
+                                onPlayInMediaPlayer(tab.id)
+                            },
+                        )
+                    }
                     if (tab.groupId != null) {
                         DropdownMenuItem(
                             text = { Text(stringResource(R.string.group_management_no_group)) },

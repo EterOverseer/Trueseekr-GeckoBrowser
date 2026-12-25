@@ -1,6 +1,7 @@
 package com.example.ui
 
 import android.app.Application
+import android.graphics.Bitmap
 import android.net.Uri
 import android.provider.OpenableColumns
 import androidx.lifecycle.AndroidViewModel
@@ -39,6 +40,7 @@ import com.example.browser.PageErrorInfo
 import com.example.browser.PopupRedirectGuard
 import com.example.browser.SearchEngine
 import com.example.browser.SslFailureInfo
+import com.example.browser.MediaTabManager
 import com.example.browser.TabGroupManager
 import com.example.browser.TabRuntime
 import com.example.browser.TabSheetEntry
@@ -170,6 +172,8 @@ data class BrowserUiState(
     val tabSheetEntries: List<TabSheetEntry> = emptyList(),
     val activeTabId: Long = -1L,
     val activeTab: TabEntity? = null,
+    val mediaTabId: Long? = null,
+    val mediaTab: TabEntity? = null,
     val activeLiveState: TabLiveState = TabLiveState(),
     val isCurrentPageBookmarked: Boolean = false,
     val isAdBlockEnabledForCurrentSite: Boolean = true,
@@ -277,6 +281,10 @@ class BrowserViewModel(application: Application) :
     private val activeSheetFlow = MutableStateFlow(BrowserSheet.NONE)
     private val initializedFlow = MutableStateFlow(false)
     private val downloadItemsFlow = MutableStateFlow<List<DownloadItemUi>>(emptyList())
+    private val _mediaTabSnapshot = MutableStateFlow<Bitmap?>(null)
+    val mediaTabSnapshot: StateFlow<Bitmap?> = _mediaTabSnapshot.asStateFlow()
+    private val _isMediaBrowseMode = MutableStateFlow(false)
+    val isMediaBrowseMode: StateFlow<Boolean> = _isMediaBrowseMode.asStateFlow()
 
     private val _events = MutableSharedFlow<BrowserUiEvent>(extraBufferCapacity = 16)
     val events: SharedFlow<BrowserUiEvent> = _events.asSharedFlow()
@@ -593,14 +601,21 @@ class BrowserViewModel(application: Application) :
         TabGroupManager.normalize(tabs, groups)
     }
 
+    private val tabPointersFlow = combine(
+        repository.activeTabId,
+        repository.mediaTabId,
+    ) { activeId, mediaId ->
+        activeId to mediaId
+    }
+
     private val baseStateFlow = combine(
         initializedFlow,
         tabWorkspaceFlow,
-        repository.activeTabId,
+        tabPointersFlow,
         liveStatesFlow,
         repository.settings,
-    ) { initialized, workspace, activeTabId, liveMap, settings ->
-        BaseTuple(initialized, workspace, activeTabId, liveMap, settings)
+    ) { initialized, workspace, pointers, liveMap, settings ->
+        BaseTuple(initialized, workspace, pointers.first, pointers.second, liveMap, settings)
     }
 
     private val bookmarksBundleFlow = combine(
@@ -621,9 +636,16 @@ class BrowserViewModel(application: Application) :
     }
 
     val uiState: StateFlow<BrowserUiState> = combine(baseStateFlow, auxStateFlow) { base, aux ->
-        val workspace = base.workspace
-        val tabs = workspace.tabs
-        val groups = workspace.groups
+        val fullWorkspace = base.workspace
+        val resolvedMediaTabId = base.mediaTabId.takeIf { id ->
+            id > 0L && fullWorkspace.tabs.any { it.id == id }
+        }
+        val mediaTab = resolvedMediaTabId?.let { id ->
+            fullWorkspace.tabs.firstOrNull { it.id == id }
+        }
+        val visibleWorkspace = MediaTabManager.visibleWorkspace(fullWorkspace, resolvedMediaTabId)
+        val tabs = visibleWorkspace.tabs
+        val groups = visibleWorkspace.groups
         val resolvedActiveId = when {
             tabs.any { it.id == base.activeTabId } -> base.activeTabId
             tabs.isNotEmpty() -> tabs.first().id
@@ -645,10 +667,12 @@ class BrowserViewModel(application: Application) :
             initialized = base.initialized,
             tabs = tabs,
             tabGroups = groups,
-            tabStripEntries = TabGroupManager.buildStripEntries(workspace, resolvedActiveId),
-            tabSheetEntries = TabGroupManager.buildSheetEntries(workspace, resolvedActiveId),
+            tabStripEntries = TabGroupManager.buildStripEntries(visibleWorkspace, resolvedActiveId),
+            tabSheetEntries = TabGroupManager.buildSheetEntries(visibleWorkspace, resolvedActiveId),
             activeTabId = resolvedActiveId,
             activeTab = activeTab,
+            mediaTabId = resolvedMediaTabId,
+            mediaTab = mediaTab,
             activeLiveState = activeLive,
             isCurrentPageBookmarked = isBookmarked,
             isAdBlockEnabledForCurrentSite = isSiteAdBlockOn,
@@ -796,8 +820,9 @@ class BrowserViewModel(application: Application) :
                 }
             }
 
-            // Restore tabs or create default home tab
+            // Restore tabs or create default home tab (and restore persisted media tab paused)
             val existingTabs = repository.getTabsOnce()
+            val existingGroups = repository.getTabGroupsOnce()
             if (existingTabs.isEmpty()) {
                 val startUrl = resolveHomeDestination(initialSettings.homepageUrl)
                 val firstTab = TabEntity(
@@ -808,10 +833,40 @@ class BrowserViewModel(application: Application) :
                 )
                 repository.upsertTab(firstTab)
                 repository.setActiveTabId(firstTab.id)
+                repository.setMediaTabId(-1L)
             } else {
                 val savedActive = repository.activeTabId.first()
-                if (existingTabs.none { it.id == savedActive }) {
-                    repository.setActiveTabId(existingTabs.first().id)
+                val savedMedia = repository.mediaTabId.first()
+                val restore = MediaTabManager.resolveStartupRestore(
+                    workspace = TabWorkspaceState(existingTabs, existingGroups),
+                    savedActiveTabId = savedActive,
+                    savedMediaTabId = savedMedia,
+                    startPageFactory = {
+                        TabEntity(
+                            id = System.currentTimeMillis().coerceAtLeast((existingTabs.maxOfOrNull { it.id } ?: 0L) + 1L),
+                            url = resolveHomeDestination(initialSettings.homepageUrl),
+                            title = appContext.getString(R.string.tabs_home_title),
+                            position = 0,
+                        )
+                    },
+                )
+                if (restore.createdStartTab != null) {
+                    repository.saveTabWorkspace(restore.updatedWorkspace)
+                }
+                repository.setActiveTabId(restore.resolvedActiveTabId)
+                if (restore.resolvedMediaTabId != null) {
+                    val mediaTab = restore.updatedWorkspace.tabs.firstOrNull { it.id == restore.resolvedMediaTabId }
+                    if (mediaTab != null) {
+                        mediaController.attachDedicatedMediaTab(
+                            tabId = mediaTab.id,
+                            title = mediaTab.title,
+                            url = mediaTab.url,
+                            startPaused = true,
+                            preserveIfAlreadyPlaying = false,
+                        )
+                    }
+                } else if (savedMedia > 0L) {
+                    repository.setMediaTabId(-1L)
                 }
             }
             val startupHealth = DirectoryHealthChecker.evaluate(appContext, initialSettings)
@@ -1052,8 +1107,10 @@ class BrowserViewModel(application: Application) :
 
     fun openNewTab(initialUrl: String? = null) {
         viewModelScope.launch {
-            val currentTabs = uiState.value.tabs
+            val currentTabs = repository.getTabsOnce()
             val nextPosition = (currentTabs.maxOfOrNull { it.position } ?: -1) + 1
+            val maxExistingId = currentTabs.maxOfOrNull { it.id } ?: 0L
+            val newId = maxOf(System.currentTimeMillis() + nextPosition, maxExistingId + 1L)
             val url = initialUrl ?: resolveHomeDestination(uiState.value.settings.homepageUrl)
             val title = if (UrlUtils.isHomeUrl(url)) {
                 appContext.getString(R.string.tabs_home_title)
@@ -1061,7 +1118,7 @@ class BrowserViewModel(application: Application) :
                 UrlUtils.displayHostOrUrl(url)
             }
             val newTab = TabEntity(
-                id = System.currentTimeMillis() + nextPosition,
+                id = newId,
                 url = url,
                 title = title,
                 position = nextPosition,
@@ -1074,6 +1131,7 @@ class BrowserViewModel(application: Application) :
 
     fun switchTab(tabId: Long) {
         viewModelScope.launch {
+            if (tabId == uiState.value.mediaTabId) return@launch
             repository.setActiveTabId(tabId)
             activeSheetFlow.value = BrowserSheet.NONE
         }
@@ -1081,6 +1139,10 @@ class BrowserViewModel(application: Application) :
 
     fun closeTab(tabId: Long) {
         viewModelScope.launch {
+            val currentMediaId = uiState.value.mediaTabId
+            // Normal tab close actions must never close/delete the active media tab.
+            if (currentMediaId != null && tabId == currentMediaId) return@launch
+
             val currentTabs = repository.getTabsOnce()
             val currentGroups = repository.getTabGroupsOnce()
             val closingTab = currentTabs.firstOrNull { it.id == tabId }
@@ -1099,29 +1161,201 @@ class BrowserViewModel(application: Application) :
             runtimes.remove(tabId)
             liveStatesFlow.update { it - tabId }
 
-            val remainingRaw = currentTabs.filterNot { it.id == tabId }
-            val normalized = TabGroupManager.normalize(remainingRaw, currentGroups)
-            if (normalized.tabs.isEmpty()) {
+            val preservedMediaTab = currentMediaId?.let { mid ->
+                currentTabs.firstOrNull { it.id == mid }?.copy(groupId = null)
+            }
+            val remainingVisibleRaw = currentTabs.filterNot { it.id == tabId || it.id == currentMediaId }
+            val normalizedVisible = TabGroupManager.normalize(remainingVisibleRaw, currentGroups)
+            if (normalizedVisible.tabs.isEmpty()) {
                 val homeUrl = resolveHomeDestination(uiState.value.settings.homepageUrl)
+                val maxId = currentTabs.maxOfOrNull { it.id } ?: 0L
                 val replacement = TabEntity(
-                    id = System.currentTimeMillis(),
+                    id = maxOf(System.currentTimeMillis(), maxId + 1L),
                     url = homeUrl,
                     title = appContext.getString(R.string.tabs_home_title),
                     position = 0,
                 )
+                val finalTabs = if (preservedMediaTab != null) {
+                    listOf(replacement, preservedMediaTab.copy(position = 1))
+                } else {
+                    listOf(replacement)
+                }
                 repository.saveTabWorkspace(
-                    state = TabWorkspaceState(tabs = listOf(replacement), groups = emptyList()),
+                    state = TabWorkspaceState(tabs = finalTabs, groups = emptyList()),
                     deletedTabIds = listOf(tabId),
                 )
                 repository.setActiveTabId(replacement.id)
             } else {
+                val finalTabs = if (preservedMediaTab != null) {
+                    normalizedVisible.tabs + preservedMediaTab.copy(position = normalizedVisible.tabs.size)
+                } else {
+                    normalizedVisible.tabs
+                }
                 repository.saveTabWorkspace(
-                    state = normalized,
+                    state = TabWorkspaceState(tabs = finalTabs, groups = normalizedVisible.groups),
                     deletedTabIds = listOf(tabId),
                 )
                 if (uiState.value.activeTabId == tabId) {
-                    repository.setActiveTabId(normalized.tabs.last().id)
+                    repository.setActiveTabId(normalizedVisible.tabs.last().id)
                 }
+            }
+        }
+    }
+
+    /** Closes all normal tabs while preserving the dedicated media tab untouched. */
+    fun closeAllTabs() {
+        viewModelScope.launch {
+            val currentTabs = repository.getTabsOnce()
+            val currentGroups = repository.getTabGroupsOnce()
+            val currentMediaId = uiState.value.mediaTabId
+            val maxId = currentTabs.maxOfOrNull { it.id } ?: 0L
+            val (nextWorkspace, closedIds, startTabId) = MediaTabManager.resolveCloseAllExcludingMedia(
+                workspace = TabWorkspaceState(currentTabs, currentGroups),
+                mediaTabId = currentMediaId,
+                startPageFactory = {
+                    TabEntity(
+                        id = maxOf(System.currentTimeMillis(), maxId + 1L),
+                        url = resolveHomeDestination(uiState.value.settings.homepageUrl),
+                        title = appContext.getString(R.string.tabs_home_title),
+                        position = 0,
+                    )
+                },
+            )
+            closedIds.forEach { tid ->
+                mediaController.onTabClosed(tid)
+                sessions.remove(tid)?.close()
+                runtimes.remove(tid)
+            }
+            liveStatesFlow.update { it - closedIds.toSet() }
+            repository.saveTabWorkspace(nextWorkspace, deletedTabIds = closedIds)
+            repository.setActiveTabId(startTabId)
+        }
+    }
+
+    fun getSessionIfExists(tabId: Long): BrowserEngineSession? = sessions[tabId]
+
+    fun captureTabSnapshot(tabId: Long, onCaptured: (Bitmap?) -> Unit) {
+        val session = sessions[tabId]
+        if (session == null) {
+            onCaptured(null)
+            return
+        }
+        session.captureSnapshotBitmap { bmp ->
+            if (bmp != null && tabId == uiState.value.mediaTabId) {
+                _mediaTabSnapshot.value = bmp
+            }
+            onCaptured(bmp)
+        }
+    }
+
+    fun setMediaBrowseMode(enabled: Boolean) {
+        _isMediaBrowseMode.value = enabled
+        val mediaId = uiState.value.mediaTabId ?: return
+        sessions[mediaId]?.setCompactVideoMode(!enabled)
+    }
+
+    fun moveTabToMediaPlayer(tabId: Long, preCapturedSnapshot: Bitmap? = null) {
+        viewModelScope.launch {
+            val currentTabs = repository.getTabsOnce()
+            val currentGroups = repository.getTabGroupsOnce()
+            val currentMediaId = uiState.value.mediaTabId
+            val currentActiveId = uiState.value.activeTabId
+            val targetTab = currentTabs.firstOrNull { it.id == tabId } ?: return@launch
+            if (!UrlUtils.isYouTubeUrl(targetTab.url)) {
+                _events.tryEmit(
+                    BrowserUiEvent.ShowMessage(appContext.getString(R.string.media_drag_hint_youtube_only)),
+                )
+                return@launch
+            }
+            if (currentMediaId == tabId) {
+                _isMediaBrowseMode.value = false
+                sessions[tabId]?.setCompactVideoMode(true)
+                return@launch
+            }
+
+            if (preCapturedSnapshot != null) {
+                _mediaTabSnapshot.value = preCapturedSnapshot
+            } else {
+                sessions[tabId]?.captureSnapshotBitmap { bmp ->
+                    if (bmp != null && uiState.value.mediaTabId == tabId) {
+                        _mediaTabSnapshot.value = bmp
+                    }
+                }
+            }
+
+            val maxId = currentTabs.maxOfOrNull { it.id } ?: 0L
+            val moveResult = MediaTabManager.resolveMoveToMediaPlayer(
+                workspace = TabWorkspaceState(currentTabs, currentGroups),
+                currentActiveTabId = currentActiveId,
+                currentMediaTabId = currentMediaId,
+                targetTabId = tabId,
+                startPageFactory = {
+                    TabEntity(
+                        id = maxOf(System.currentTimeMillis(), maxId + 1L),
+                        url = resolveHomeDestination(uiState.value.settings.homepageUrl),
+                        title = appContext.getString(R.string.tabs_home_title),
+                        position = 0,
+                    )
+                },
+            ) ?: return@launch
+
+            // If replacing an existing media tab, return the previous one paused without deleting it.
+            moveResult.replacedPreviousMediaTabId?.let { prevId ->
+                sessions[prevId]?.pauseMedia()
+                sessions[prevId]?.setCompactVideoMode(false)
+                sessions[prevId]?.setKeepAwakeForBackgroundMedia(false)
+            }
+
+            repository.saveTabWorkspace(moveResult.updatedWorkspace)
+            repository.setActiveTabId(moveResult.nextActiveTabId)
+            repository.setMediaTabId(moveResult.activeMediaTabId)
+            activeSheetFlow.value = BrowserSheet.NONE
+            _isMediaBrowseMode.value = false
+
+            // Keep exact GeckoSession alive without reload and enable background keep-alive.
+            val targetSession = getOrCreateSession(targetTab)
+            targetSession.setKeepAwakeForBackgroundMedia(true)
+            targetSession.setCompactVideoMode(true)
+            mediaController.attachDedicatedMediaTab(
+                tabId = targetTab.id,
+                title = targetTab.title,
+                url = targetTab.url,
+                startPaused = false,
+                preserveIfAlreadyPlaying = true,
+            )
+        }
+    }
+
+    fun returnMediaTabToStrip(
+        pausePlayback: Boolean = true,
+        selectTab: Boolean = false,
+    ) {
+        viewModelScope.launch {
+            val mediaId = uiState.value.mediaTabId ?: return@launch
+            val currentTabs = repository.getTabsOnce()
+            val currentGroups = repository.getTabGroupsOnce()
+            val currentActiveId = uiState.value.activeTabId
+
+            _isMediaBrowseMode.value = false
+            sessions[mediaId]?.let { session ->
+                session.setCompactVideoMode(false)
+                if (pausePlayback) {
+                    session.pauseMedia()
+                    session.setKeepAwakeForBackgroundMedia(false)
+                }
+            }
+            mediaController.detachDedicatedMediaTab(mediaId, pausePlayback = pausePlayback)
+
+            val restoredWorkspace = MediaTabManager.resolveReturnFromMediaPlayer(
+                workspace = TabWorkspaceState(currentTabs, currentGroups),
+                currentActiveTabId = currentActiveId,
+                mediaTabId = mediaId,
+            )
+            repository.saveTabWorkspace(restoredWorkspace)
+            repository.setMediaTabId(-1L)
+            _mediaTabSnapshot.value = null
+            if (selectTab) {
+                repository.setActiveTabId(mediaId)
             }
         }
     }
@@ -1167,19 +1401,28 @@ class BrowserViewModel(application: Application) :
 
     fun applyTabStripDrop(draggedTabId: Long, action: TabStripDropAction) {
         viewModelScope.launch {
-            val currentState = TabWorkspaceState(
-                tabs = repository.getTabsOnce(),
-                groups = repository.getTabGroupsOnce(),
-            )
-            val next = TabGroupManager.applyStripDrop(
-                state = currentState,
+            val currentMediaId = uiState.value.mediaTabId
+            if (currentMediaId != null && draggedTabId == currentMediaId) return@launch
+            val allTabs = repository.getTabsOnce()
+            val allGroups = repository.getTabGroupsOnce()
+            val preservedMediaTab = currentMediaId?.let { mid ->
+                allTabs.firstOrNull { it.id == mid }?.copy(groupId = null)
+            }
+            val visibleState = MediaTabManager.visibleWorkspace(TabWorkspaceState(allTabs, allGroups), currentMediaId)
+            val nextVisible = TabGroupManager.applyStripDrop(
+                state = visibleState,
                 draggedTabId = draggedTabId,
                 action = action,
                 defaultGroupNameProvider = { num ->
                     appContext.getString(R.string.tab_group_default_name, num)
                 },
             )
-            repository.saveTabWorkspace(next)
+            val finalTabs = if (preservedMediaTab != null) {
+                nextVisible.tabs + preservedMediaTab.copy(position = nextVisible.tabs.size)
+            } else {
+                nextVisible.tabs
+            }
+            repository.saveTabWorkspace(TabWorkspaceState(finalTabs, nextVisible.groups))
         }
     }
 
@@ -1263,12 +1506,27 @@ class BrowserViewModel(application: Application) :
 
     fun saveOrganizedTabWorkspace(organizedState: TabWorkspaceState) {
         viewModelScope.launch {
+            val currentMediaId = uiState.value.mediaTabId
             val currentTabs = repository.getTabsOnce()
-            val normalized = TabGroupManager.normalize(organizedState.tabs, organizedState.groups)
+            val preservedMediaTab = currentMediaId?.let { mid ->
+                currentTabs.firstOrNull { it.id == mid }?.copy(groupId = null)
+            }
+            val visibleOrganized = TabGroupManager.normalize(
+                organizedState.tabs.filterNot { it.id == currentMediaId },
+                organizedState.groups,
+            )
+            val finalTabs = if (preservedMediaTab != null) {
+                visibleOrganized.tabs + preservedMediaTab.copy(position = visibleOrganized.tabs.size)
+            } else {
+                visibleOrganized.tabs
+            }
             val currentIds = currentTabs.map { it.id }.toSet()
-            val nextIds = normalized.tabs.map { it.id }.toSet()
+            val nextIds = finalTabs.map { it.id }.toSet()
             val deletedTabIds = (currentIds - nextIds).toList()
-            repository.saveTabWorkspace(normalized, deletedTabIds = deletedTabIds)
+            repository.saveTabWorkspace(
+                TabWorkspaceState(tabs = finalTabs, groups = visibleOrganized.groups),
+                deletedTabIds = deletedTabIds,
+            )
         }
     }
 
@@ -2411,9 +2669,15 @@ class BrowserViewModel(application: Application) :
         }
     }
 
+    private fun findTabById(tabId: Long): TabEntity? {
+        val state = uiState.value
+        return state.tabs.firstOrNull { it.id == tabId }
+            ?: state.mediaTab?.takeIf { it.id == tabId }
+    }
+
     override fun onTitleChanged(tabId: Long, title: String) {
         viewModelScope.launch {
-            val tab = uiState.value.tabs.firstOrNull { it.id == tabId } ?: return@launch
+            val tab = findTabById(tabId) ?: return@launch
             if (!UrlUtils.isHomeUrl(tab.url) && tab.title != title) {
                 repository.upsertTab(tab.copy(title = title))
             }
@@ -2431,7 +2695,7 @@ class BrowserViewModel(application: Application) :
         }
         if (url.isBlank() || url == "about:blank" || UrlUtils.isHomeUrl(url)) return
         viewModelScope.launch {
-            val tab = uiState.value.tabs.firstOrNull { it.id == tabId } ?: return@launch
+            val tab = findTabById(tabId) ?: return@launch
             if (tab.url != url) {
                 repository.upsertTab(tab.copy(url = url, lastAccessedAt = System.currentTimeMillis()))
             }
@@ -2525,6 +2789,9 @@ class BrowserViewModel(application: Application) :
 
     override fun onOpenNewTabRequested(sourceTabId: Long, url: String, selectTab: Boolean): BrowserEngineSession? {
         if (UrlUtils.isHttpOrHttps(url)) {
+            if (sourceTabId == uiState.value.mediaTabId && _isMediaBrowseMode.value) {
+                setMediaBrowseMode(false)
+            }
             if (selectTab) openNewTab(url) else openUrlInBackgroundNewTab(url)
         }
         return null
@@ -2539,7 +2806,7 @@ class BrowserViewModel(application: Application) :
     }
 
     override fun onSessionStateUpdated(tabId: Long, savedStateBlob: ByteArray?) {
-        val tab = uiState.value.tabs.firstOrNull { it.id == tabId } ?: return
+        val tab = findTabById(tabId) ?: return
         if (savedStateBlob != null && !UrlUtils.isHomeUrl(tab.url)) {
             viewModelScope.launch {
                 repository.updateTabState(
@@ -2567,17 +2834,23 @@ class BrowserViewModel(application: Application) :
     }
 
     override fun onMediaActivated(tabId: Long, pageUrl: String, pageTitle: String) {
+        val activeMediaId = uiState.value.mediaTabId
+        if (activeMediaId != null && tabId != activeMediaId) return
         if (mediaController.state.value.autoDetectEnabled) {
             mediaController.onNativeMediaMetadata(tabId, pageTitle, pageUrl, pageTitle)
         }
     }
 
     override fun onMediaDeactivated(tabId: Long) {
+        val activeMediaId = uiState.value.mediaTabId
+        if (activeMediaId != null && tabId != activeMediaId) return
         mediaController.onNativeMediaDeactivated(tabId)
     }
 
     override fun onMediaMetadata(tabId: Long, metadata: EngineMediaMetadata) {
-        val tab = uiState.value.tabs.firstOrNull { it.id == tabId }
+        val activeMediaId = uiState.value.mediaTabId
+        if (activeMediaId != null && tabId != activeMediaId) return
+        val tab = findTabById(tabId)
         val pageUrl = sessions[tabId]?.currentUrl?.ifBlank { tab?.url.orEmpty() }.orEmpty()
         mediaController.onNativeMediaMetadata(
             tabId = tabId,
@@ -2590,18 +2863,26 @@ class BrowserViewModel(application: Application) :
     }
 
     override fun onMediaPlay(tabId: Long) {
+        val activeMediaId = uiState.value.mediaTabId
+        if (activeMediaId != null && tabId != activeMediaId) return
         mediaController.onNativeMediaPlay(tabId)
     }
 
     override fun onMediaPause(tabId: Long) {
+        val activeMediaId = uiState.value.mediaTabId
+        if (activeMediaId != null && tabId != activeMediaId) return
         mediaController.onNativeMediaPause(tabId)
     }
 
     override fun onMediaStop(tabId: Long) {
+        val activeMediaId = uiState.value.mediaTabId
+        if (activeMediaId != null && tabId != activeMediaId) return
         mediaController.onNativeMediaStop(tabId)
     }
 
     override fun onMediaPositionState(tabId: Long, state: EngineMediaPositionState) {
+        val activeMediaId = uiState.value.mediaTabId
+        if (activeMediaId != null && tabId != activeMediaId) return
         mediaController.onNativeMediaPosition(tabId, state.positionMs, state.durationMs)
     }
 
@@ -2611,6 +2892,8 @@ class BrowserViewModel(application: Application) :
         supportsPrev: Boolean,
         supportsSeek: Boolean,
     ) {
+        val activeMediaId = uiState.value.mediaTabId
+        if (activeMediaId != null && tabId != activeMediaId) return
         mediaController.onNativeMediaFeatures(
             tabId = tabId,
             supportsNext = supportsNext,
@@ -4050,6 +4333,7 @@ class BrowserViewModel(application: Application) :
         val initialized: Boolean,
         val workspace: TabWorkspaceState,
         val activeTabId: Long,
+        val mediaTabId: Long,
         val liveMap: Map<Long, TabLiveState>,
         val settings: BrowserSettingsState,
     )

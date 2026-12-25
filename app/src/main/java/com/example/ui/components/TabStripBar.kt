@@ -65,6 +65,9 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -108,6 +111,13 @@ fun TabStripBar(
     onApplyDrop: (draggedTabId: Long, action: TabStripDropAction) -> Unit,
     onOpenGroupOrganizer: () -> Unit = {},
     onRestoreClosedTab: () -> Unit = {},
+    canDragToMediaPlayer: Boolean = false,
+    onMediaDragStart: ((tab: TabEntity, pointerInWindow: Offset) -> Unit)? = null,
+    onMediaDragMove: ((pointerInWindow: Offset, deltaX: Float) -> Unit)? = null,
+    onMediaDragEnd: ((tab: TabEntity, pointerInWindow: Offset) -> Unit)? = null,
+    onMediaDragCancel: (() -> Unit)? = null,
+    onPlayInMediaPlayer: ((Long) -> Unit)? = null,
+    onStripBoundsChanged: ((Rect) -> Unit)? = null,
     heightDp: Int = BarHeightRegistry.specFor(BrowserBarBlock.TAB_STRIP).defaultHeightDp,
     modifier: Modifier = Modifier,
 ) {
@@ -117,6 +127,7 @@ fun TabStripBar(
     val itemBounds = remember { mutableStateMapOf<String, Rect>() }
     var rowBoundsInWindow by remember { mutableStateOf(Rect.Zero) }
     var draggedTabId by remember { mutableStateOf<Long?>(null) }
+    var draggingToMediaPlayer by remember { mutableStateOf(false) }
     var dragPointerInWindow by remember { mutableStateOf<Offset?>(null) }
     var activeDropCandidate by remember { mutableStateOf<StripDropCandidate?>(null) }
     var renameTargetGroup by remember { mutableStateOf<TabGroupEntity?>(null) }
@@ -125,6 +136,11 @@ fun TabStripBar(
     val currentEntries by rememberUpdatedState(entries)
     val currentAllTabs by rememberUpdatedState(allTabs)
     val currentOnApplyDrop by rememberUpdatedState(onApplyDrop)
+    val currentCanDragToMedia by rememberUpdatedState(canDragToMediaPlayer)
+    val currentOnMediaDragStart by rememberUpdatedState(onMediaDragStart)
+    val currentOnMediaDragMove by rememberUpdatedState(onMediaDragMove)
+    val currentOnMediaDragEnd by rememberUpdatedState(onMediaDragEnd)
+    val currentOnMediaDragCancel by rememberUpdatedState(onMediaDragCancel)
 
     val flatIndexByTabId = remember(allTabs) {
         allTabs.mapIndexed { index, tab -> tab.id to index }.toMap()
@@ -197,8 +213,14 @@ fun TabStripBar(
                     )
 
                     else -> StripDropCandidate(
-                        action = TabStripDropAction.DropOntoTab(entry.tab.id),
-                        highlightedEntryKey = entry.stableKey,
+                        // Sideways drag strictly reorders (prevents accidental grouping when lifting a tab)
+                        action = TabStripDropAction.ReorderBeforeIndex(
+                            if (pointerWindowX < rect.center.x) baseIdx else baseIdx + 1,
+                            keepGroupId = null,
+                        ),
+                        highlightedEntryKey = null,
+                        insertionEntryKey = entry.stableKey,
+                        insertionSide = if (pointerWindowX < rect.center.x) InsertionSide.LEFT else InsertionSide.RIGHT,
                     )
                 }
             }
@@ -265,7 +287,7 @@ fun TabStripBar(
             val pointer = dragPointerInWindow
             val bounds = rowBoundsInWindow
             val activeDragId = draggedTabId
-            if (pointer != null && bounds.width > 0f && activeDragId != null) {
+            if (!draggingToMediaPlayer && pointer != null && bounds.width > 0f && activeDragId != null) {
                 val edgeThreshold = 72f
                 val delta = when {
                     pointer.x < bounds.left + edgeThreshold -> -18f
@@ -350,7 +372,9 @@ fun TabStripBar(
                         .weight(1f)
                         .height(clampedHeightDp.dp)
                         .onGloballyPositioned { coords ->
-                            rowBoundsInWindow = coords.boundsInWindow()
+                            val bounds = coords.boundsInWindow()
+                            rowBoundsInWindow = bounds
+                            onStripBoundsChanged?.invoke(bounds)
                         },
                     contentPadding = PaddingValues(horizontal = 8.dp),
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -541,6 +565,8 @@ fun TabStripBar(
                                     else -> UrlUtils.displayHostOrUrl(tab.url)
                                 }
 
+                                val playInPlayerLabel = stringResource(R.string.media_tab_action_play_in_player)
+                                val isYouTubeTab = UrlUtils.isYouTubeUrl(tab.url)
                                 Surface(
                                     shape = RoundedCornerShape(TsRadius.chip),
                                     shadowElevation = if (isDragged) 6.dp else 0.dp,
@@ -568,16 +594,30 @@ fun TabStripBar(
                                         .minimumInteractiveComponentSize()
                                         .zIndex(if (isDragged) 10f else 0f)
                                         .graphicsLayer {
-                                            alpha = if (isDragged) 0.78f else 1f
-                                            scaleX = if (isDragged) 1.06f else 1f
-                                            scaleY = if (isDragged) 1.06f else 1f
+                                            alpha = if (isDragged) {
+                                                if (draggingToMediaPlayer) 0.35f else 0.78f
+                                            } else {
+                                                1f
+                                            }
+                                            scaleX = if (isDragged && !draggingToMediaPlayer) 1.06f else 1f
+                                            scaleY = if (isDragged && !draggingToMediaPlayer) 1.06f else 1f
                                         }
                                         .onGloballyPositioned { coords ->
                                             itemBounds[entry.stableKey] = coords.boundsInWindow()
                                         }
+                                        .semantics {
+                                            if (canDragToMediaPlayer && isYouTubeTab && onPlayInMediaPlayer != null) {
+                                                customActions = listOf(
+                                                    CustomAccessibilityAction(label = playInPlayerLabel) {
+                                                        onPlayInMediaPlayer(tab.id)
+                                                        true
+                                                    },
+                                                )
+                                            }
+                                        }
                                         .drawWithContent {
                                             drawContent()
-                                            if (insertionSide != null) {
+                                            if (insertionSide != null && !draggingToMediaPlayer) {
                                                 val barWidth = 3.dp.toPx()
                                                 val x = if (insertionSide == InsertionSide.LEFT) {
                                                     0f
@@ -600,6 +640,7 @@ fun TabStripBar(
                                                     haptics.performHapticFeedback(HapticFeedbackType.LongPress)
                                                     val selfRect = itemBounds[entry.stableKey] ?: Rect.Zero
                                                     draggedTabId = tab.id
+                                                    draggingToMediaPlayer = false
                                                     val startWindow = Offset(
                                                         selfRect.left + localOffset.x,
                                                         selfRect.top + localOffset.y,
@@ -612,23 +653,46 @@ fun TabStripBar(
                                                     change.consume()
                                                     val next = (dragPointerInWindow ?: Offset.Zero) + dragAmount
                                                     dragPointerInWindow = next
-                                                    activeDropCandidate =
-                                                        resolveDropCandidate(next.x, tab.id)
+                                                    val stripBottom = rowBoundsInWindow.bottom
+                                                    if (currentCanDragToMedia && stripBottom > 0f && next.y > stripBottom + 12f) {
+                                                        if (!draggingToMediaPlayer) {
+                                                            draggingToMediaPlayer = true
+                                                            activeDropCandidate = null
+                                                            currentOnMediaDragStart?.invoke(tab, next)
+                                                        } else {
+                                                            currentOnMediaDragMove?.invoke(next, dragAmount.x)
+                                                        }
+                                                    } else if (!draggingToMediaPlayer) {
+                                                        activeDropCandidate =
+                                                            resolveDropCandidate(next.x, tab.id)
+                                                    } else {
+                                                        currentOnMediaDragMove?.invoke(next, dragAmount.x)
+                                                    }
                                                 },
                                                 onDragEnd = {
                                                     val candidate = activeDropCandidate
                                                     val sourceId = draggedTabId
+                                                    val wasMediaDrag = draggingToMediaPlayer
+                                                    val lastPtr = dragPointerInWindow ?: Offset.Zero
                                                     draggedTabId = null
+                                                    draggingToMediaPlayer = false
                                                     dragPointerInWindow = null
                                                     activeDropCandidate = null
-                                                    if (sourceId != null && candidate != null) {
+                                                    if (wasMediaDrag) {
+                                                        currentOnMediaDragEnd?.invoke(tab, lastPtr)
+                                                    } else if (sourceId != null && candidate != null) {
                                                         currentOnApplyDrop(sourceId, candidate.action)
                                                     }
                                                 },
                                                 onDragCancel = {
+                                                    val wasMediaDrag = draggingToMediaPlayer
                                                     draggedTabId = null
+                                                    draggingToMediaPlayer = false
                                                     dragPointerInWindow = null
                                                     activeDropCandidate = null
+                                                    if (wasMediaDrag) {
+                                                        currentOnMediaDragCancel?.invoke()
+                                                    }
                                                 },
                                             )
                                         }

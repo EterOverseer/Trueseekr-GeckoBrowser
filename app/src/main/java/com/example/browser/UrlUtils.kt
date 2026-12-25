@@ -125,4 +125,14 @@ object UrlUtils {
         val host = extractHost(url)
         return host.removePrefix("www.").ifEmpty { url.orEmpty() }
     }
+
+    /** Matches YouTube video/music pages eligible to move into the Media Player. */
+    fun isYouTubeUrl(url: String?): Boolean {
+        if (!isHttpOrHttps(url)) return false
+        val host = extractHost(url)
+        if (host.isEmpty()) return false
+        return host == "youtube.com" ||
+            host.endsWith(".youtube.com") ||
+            host == "youtu.be"
+    }
 }

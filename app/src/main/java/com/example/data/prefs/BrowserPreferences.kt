@@ -99,6 +99,7 @@ class BrowserPreferences(private val context: Context) {
 
     object Keys {
         val ACTIVE_TAB_ID = longPreferencesKey("active_tab_id")
+        val MEDIA_TAB_ID = longPreferencesKey("media_tab_id")
         val HOMEPAGE_URL = stringPreferencesKey("homepage_url")
         val SEARCH_ENGINE = stringPreferencesKey("search_engine")
         val GLOBAL_ADBLOCK = booleanPreferencesKey("global_adblock_enabled")
@@ -162,6 +163,7 @@ class BrowserPreferences(private val context: Context) {
 
         val ALL_DECLARED_KEY_NAMES: Set<String> = setOf(
             ACTIVE_TAB_ID.name,
+            MEDIA_TAB_ID.name,
             HOMEPAGE_URL.name,
             SEARCH_ENGINE.name,
             GLOBAL_ADBLOCK.name,
@@ -220,6 +222,10 @@ class BrowserPreferences(private val context: Context) {
 
     val activeTabId: Flow<Long> = context.browserDataStore.data.map { prefs ->
         prefs[Keys.ACTIVE_TAB_ID] ?: -1L
+    }
+
+    val mediaTabId: Flow<Long> = context.browserDataStore.data.map { prefs ->
+        prefs[Keys.MEDIA_TAB_ID] ?: -1L
     }
 
     val settings: Flow<BrowserSettingsState> = context.browserDataStore.data.map { prefs ->
@@ -300,6 +306,10 @@ class BrowserPreferences(private val context: Context) {
 
     suspend fun setActiveTabId(tabId: Long) {
         context.browserDataStore.edit { it[Keys.ACTIVE_TAB_ID] = tabId }
+    }
+
+    suspend fun setMediaTabId(tabId: Long) {
+        context.browserDataStore.edit { it[Keys.MEDIA_TAB_ID] = tabId }
     }
 
     suspend fun setHomepageUrl(url: String) {

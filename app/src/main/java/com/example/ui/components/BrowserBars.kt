@@ -91,7 +91,10 @@ import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
@@ -777,6 +780,7 @@ fun BrowserBottomBar(
     ).defaultHeightDp,
     selectedDestinationId: String? = null,
     deckContent: (@Composable () -> Unit)? = null,
+    onMediaButtonBoundsChanged: ((Rect) -> Unit)? = null,
     onExecuteAction: (String) -> Unit,
 ) {
     val clampedHeightDp = com.example.browser.BarHeightRegistry.clamp(
@@ -1070,6 +1074,17 @@ fun BrowserBottomBar(
                                     .width(animatedItemWidth)
                                     .heightIn(min = 48.dp)
                                     .fillMaxHeight()
+                                    .then(
+                                        if (actionEnum == com.example.browser.BrowserActionId.MEDIA_PLAYER &&
+                                            onMediaButtonBoundsChanged != null
+                                        ) {
+                                            Modifier.onGloballyPositioned { coords ->
+                                                onMediaButtonBoundsChanged(coords.boundsInWindow())
+                                            }
+                                        } else {
+                                            Modifier
+                                        },
+                                    )
                                     .clipToBounds(),
                             ) {
                                 Box(

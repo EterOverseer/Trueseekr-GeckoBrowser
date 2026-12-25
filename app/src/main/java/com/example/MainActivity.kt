@@ -39,6 +39,7 @@ import androidx.compose.material3.SnackbarResult
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -46,6 +47,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
@@ -88,6 +91,15 @@ import com.example.ui.components.TabStripBar
 import com.example.ui.components.TabsBottomSheet
 import com.example.ui.components.WebContentViewport
 import com.example.ui.components.WebLongPressSheet
+import com.example.ui.components.MEDIA_DROP_MAGNET_RADIUS_DP
+import com.example.ui.components.MEDIA_DROP_TARGET_SIZE_DP
+import com.example.ui.components.MediaCardFlightState
+import com.example.ui.components.MediaTabBrowseOverlay
+import com.example.ui.components.MediaTabDragOverlay
+import com.example.ui.components.MediaTabGeckoPlayerView
+import com.example.ui.components.TabMediaDragState
+import com.example.ui.components.isWithinMediaDropZone
+import com.example.ui.design.LocalReducedMotion
 import com.example.ui.theme.ObsidianBackground
 import com.example.ui.theme.TrueSeekrBrowserTheme
 import com.example.ui.theme.ThemeMode
@@ -512,29 +524,87 @@ fun TrueSeekrBrowserScreen(viewModel: BrowserViewModel) {
     }
 
     val density = androidx.compose.ui.platform.LocalDensity.current
+    val reducedMotion = LocalReducedMotion.current
     val isImeOpen = WindowInsets.ime.getBottom(density) > 0
     val isFullscreenVideo = state.activeLiveState.isFullscreen
     val hasMediaButtonOnBar = BrowserActionId.MEDIA_PLAYER.id in customLayout.bottomBarIds
+    val mediaTabSnapshot by viewModel.mediaTabSnapshot.collectAsStateWithLifecycle()
+    val isMediaBrowseMode by viewModel.isMediaBrowseMode.collectAsStateWithLifecycle()
+    val activeMediaTab = state.mediaTab
+    val isBrowsingMediaTab = isMediaBrowseMode && activeMediaTab != null
+
+    var mediaButtonBounds by remember { mutableStateOf(Rect.Zero) }
+    var stripBounds by remember { mutableStateOf(Rect.Zero) }
+    var mediaVideoBounds by remember { mutableStateOf(Rect.Zero) }
+    var tabMediaDragState by remember { mutableStateOf<TabMediaDragState?>(null) }
+    var mediaCardFlightState by remember { mutableStateOf<MediaCardFlightState?>(null) }
+    var dropShakeKey by remember { mutableIntStateOf(0) }
+    var pendingExpandDeckForTabId by remember { mutableStateOf<Long?>(null) }
+
     val canShowMediaOverlay = mediaState.isActive &&
-        mediaState.showMiniControls &&
+        (mediaState.showMiniControls || activeMediaTab != null) &&
         hasMediaButtonOnBar &&
         !isFullscreenVideo &&
-        !isImeOpen
+        !isImeOpen &&
+        !isBrowsingMediaTab
 
     var floatingMedia by remember {
         mutableStateOf(com.example.ui.components.FloatingMediaControllerState())
     }
     val sessionKey = com.example.ui.components.mediaSessionKeyFor(mediaState)
-    LaunchedEffect(mediaState.isActive, sessionKey) {
-        floatingMedia = floatingMedia.onMediaChanged(
+    LaunchedEffect(mediaState.isActive, sessionKey, state.mediaTabId, pendingExpandDeckForTabId) {
+        var next = floatingMedia.onMediaChanged(
             isActive = mediaState.isActive,
             sessionKey = sessionKey,
         )
+        if (mediaState.isActive &&
+            state.mediaTabId != null &&
+            pendingExpandDeckForTabId == state.mediaTabId
+        ) {
+            next = next.copy(
+                displayState = com.example.ui.components.FloatingMediaState.DECK,
+                autoExpandedSessionKey = next.lastSessionKey,
+            )
+            pendingExpandDeckForTabId = null
+        }
+        floatingMedia = next
     }
-    LaunchedEffect(floatingMedia.displayState, floatingMedia.lastSessionKey, canShowMediaOverlay) {
-        if (canShowMediaOverlay && floatingMedia.shouldAutoExpandToCapsule()) {
+    LaunchedEffect(floatingMedia.displayState, floatingMedia.lastSessionKey, canShowMediaOverlay, activeMediaTab) {
+        // When a dedicated media tab is restored/active in CIRCLE, keep it calm as a circle
+        // until the user taps it (drop flights explicitly expand to DECK).
+        if (canShowMediaOverlay && activeMediaTab == null && floatingMedia.shouldAutoExpandToCapsule()) {
             kotlinx.coroutines.delay(com.example.ui.components.FLOATING_MEDIA_AUTO_EXPAND_MS)
             floatingMedia = floatingMedia.onAutoExpandCompleted()
+        }
+    }
+
+    val startMoveTabToMediaPlayer: (Long) -> Unit = { targetTabId ->
+        val tab = state.tabs.firstOrNull { it.id == targetTabId }
+        if (tab != null && UrlUtils.isYouTubeUrl(tab.url)) {
+            if (reducedMotion || mediaButtonBounds == Rect.Zero || stripBounds == Rect.Zero) {
+                pendingExpandDeckForTabId = tab.id
+                viewModel.moveTabToMediaPlayer(tab.id)
+            } else {
+                val targetRisePx = with(density) { (MEDIA_DROP_TARGET_SIZE_DP * 0.6f).dp.toPx() }
+                val flight = MediaCardFlightState.DropIntoTarget(
+                    tab = tab,
+                    snapshot = null,
+                    startCenter = stripBounds.center,
+                    targetCenter = Offset(
+                        x = mediaButtonBounds.center.x,
+                        y = mediaButtonBounds.center.y - targetRisePx,
+                    ),
+                )
+                mediaCardFlightState = flight
+                viewModel.captureTabSnapshot(tab.id) { bmp ->
+                    if (bmp != null) {
+                        val cur = mediaCardFlightState
+                        if (cur is MediaCardFlightState.DropIntoTarget && cur.tab.id == tab.id) {
+                            mediaCardFlightState = cur.copy(snapshot = bmp)
+                        }
+                    }
+                }
+            }
         }
     }
 
@@ -634,7 +704,13 @@ fun TrueSeekrBrowserScreen(viewModel: BrowserViewModel) {
                             visible = canShowMediaOverlay &&
                                 floatingMedia.displayState == com.example.ui.components.FloatingMediaState.DECK,
                             onCollapseToCapsule = { floatingMedia = floatingMedia.onCollapse() },
-                            onStopMedia = { viewModel.mediaController.stop() },
+                            onStopMedia = {
+                                if (activeMediaTab != null) {
+                                    viewModel.returnMediaTabToStrip(pausePlayback = true, selectTab = false)
+                                } else {
+                                    viewModel.mediaController.stop()
+                                }
+                            },
                             onOpenFullSheet = {
                                 viewModel.probeActiveTabMedia()
                                 viewModel.mediaController.openExpandedSheet()
@@ -643,11 +719,54 @@ fun TrueSeekrBrowserScreen(viewModel: BrowserViewModel) {
                             onSkipPrevious = { viewModel.mediaController.skipPrevious() },
                             onSkipNext = { viewModel.mediaController.skipNext() },
                             onSeekTo = { pos -> viewModel.mediaController.seekTo(pos) },
+                            hasMediaTab = activeMediaTab != null,
+                            mediaTabHost = UrlUtils.displayHostOrUrl(activeMediaTab?.url),
+                            onBrowseMediaTab = if (activeMediaTab != null) {
+                                { viewModel.setMediaBrowseMode(true) }
+                            } else {
+                                null
+                            },
+                            onReturnMediaTab = if (activeMediaTab != null) {
+                                {
+                                    if (!reducedMotion &&
+                                        mediaVideoBounds != Rect.Zero &&
+                                        stripBounds != Rect.Zero
+                                    ) {
+                                        mediaCardFlightState = MediaCardFlightState.ReturnToStrip(
+                                            snapshot = mediaTabSnapshot ?: mediaState.artworkBitmap,
+                                            title = activeMediaTab.title.ifBlank {
+                                                UrlUtils.displayHostOrUrl(activeMediaTab.url)
+                                            },
+                                            startRect = mediaVideoBounds,
+                                            targetCenter = stripBounds.center,
+                                        )
+                                    } else {
+                                        viewModel.returnMediaTabToStrip(pausePlayback = false, selectTab = false)
+                                    }
+                                }
+                            } else {
+                                null
+                            },
+                            onMediaVideoBoundsChanged = { bounds -> mediaVideoBounds = bounds },
+                            videoSlotContent = if (activeMediaTab != null) {
+                                { videoModifier ->
+                                    val mediaSession = viewModel.getOrCreateSession(activeMediaTab)
+                                    MediaTabGeckoPlayerView(
+                                        session = mediaSession,
+                                        snapshotFallback = mediaTabSnapshot ?: mediaState.artworkBitmap,
+                                        showSnapshotOnly = isBrowsingMediaTab || mediaCardFlightState != null,
+                                        modifier = videoModifier,
+                                    )
+                                }
+                            } else {
+                                null
+                            },
                         )
                     }
                 } else {
                     null
                 },
+                onMediaButtonBoundsChanged = { bounds -> mediaButtonBounds = bounds },
                 onExecuteAction = executeBrowserAction,
             )
         }
@@ -675,6 +794,60 @@ fun TrueSeekrBrowserScreen(viewModel: BrowserViewModel) {
                         },
                         onOpenGroupOrganizer = { viewModel.openGroupOrganizerSheet() },
                         onRestoreClosedTab = { viewModel.restoreMostRecentlyClosedTab() },
+                        canDragToMediaPlayer = hasMediaButtonOnBar,
+                        onMediaDragStart = { tab, pointer ->
+                            tabMediaDragState = TabMediaDragState(
+                                tab = tab,
+                                pointerInWindow = pointer,
+                            )
+                            viewModel.captureTabSnapshot(tab.id) { bmp ->
+                                if (bmp != null) {
+                                    tabMediaDragState = tabMediaDragState?.let { cur ->
+                                        if (cur.tab.id == tab.id) cur.copy(snapshot = bmp) else cur
+                                    }
+                                }
+                            }
+                        },
+                        onMediaDragMove = { pointer, deltaX ->
+                            tabMediaDragState = tabMediaDragState?.copy(
+                                pointerInWindow = pointer,
+                                lastDeltaX = deltaX,
+                            )
+                        },
+                        onMediaDragEnd = { tab, pointer ->
+                            val currentDrag = tabMediaDragState
+                            tabMediaDragState = null
+                            val magnetPx = with(density) { MEDIA_DROP_MAGNET_RADIUS_DP.dp.toPx() }
+                            val hitTarget = isWithinMediaDropZone(
+                                pointer = pointer,
+                                targetBounds = mediaButtonBounds,
+                                magnetRadiusPx = magnetPx,
+                            )
+                            if (hitTarget) {
+                                if (UrlUtils.isYouTubeUrl(tab.url)) {
+                                    if (reducedMotion) {
+                                        pendingExpandDeckForTabId = tab.id
+                                        viewModel.moveTabToMediaPlayer(tab.id, currentDrag?.snapshot)
+                                    } else {
+                                        val targetRisePx = with(density) { (MEDIA_DROP_TARGET_SIZE_DP * 0.6f).dp.toPx() }
+                                        mediaCardFlightState = MediaCardFlightState.DropIntoTarget(
+                                            tab = tab,
+                                            snapshot = currentDrag?.snapshot,
+                                            startCenter = pointer,
+                                            targetCenter = Offset(
+                                                x = mediaButtonBounds.center.x,
+                                                y = mediaButtonBounds.center.y - targetRisePx,
+                                            ),
+                                        )
+                                    }
+                                } else {
+                                    dropShakeKey++
+                                }
+                            }
+                        },
+                        onMediaDragCancel = { tabMediaDragState = null },
+                        onPlayInMediaPlayer = startMoveTabToMediaPlayer,
+                        onStripBoundsChanged = { bounds -> stripBounds = bounds },
                     )
                 }
 
@@ -778,6 +951,18 @@ fun TrueSeekrBrowserScreen(viewModel: BrowserViewModel) {
                     onRecoverFromSslError = { viewModel.recoverFromSslError() },
                     onRetryPage = { viewModel.reloadOrStop() },
                 )
+
+                if (isBrowsingMediaTab && activeMediaTab != null) {
+                    val mediaSession = viewModel.getOrCreateSession(activeMediaTab)
+                    MediaTabBrowseOverlay(
+                        session = mediaSession,
+                        title = activeMediaTab.title,
+                        host = UrlUtils.displayHostOrUrl(activeMediaTab.url),
+                        canGoBack = mediaSession.canGoBack,
+                        onDone = { viewModel.setMediaBrowseMode(false) },
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                }
             }
 
             // Bottom Zone Bars (strictly below WebView; moves above IME when address bar is bottom)
@@ -819,12 +1004,44 @@ fun TrueSeekrBrowserScreen(viewModel: BrowserViewModel) {
                         onTogglePlayPause = { viewModel.mediaController.togglePlayPause() },
                         onSkipPrevious = { viewModel.mediaController.skipPrevious() },
                         onSkipNext = { viewModel.mediaController.skipNext() },
-                        onStopMedia = { viewModel.mediaController.stop() },
+                        onStopMedia = {
+                            if (activeMediaTab != null) {
+                                viewModel.returnMediaTabToStrip(pausePlayback = true, selectTab = false)
+                            } else {
+                                viewModel.mediaController.stop()
+                            }
+                        },
+                        thumbnailBitmap = if (activeMediaTab != null) {
+                            mediaTabSnapshot ?: mediaState.artworkBitmap
+                        } else {
+                            null
+                        },
                     )
                 }
                 renderFloatingButtonBar(true, barDesign.bottomBars.lastIndex, barDesign.bottomBars.size, true)
             }
         }
+
+        // Top-level drag-to-player target, tilted snapshot card, and drop/return flight animations
+        MediaTabDragOverlay(
+            dragState = tabMediaDragState,
+            flightState = mediaCardFlightState,
+            mediaButtonBoundsInWindow = mediaButtonBounds,
+            shakeTriggerKey = dropShakeKey,
+            onFlightFinished = { finished ->
+                mediaCardFlightState = null
+                when (finished) {
+                    is MediaCardFlightState.DropIntoTarget -> {
+                        pendingExpandDeckForTabId = finished.tab.id
+                        viewModel.moveTabToMediaPlayer(finished.tab.id, finished.snapshot)
+                    }
+                    is MediaCardFlightState.ReturnToStrip -> {
+                        viewModel.returnMediaTabToStrip(pausePlayback = false, selectTab = false)
+                    }
+                }
+            },
+            modifier = Modifier.fillMaxSize(),
+        )
     }
 
     when (state.activeSheet) {
@@ -846,6 +1063,8 @@ fun TrueSeekrBrowserScreen(viewModel: BrowserViewModel) {
             onCloseGroup = { viewModel.closeTabGroup(it) },
             onSaveOrganizedWorkspace = { organized -> viewModel.saveOrganizedTabWorkspace(organized) },
             onConsumedInitialOrganizeMode = { viewModel.clearGroupOrganizerLaunchFlag() },
+            canPlayInMediaPlayer = hasMediaButtonOnBar,
+            onPlayInMediaPlayer = startMoveTabToMediaPlayer,
             onDismiss = { viewModel.closeSheet() },
         )
 
