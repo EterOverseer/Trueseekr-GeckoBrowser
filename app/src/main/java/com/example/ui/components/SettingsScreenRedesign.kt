@@ -56,6 +56,7 @@ import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.LibraryBooks
 import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.MotionPhotosOff
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Search
@@ -110,6 +111,7 @@ import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.R
@@ -126,6 +128,9 @@ import com.example.manga.DirectoryHealthSnapshot
 import com.example.manga.SafLibrarySaver
 import com.example.manga.SystemDirectoryRoleStatus
 import com.example.manga.formatBytes
+import com.example.ui.theme.ThemeAccentPreset
+import com.example.ui.theme.ThemeMode
+import com.example.ui.theme.resolveColors
 import io.github.edsuns.adfilter.DownloadState
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -156,33 +161,20 @@ private data class SettingsPalette(
 private fun rememberSettingsPalette(isDark: Boolean): SettingsPalette {
     val scheme = MaterialTheme.colorScheme
     return remember(isDark, scheme) {
-        if (isDark) {
-            SettingsPalette(
-                background = Color(0xFF0F1923),
-                card = Color(0xFF162331),
-                cardElevated = Color(0xFF1C2C3D),
-                border = Color(0xFF24374B),
-                accent = Color(0xFF00A9E8),
-                textPrimary = Color(0xFFF1F5F9),
-                textSecondary = Color(0xFF9FB0C0),
-                green = Color(0xFF7EE2A8),
-                red = Color(0xFFFF8A93),
-                onAccent = Color(0xFF041C2C),
-            )
-        } else {
-            SettingsPalette(
-                background = scheme.background,
-                card = scheme.surface,
-                cardElevated = scheme.surfaceVariant,
-                border = scheme.outline.copy(alpha = 0.55f),
-                accent = scheme.primary,
-                textPrimary = scheme.onBackground,
-                textSecondary = scheme.onSurfaceVariant,
-                green = scheme.secondary,
-                red = scheme.error,
-                onAccent = scheme.onPrimary,
-            )
-        }
+        // Both light and dark now derive from the active MaterialTheme (which is driven by
+        // ThemeMode + ThemeAccentPreset set in TrueSeekrBrowserTheme).
+        SettingsPalette(
+            background  = scheme.background,
+            card        = scheme.surfaceContainer,
+            cardElevated = scheme.surfaceContainerHigh,
+            border      = scheme.outlineVariant,
+            accent      = scheme.primary,
+            textPrimary = scheme.onBackground,
+            textSecondary = scheme.onSurfaceVariant,
+            green       = scheme.secondary,
+            red         = scheme.error,
+            onAccent    = scheme.onPrimary,
+        )
     }
 }
 
@@ -248,6 +240,9 @@ internal fun RedesignedSettingsScreen(
     onToggleMediaAutoDetect: (Boolean) -> Unit = {},
     onToggleMediaBackgroundPlay: (Boolean) -> Unit = {},
     onToggleMediaMiniControls: (Boolean) -> Unit = {},
+    onSelectThemeMode: (com.example.ui.theme.ThemeMode) -> Unit = {},
+    onSelectThemeAccentPreset: (com.example.ui.theme.ThemeAccentPreset) -> Unit = {},
+    onToggleReducedMotion: (Boolean) -> Unit = {},
 ) {
     val context = LocalContext.current
     val palette = rememberSettingsPalette(settings.darkThemeEnabled)
@@ -616,6 +611,9 @@ internal fun RedesignedSettingsScreen(
                                 onSaveHomepage = onSaveHomepage,
                                 onSelectSearchEngine = onSelectSearchEngine,
                                 onToggleDarkTheme = onToggleDarkTheme,
+                                onSelectThemeMode = onSelectThemeMode,
+                                onSelectThemeAccentPreset = onSelectThemeAccentPreset,
+                                onToggleReducedMotion = onToggleReducedMotion,
                             )
                         }
 
@@ -1004,6 +1002,9 @@ private fun SettingsGeneralSection(
     onSaveHomepage: (String) -> Unit,
     onSelectSearchEngine: (SearchEngine) -> Unit,
     onToggleDarkTheme: (Boolean) -> Unit,
+    onSelectThemeMode: (com.example.ui.theme.ThemeMode) -> Unit = {},
+    onSelectThemeAccentPreset: (com.example.ui.theme.ThemeAccentPreset) -> Unit = {},
+    onToggleReducedMotion: (Boolean) -> Unit = {},
 ) {
     SettingsCardContainer(palette) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -1105,6 +1106,115 @@ private fun SettingsGeneralSection(
             checked = settings.darkThemeEnabled,
             onCheckedChange = onToggleDarkTheme,
             testTag = "settings_dark_theme_switch",
+        )
+    }
+
+    // ── Theme Mode picker (Light / Dark / AMOLED) ──
+    SettingsCardContainer(palette) {
+        Text(
+            text = "Display Mode",
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
+            color = palette.textPrimary,
+        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            com.example.ui.theme.ThemeMode.entries.forEach { mode ->
+                val modeLabel = when (mode) {
+                    com.example.ui.theme.ThemeMode.LIGHT  -> "Light"
+                    com.example.ui.theme.ThemeMode.DARK   -> "Dark"
+                    com.example.ui.theme.ThemeMode.AMOLED -> "AMOLED"
+                }
+                val selected = settings.themeMode == mode
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = if (selected) palette.accent.copy(alpha = 0.16f) else palette.cardElevated,
+                    border = BorderStroke(1.dp, if (selected) palette.accent else palette.border),
+                    modifier = Modifier
+                        .weight(1f)
+                        .heightIn(min = 48.dp)
+                        .clickable { onSelectThemeMode(mode) }
+                        .testTag("settings_theme_mode_${mode.id}"),
+                ) {
+                    Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(10.dp)) {
+                        Text(
+                            text = modeLabel,
+                            style = MaterialTheme.typography.labelLarge,
+                            color = if (selected) palette.accent else palette.textPrimary,
+                            fontWeight = if (selected) androidx.compose.ui.text.font.FontWeight.Bold else androidx.compose.ui.text.font.FontWeight.Medium,
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    // ── Accent Preset grid ──
+    SettingsCardContainer(palette) {
+        Text(
+            text = "Accent Colour",
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
+            color = palette.textPrimary,
+        )
+        FlowRow(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+            maxItemsInEachRow = 4,
+        ) {
+            com.example.ui.theme.ThemeAccentPreset.entries.forEach { preset ->
+                val accent = preset.resolveColors(settings.themeMode)
+                val selected = settings.themeAccentPreset == preset
+                val borderColor = if (selected) accent.primary else accent.primary.copy(alpha = 0.35f)
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = if (selected) accent.primaryContainer else palette.cardElevated,
+                    border = BorderStroke(if (selected) 2.dp else 1.dp, borderColor),
+                    modifier = Modifier
+                        .weight(1f)
+                        .heightIn(min = 52.dp)
+                        .clickable { onSelectThemeAccentPreset(preset) }
+                        .testTag("settings_accent_${preset.id}"),
+                ) {
+                    Column(
+                        modifier = Modifier.padding(8.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(20.dp)
+                                .clip(CircleShape)
+                                .background(accent.primary),
+                        )
+                        Text(
+                            text = preset.id.replace('_', ' ').split(' ')
+                                .joinToString(" ") { it.replaceFirstChar { c -> c.uppercase() } },
+                            style = MaterialTheme.typography.labelSmall,
+                            color = if (selected) accent.onPrimaryContainer else palette.textSecondary,
+                            fontWeight = if (selected) androidx.compose.ui.text.font.FontWeight.SemiBold else androidx.compose.ui.text.font.FontWeight.Normal,
+                            maxLines = 2,
+                            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    // ── Reduced Motion toggle ──
+    SettingsCardContainer(palette) {
+        SettingsStyledSwitchRow(
+            palette = palette,
+            icon = Icons.Rounded.MotionPhotosOff,
+            title = "Reduce Motion",
+            subtitle = "Disables animations and transitions",
+            checked = settings.reducedMotionEnabled,
+            onCheckedChange = onToggleReducedMotion,
+            testTag = "settings_reduced_motion_switch",
         )
     }
 }

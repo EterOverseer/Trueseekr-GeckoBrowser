@@ -1664,6 +1664,18 @@ class BrowserViewModel(application: Application) :
         viewModelScope.launch { repository.setDarkThemeEnabled(enabled) }
     }
 
+    fun setThemeMode(mode: com.example.ui.theme.ThemeMode) {
+        viewModelScope.launch { repository.setThemeMode(mode) }
+    }
+
+    fun setThemeAccentPreset(preset: com.example.ui.theme.ThemeAccentPreset) {
+        viewModelScope.launch { repository.setThemeAccentPreset(preset) }
+    }
+
+    fun setReducedMotionEnabled(enabled: Boolean) {
+        viewModelScope.launch { repository.setReducedMotionEnabled(enabled) }
+    }
+
     fun setMenuStyle(style: MenuStyle) {
         viewModelScope.launch { repository.setMenuStyle(style) }
     }

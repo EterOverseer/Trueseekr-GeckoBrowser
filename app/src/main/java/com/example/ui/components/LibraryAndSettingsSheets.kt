@@ -528,6 +528,9 @@ fun SettingsBottomSheet(
     onToggleMediaAutoDetect: (Boolean) -> Unit = {},
     onToggleMediaBackgroundPlay: (Boolean) -> Unit = {},
     onToggleMediaMiniControls: (Boolean) -> Unit = {},
+    onSelectThemeMode: (com.example.ui.theme.ThemeMode) -> Unit = {},
+    onSelectThemeAccentPreset: (com.example.ui.theme.ThemeAccentPreset) -> Unit = {},
+    onToggleReducedMotion: (Boolean) -> Unit = {},
 ) {
     RedesignedSettingsScreen(
         settings = settings,
@@ -582,6 +585,9 @@ fun SettingsBottomSheet(
         onToggleMediaAutoDetect = onToggleMediaAutoDetect,
         onToggleMediaBackgroundPlay = onToggleMediaBackgroundPlay,
         onToggleMediaMiniControls = onToggleMediaMiniControls,
+        onSelectThemeMode = onSelectThemeMode,
+        onSelectThemeAccentPreset = onSelectThemeAccentPreset,
+        onToggleReducedMotion = onToggleReducedMotion,
     )
 }
 

@@ -87,6 +87,7 @@ import com.example.ui.components.WebContentViewport
 import com.example.ui.components.WebLongPressSheet
 import com.example.ui.theme.ObsidianBackground
 import com.example.ui.theme.TrueSeekrBrowserTheme
+import com.example.ui.theme.ThemeMode
 import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
@@ -104,18 +105,27 @@ class MainActivity : ComponentActivity() {
         setContent {
             val state by viewModel.uiState.collectAsStateWithLifecycle()
 
-            LaunchedEffect(state.settings.darkThemeEnabled) {
-                if (state.settings.darkThemeEnabled) {
+            LaunchedEffect(state.settings.themeMode) {
+                val isDark = state.settings.themeMode != ThemeMode.LIGHT
+                if (isDark) {
+                    val bg = when (state.settings.themeMode) {
+                        ThemeMode.AMOLED -> android.graphics.Color.BLACK
+                        else             -> ObsidianBackground.toArgb()
+                    }
                     enableEdgeToEdge(
-                        statusBarStyle = SystemBarStyle.dark(ObsidianBackground.toArgb()),
-                        navigationBarStyle = SystemBarStyle.dark(ObsidianBackground.toArgb()),
+                        statusBarStyle     = SystemBarStyle.dark(bg),
+                        navigationBarStyle = SystemBarStyle.dark(bg),
                     )
                 } else {
                     enableEdgeToEdge()
                 }
             }
 
-            TrueSeekrBrowserTheme(darkTheme = state.settings.darkThemeEnabled) {
+            TrueSeekrBrowserTheme(
+                themeMode      = state.settings.themeMode,
+                accentPreset   = state.settings.themeAccentPreset,
+                reducedMotion  = state.settings.reducedMotionEnabled,
+            ) {
                 TrueSeekrBrowserScreen(viewModel = viewModel)
             }
         }
@@ -816,6 +826,9 @@ fun TrueSeekrBrowserScreen(viewModel: BrowserViewModel) {
             onToggleMediaAutoDetect = { viewModel.setMediaAutoDetectEnabled(it) },
             onToggleMediaBackgroundPlay = { viewModel.setMediaBackgroundPlaybackEnabled(it) },
             onToggleMediaMiniControls = { viewModel.setMediaMiniControlsEnabled(it) },
+            onSelectThemeMode = { viewModel.setThemeMode(it) },
+            onSelectThemeAccentPreset = { viewModel.setThemeAccentPreset(it) },
+            onToggleReducedMotion = { viewModel.setReducedMotionEnabled(it) },
         )
 
         BrowserSheet.CUSTOM_LAYOUT -> CustomLayoutScreen(

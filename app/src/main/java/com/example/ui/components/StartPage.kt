@@ -54,12 +54,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
@@ -75,9 +72,6 @@ import com.example.R
 import com.example.browser.UrlUtils
 import com.example.data.db.BookmarkEntity
 import com.example.data.db.BookmarkFolderEntity
-import com.example.ui.theme.BrandPurpleDarkAccent
-import com.example.ui.theme.BrandPurpleLightPrimary
-import com.example.ui.theme.TrueSeekrOrbitBrush
 
 @Composable
 fun StartPage(
@@ -107,15 +101,7 @@ fun StartPage(
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(
-                brush = Brush.verticalGradient(
-                    colors = listOf(
-                        MaterialTheme.colorScheme.background,
-                        surfaceColor.copy(alpha = 0.55f),
-                        MaterialTheme.colorScheme.background,
-                    ),
-                ),
-            )
+            .background(MaterialTheme.colorScheme.background)
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 20.dp, vertical = 20.dp),
         contentAlignment = Alignment.Center,
@@ -126,34 +112,16 @@ fun StartPage(
                 .widthIn(max = 560.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            // Circular TrueSeekr brand logo with subtle rainbow orbital accent ring
+            // TrueSeekr brand logo — plain circle, no decorative gradient or rainbow ring
             Box(
                 modifier = Modifier
-                    .size(116.dp)
-                    .drawBehind {
-                        drawCircle(
-                            brush = Brush.radialGradient(
-                                colors = listOf(
-                                    primaryAccent.copy(alpha = 0.24f),
-                                    BrandPurpleDarkAccent.copy(alpha = 0.09f),
-                                    Color.Transparent,
-                                ),
-                                radius = size.minDimension * 0.62f,
-                            ),
-                        )
-                        drawCircle(
-                            brush = TrueSeekrOrbitBrush,
-                            radius = size.minDimension * 0.44f,
-                            style = Stroke(width = 2.dp.toPx()),
-                            alpha = 0.55f,
-                        )
-                    },
+                    .size(96.dp),
                 contentAlignment = Alignment.Center,
             ) {
                 Surface(
                     shape = CircleShape,
-                    color = Color.Black,
-                    shadowElevation = 6.dp,
+                    color = MaterialTheme.colorScheme.surfaceContainer,
+                    shadowElevation = 0.dp,
                     modifier = Modifier.size(88.dp),
                 ) {
                     Image(
@@ -339,11 +307,7 @@ fun StartPage(
                             .minimumInteractiveComponentSize()
                             .heightIn(min = 48.dp)
                             .clip(RoundedCornerShape(999.dp))
-                            .background(
-                                brush = Brush.horizontalGradient(
-                                    colors = listOf(BrandPurpleLightPrimary, BrandPurpleDarkAccent),
-                                ),
-                            )
+                            .background(MaterialTheme.colorScheme.primary)
                             .clickable {
                                 if (query.isNotBlank()) {
                                     onSubmitQuery(query)
@@ -357,7 +321,7 @@ fun StartPage(
                             text = stringResource(R.string.home_search_button),
                             style = MaterialTheme.typography.labelLarge,
                             fontWeight = FontWeight.Bold,
-                            color = Color.White,
+                            color = MaterialTheme.colorScheme.onPrimary,
                             maxLines = 1,
                         )
                     }

@@ -304,20 +304,20 @@ fun BrowserTopBar(
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(2.5.dp)
-                            .background(MaterialTheme.colorScheme.surfaceVariant),
+                            .height(2.dp)
+                            .background(MaterialTheme.colorScheme.outlineVariant),
                     ) {
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth(fraction)
-                                .height(2.5.dp)
-                                .background(TrueSeekrRainbowBrush),
+                                .height(2.dp)
+                                .background(MaterialTheme.colorScheme.primary),
                         )
                     }
                 } else {
                     HorizontalDivider(
                         thickness = 0.5.dp,
-                        color = MaterialTheme.colorScheme.outline.copy(alpha = 0.5f),
+                        color = MaterialTheme.colorScheme.outlineVariant,
                     )
                 }
             }
@@ -359,12 +359,12 @@ fun BrowserTopBar(
                 }
 
                 Surface(
-                    shape = RoundedCornerShape(14.dp),
-                    color = MaterialTheme.colorScheme.surfaceVariant,
+                    shape = RoundedCornerShape(22.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainer,
                     border = if (isEditingAddress) {
-                        BorderStroke(1.dp, MaterialTheme.colorScheme.primary)
+                        BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary)
                     } else {
-                        BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.45f))
+                        BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
                     },
                     modifier = Modifier
                         .weight(1f)
@@ -574,20 +574,20 @@ fun BrowserTopBar(
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(2.5.dp)
-                            .background(MaterialTheme.colorScheme.surfaceVariant),
+                            .height(2.dp)
+                            .background(MaterialTheme.colorScheme.outlineVariant),
                     ) {
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth(fraction)
-                                .height(2.5.dp)
-                                .background(TrueSeekrRainbowBrush),
+                                .height(2.dp)
+                                .background(MaterialTheme.colorScheme.primary),
                         )
                     }
                 } else {
                     HorizontalDivider(
                         thickness = 0.5.dp,
-                        color = MaterialTheme.colorScheme.outline.copy(alpha = 0.5f),
+                        color = MaterialTheme.colorScheme.outlineVariant,
                     )
                 }
             }
@@ -761,10 +761,44 @@ fun BrowserBottomBar(
             .testTag("browser_button_bar"),
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
-            HorizontalDivider(
-                thickness = 0.5.dp,
-                color = MaterialTheme.colorScheme.outline.copy(alpha = 0.65f),
-            )
+            // Seek-line: shows active progress from ProcessCenter at the top edge of the bar
+            val hasActiveProcess = resolvedWidgetState is com.example.browser.MiniProcessWidgetState.Running ||
+                resolvedWidgetState is com.example.browser.MiniProcessWidgetState.Warning
+            val seekProgress = when (resolvedWidgetState) {
+                is com.example.browser.MiniProcessWidgetState.Running ->
+                    resolvedWidgetState.progressPercent?.div(100f)
+                else -> null
+            }
+            if (hasActiveProcess) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(2.dp)
+                        .background(MaterialTheme.colorScheme.outlineVariant),
+                ) {
+                    if (seekProgress != null) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth(seekProgress.coerceIn(0f, 1f))
+                                .height(2.dp)
+                                .background(MaterialTheme.colorScheme.primary),
+                        )
+                    } else {
+                        // indeterminate — static teal fill at 40%
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth(0.4f)
+                                .height(2.dp)
+                                .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.72f)),
+                        )
+                    }
+                }
+            } else {
+                HorizontalDivider(
+                    thickness = 0.5.dp,
+                    color = MaterialTheme.colorScheme.outlineVariant,
+                )
+            }
             Row(
                 modifier = Modifier
                     .fillMaxWidth()

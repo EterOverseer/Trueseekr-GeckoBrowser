@@ -67,7 +67,7 @@ object BarHeightRegistry {
             block = BrowserBarBlock.BUTTON_BAR,
             prefKeyName = "bar_height_button_bar_dp",
             backupKey = "barHeightButtonBarDp",
-            defaultHeightDp = 52,
+            defaultHeightDp = 60, // Updated default for new installs / Reset to Default; existing saved values are preserved
         ),
     )
 
