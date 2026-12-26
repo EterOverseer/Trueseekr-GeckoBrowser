@@ -49,6 +49,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
@@ -93,9 +94,13 @@ import com.example.ui.components.WebContentViewport
 import com.example.ui.components.WebLongPressSheet
 import com.example.ui.components.MEDIA_DROP_MAGNET_RADIUS_DP
 import com.example.ui.components.MEDIA_DROP_TARGET_SIZE_DP
+import com.example.ui.components.MEDIA_VIEW_FRAME_BOTTOM_INSET_DP
+import com.example.ui.components.MEDIA_VIEW_FRAME_SIDE_INSET_DP
+import com.example.ui.components.MEDIA_VIEW_FRAME_TOP_INSET_DP
 import com.example.ui.components.MediaCardFlightState
 import com.example.ui.components.MediaTabDragOverlay
-import com.example.ui.components.MediaTabViewingBanner
+import com.example.ui.components.MediaTabPopupFrameOverlay
+import com.example.ui.components.MediaTabReturnButton
 import com.example.ui.components.TabMediaDragState
 import com.example.ui.components.isWithinMediaDropZone
 import com.example.ui.design.LocalReducedMotion
@@ -829,6 +834,13 @@ fun TrueSeekrBrowserScreen(viewModel: BrowserViewModel) {
         { block, isBottomZone, index, totalInZone ->
             when (block) {
                 BrowserBarBlock.TAB_STRIP -> {
+                    val tabStripAlpha by androidx.compose.animation.core.animateFloatAsState(
+                        targetValue = if (!isBottomZone && isShowingMediaTabInViewport) 0.35f else 1f,
+                        animationSpec = androidx.compose.animation.core.tween(
+                            durationMillis = if (reducedMotion) 120 else 220,
+                        ),
+                        label = "top_tab_strip_dim_alpha",
+                    )
                     TabStripBar(
                         entries = state.tabStripEntries,
                         allTabs = state.tabs,
@@ -836,6 +848,7 @@ fun TrueSeekrBrowserScreen(viewModel: BrowserViewModel) {
                         showTopDivider = isBottomZone && index == 0,
                         showBottomDivider = !isBottomZone && index == totalInZone - 1,
                         heightDp = barDesign.heightFor(BrowserBarBlock.TAB_STRIP),
+                        modifier = Modifier.graphicsLayer { alpha = tabStripAlpha },
                         onSelectTab = { viewModel.switchTab(it) },
                         onCloseTab = { viewModel.closeTab(it) },
                         onNewTab = { viewModel.openNewTab() },
@@ -977,20 +990,24 @@ fun TrueSeekrBrowserScreen(viewModel: BrowserViewModel) {
                 }
             }
 
-            if (isShowingMediaTabInViewport && activeMediaTab != null) {
-                MediaTabViewingBanner(
-                    host = UrlUtils.displayHostOrUrl(activeMediaTab.url),
-                    onReturnToMediaMode = { viewModel.closeMediaTabView() },
-                )
-            }
-
             PopupBlockedBanner(
                 blockedEvent = displayedLiveState.lastBlockedEvent,
                 onAllowOnce = { viewModel.allowBlockedOnce() },
                 onDismiss = { viewModel.dismissBlockedBanner() },
             )
 
-            // WebView Viewport occupies middle space strictly between Top and Bottom zones
+            val activeMediaHost = remember(activeMediaTab?.url) {
+                UrlUtils.displayHostOrUrl(activeMediaTab?.url)
+            }
+            var lastMediaFrameHost by remember { mutableStateOf("") }
+            if (isShowingMediaTabInViewport && activeMediaHost.isNotBlank()) {
+                lastMediaFrameHost = activeMediaHost
+            }
+
+            // WebView Viewport occupies middle space strictly between Top and Bottom zones.
+            // Keep WebContentViewport in the exact same slot with fixed padding while viewing
+            // the media tab so SurfaceView-backed GeckoView is never recreated, scaled, or resized
+            // per frame during the popup frame animation.
             Box(
                 modifier = Modifier
                     .weight(1f)
@@ -1027,10 +1044,31 @@ fun TrueSeekrBrowserScreen(viewModel: BrowserViewModel) {
                     onQuickConverter = { viewModel.openQuickConverter() },
                     onRecoverFromSslError = { viewModel.recoverFromSslError() },
                     onRetryPage = { viewModel.reloadOrStop() },
+                    modifier = if (isShowingMediaTabInViewport && !isFullscreenVideo) {
+                        Modifier.padding(
+                            start = MEDIA_VIEW_FRAME_SIDE_INSET_DP.dp,
+                            end = MEDIA_VIEW_FRAME_SIDE_INSET_DP.dp,
+                            top = MEDIA_VIEW_FRAME_TOP_INSET_DP.dp,
+                            bottom = MEDIA_VIEW_FRAME_BOTTOM_INSET_DP.dp,
+                        )
+                    } else {
+                        Modifier
+                    },
                 )
 
-                // Browse overlay moved to top-level Box below so it spans full height between status bar and navbar
+                MediaTabPopupFrameOverlay(
+                    visible = isShowingMediaTabInViewport && !isFullscreenVideo,
+                    host = if (isShowingMediaTabInViewport) activeMediaHost else lastMediaFrameHost,
+                )
             }
+
+            // Return button lives strictly between the popup frame and the bottom navbar
+            // (never overlapping the web page), hidden in fullscreen video and while IME is open.
+            MediaTabReturnButton(
+                visible = isShowingMediaTabInViewport && !isFullscreenVideo && !isImeOpen,
+                isPlaying = mediaState.isPlaying,
+                onReturnToMediaMode = { viewModel.closeMediaTabView() },
+            )
 
             // Bottom Zone Bars (strictly below WebView; moves above IME when address bar is bottom)
             Column(

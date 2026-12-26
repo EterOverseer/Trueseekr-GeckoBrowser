@@ -1,8 +1,10 @@
 package com.example.ui.components
 
 import android.graphics.Bitmap
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateDpAsState
@@ -10,17 +12,26 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -28,31 +39,41 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.RoundRect
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.ClipOp
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.PathFillType
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
@@ -69,6 +90,7 @@ import com.example.browser.MediaTabManager
 import com.example.browser.UrlUtils
 import com.example.data.db.TabEntity
 import com.example.ui.design.LocalReducedMotion
+import kotlinx.coroutines.launch
 import kotlin.math.hypot
 import kotlin.math.roundToInt
 import kotlin.math.sin
@@ -557,70 +579,405 @@ fun MediaSnapshotCard(
     }
 }
 
+const val MEDIA_VIEW_FRAME_MARGIN_DP = 8
+const val MEDIA_VIEW_FRAME_BORDER_DP = 3
+const val MEDIA_VIEW_FRAME_RADIUS_DP = 24
+const val MEDIA_VIEW_FRAME_HEADER_HEIGHT_DP = 36
+const val MEDIA_VIEW_FRAME_SIDE_INSET_DP = MEDIA_VIEW_FRAME_MARGIN_DP + MEDIA_VIEW_FRAME_BORDER_DP
+const val MEDIA_VIEW_FRAME_TOP_INSET_DP =
+    MEDIA_VIEW_FRAME_MARGIN_DP + MEDIA_VIEW_FRAME_BORDER_DP + MEDIA_VIEW_FRAME_HEADER_HEIGHT_DP
+const val MEDIA_VIEW_FRAME_BOTTOM_INSET_DP = MEDIA_VIEW_FRAME_MARGIN_DP + MEDIA_VIEW_FRAME_BORDER_DP
+const val MEDIA_VIEW_RETURN_BUTTON_HEIGHT_DP = 52
+private const val MEDIA_VIEW_SWIPE_DISMISS_THRESHOLD_DP = 28
+
 /**
- * Compact banner shown beneath the address bar while inspecting the hidden media tab
- * in the main browser viewport. Keeps the tab hidden from the strip and offers a one-tap
- * return to the previous tab / media mode.
+ * Lightweight popup frame rendered ON TOP of the stable WebContentViewport box when
+ * viewing the hidden media tab. Animates the frame overlay itself (never scaling or
+ * clipping the SurfaceView-backed GeckoView) and masks outer corners with the theme
+ * background color to prevent black corners or flashes.
  */
 @Composable
-fun MediaTabViewingBanner(
+fun MediaTabPopupFrameOverlay(
+    visible: Boolean,
     host: String,
+    modifier: Modifier = Modifier,
+) {
+    val reducedMotion = LocalReducedMotion.current
+    val density = LocalDensity.current
+    val colorScheme = MaterialTheme.colorScheme
+    val progress = remember { Animatable(if (visible) 1f else 0f) }
+
+    LaunchedEffect(visible, reducedMotion) {
+        val target = if (visible) 1f else 0f
+        if (reducedMotion) {
+            progress.animateTo(
+                targetValue = target,
+                animationSpec = tween(durationMillis = if (visible) 160 else 130),
+            )
+        } else {
+            progress.animateTo(
+                targetValue = target,
+                animationSpec = spring(
+                    dampingRatio = if (visible) 0.78f else 0.92f,
+                    stiffness = if (visible) 340f else 420f,
+                ),
+            )
+        }
+    }
+
+    val currentProgress = progress.value
+    if (!visible && currentProgress <= 0.01f) return
+
+    val riseDistancePx = with(density) { 120.dp.toPx() }
+    val clampedAlpha = currentProgress.coerceIn(0f, 1f)
+    val headerText = if (host.isNotBlank()) {
+        stringResource(R.string.media_view_frame_header, host)
+    } else {
+        stringResource(R.string.media_view_frame_header_no_host)
+    }
+
+    val backgroundColor = colorScheme.background
+    val primaryColor = colorScheme.primary
+    val onPrimaryColor = colorScheme.onPrimary
+
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .graphicsLayer {
+                alpha = clampedAlpha
+                translationY = if (reducedMotion) 0f else (1f - currentProgress) * riseDistancePx
+            }
+            .testTag("media_tab_popup_frame"),
+    ) {
+        // Outer mask + soft primary glow + crisp 3dp primary rounded border.
+        // Only apply the EvenOdd background cutout while actively viewing the media tab
+        // so the normal tab underneath stays unobstructed during the exit glide.
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            val marginPx = MEDIA_VIEW_FRAME_MARGIN_DP.dp.toPx()
+            val borderPx = MEDIA_VIEW_FRAME_BORDER_DP.dp.toPx()
+            val radiusPx = MEDIA_VIEW_FRAME_RADIUS_DP.dp.toPx()
+            val frameWidth = (size.width - marginPx * 2f).coerceAtLeast(0f)
+            val frameHeight = (size.height - marginPx * 2f).coerceAtLeast(0f)
+            if (frameWidth <= 0f || frameHeight <= 0f) return@Canvas
+
+            val innerRect = RoundRect(
+                left = marginPx,
+                top = marginPx,
+                right = size.width - marginPx,
+                bottom = size.height - marginPx,
+                cornerRadius = CornerRadius(radiusPx, radiusPx),
+            )
+
+            if (visible) {
+                val maskPath = Path().apply {
+                    fillType = PathFillType.EvenOdd
+                    addRect(Rect(0f, 0f, size.width, size.height))
+                    addRoundRect(innerRect)
+                }
+                drawPath(path = maskPath, color = backgroundColor)
+            }
+
+            val innerPath = Path().apply { addRoundRect(innerRect) }
+
+            // Soft primary glow strictly outside the frame perimeter in the 8dp margin
+            clipPath(path = innerPath, clipOp = ClipOp.Difference) {
+                val glowStrokeWidths = floatArrayOf(12.dp.toPx(), 7.dp.toPx(), 3.dp.toPx())
+                val glowAlphas = floatArrayOf(0.08f, 0.14f, 0.22f)
+                for (i in glowStrokeWidths.indices) {
+                    drawRoundRect(
+                        color = primaryColor.copy(alpha = glowAlphas[i]),
+                        topLeft = Offset(marginPx, marginPx),
+                        size = Size(frameWidth, frameHeight),
+                        cornerRadius = CornerRadius(radiusPx, radiusPx),
+                        style = Stroke(width = glowStrokeWidths[i]),
+                    )
+                }
+            }
+
+            // Crisp 3dp primary border centered along the frame perimeter
+            val halfBorder = borderPx / 2f
+            val borderRadius = (radiusPx - halfBorder).coerceAtLeast(0f)
+            drawRoundRect(
+                color = primaryColor,
+                topLeft = Offset(marginPx + halfBorder, marginPx + halfBorder),
+                size = Size(
+                    (frameWidth - borderPx).coerceAtLeast(0f),
+                    (frameHeight - borderPx).coerceAtLeast(0f),
+                ),
+                cornerRadius = CornerRadius(borderRadius, borderRadius),
+                style = Stroke(width = borderPx),
+            )
+        }
+
+        // Solid primary header inside the top of the frame
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .fillMaxWidth()
+                .padding(
+                    start = MEDIA_VIEW_FRAME_MARGIN_DP.dp,
+                    end = MEDIA_VIEW_FRAME_MARGIN_DP.dp,
+                    top = MEDIA_VIEW_FRAME_MARGIN_DP.dp,
+                )
+                .height((MEDIA_VIEW_FRAME_HEADER_HEIGHT_DP + MEDIA_VIEW_FRAME_BORDER_DP).dp)
+                .clip(
+                    RoundedCornerShape(
+                        topStart = MEDIA_VIEW_FRAME_RADIUS_DP.dp,
+                        topEnd = MEDIA_VIEW_FRAME_RADIUS_DP.dp,
+                    ),
+                )
+                .background(primaryColor)
+                .padding(horizontal = 16.dp)
+                .testTag("media_tab_popup_frame_header"),
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.MusicNote,
+                contentDescription = null,
+                tint = onPrimaryColor,
+                modifier = Modifier.size(16.dp),
+            )
+            Text(
+                text = headerText,
+                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                color = onPrimaryColor,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
+        }
+    }
+}
+
+/**
+ * Prominent rounded return button placed strictly BETWEEN the media tab frame and the
+ * bottom navbar (never overlapping the web page). Supports tap and swipe-down to leave
+ * the media tab view, with animated equalizer bars while playing and a gentle 2s glow
+ * pulse when motion is enabled.
+ */
+@Composable
+fun MediaTabReturnButton(
+    visible: Boolean,
+    isPlaying: Boolean,
     onReturnToMediaMode: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val reducedMotion = LocalReducedMotion.current
+    val density = LocalDensity.current
+    val scope = rememberCoroutineScope()
     val colorScheme = MaterialTheme.colorScheme
-    Surface(
-        modifier = modifier
-            .fillMaxWidth()
-            .testTag("media_tab_viewing_banner"),
-        color = colorScheme.secondaryContainer,
-        contentColor = colorScheme.onSecondaryContainer,
-        tonalElevation = 2.dp,
+    val buttonCd = stringResource(R.string.media_view_return_button_cd)
+    val label = stringResource(R.string.media_view_return_button)
+
+    val swipeThresholdPx = with(density) { MEDIA_VIEW_SWIPE_DISMISS_THRESHOLD_DP.dp.toPx() }
+    val dragOffsetY = remember { Animatable(0f) }
+
+    LaunchedEffect(visible) {
+        if (!visible) dragOffsetY.snapTo(0f)
+    }
+
+    AnimatedVisibility(
+        visible = visible,
+        enter = if (reducedMotion) {
+            fadeIn(tween(durationMillis = 150))
+        } else {
+            slideInVertically(
+                animationSpec = spring(dampingRatio = 0.72f, stiffness = 320f),
+                initialOffsetY = { it / 2 },
+            ) + fadeIn(tween(durationMillis = 180))
+        },
+        exit = if (reducedMotion) {
+            fadeOut(tween(durationMillis = 120))
+        } else {
+            slideOutVertically(
+                animationSpec = tween(durationMillis = 180, easing = FastOutSlowInEasing),
+                targetOffsetY = { it / 2 },
+            ) + fadeOut(tween(durationMillis = 150))
+        },
+        modifier = modifier,
     ) {
-        Row(
+        val pulseAlpha = if (!reducedMotion) {
+            val infiniteTransition = rememberInfiniteTransition(label = "media_return_pulse")
+            val animated by infiniteTransition.animateFloat(
+                initialValue = 0.14f,
+                targetValue = 0.34f,
+                animationSpec = infiniteRepeatable(
+                    animation = tween(durationMillis = 1000, easing = FastOutSlowInEasing),
+                    repeatMode = RepeatMode.Reverse,
+                ),
+                label = "media_return_pulse_alpha",
+            )
+            animated
+        } else {
+            0.14f
+        }
+
+        Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                .padding(horizontal = 16.dp)
+                .padding(top = 2.dp, bottom = 8.dp),
+            contentAlignment = Alignment.Center,
         ) {
-            Box(
-                modifier = Modifier
-                    .size(8.dp)
-                    .clip(CircleShape)
-                    .background(colorScheme.primary),
-            )
-            Text(
-                text = stringResource(R.string.media_view_banner_label),
-                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-                color = colorScheme.onSecondaryContainer,
-                maxLines = 1,
-            )
-            if (host.isNotBlank()) {
-                Text(
-                    text = host,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = colorScheme.onSecondaryContainer.copy(alpha = 0.78f),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f),
+            // Gentle 2-second glow pulse ring behind the pill (disabled for reduced motion)
+            if (!reducedMotion) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(MEDIA_VIEW_RETURN_BUTTON_HEIGHT_DP.dp)
+                        .graphicsLayer { translationY = dragOffsetY.value }
+                        .shadow(
+                            elevation = 10.dp,
+                            shape = CircleShape,
+                            ambientColor = colorScheme.primary.copy(alpha = pulseAlpha),
+                            spotColor = colorScheme.primary.copy(alpha = pulseAlpha),
+                        )
+                        .border(
+                            width = 2.dp,
+                            color = colorScheme.primary.copy(alpha = pulseAlpha),
+                            shape = CircleShape,
+                        ),
                 )
-            } else {
-                Spacer(modifier = Modifier.weight(1f))
             }
-            TextButton(
-                onClick = onReturnToMediaMode,
+
+            Surface(
+                shape = CircleShape,
+                color = colorScheme.primary,
+                contentColor = colorScheme.onPrimary,
+                shadowElevation = if (reducedMotion) 2.dp else 4.dp,
                 modifier = Modifier
-                    .minimumInteractiveComponentSize()
-                    .testTag("media_tab_viewing_banner_button"),
+                    .fillMaxWidth()
+                    .height(MEDIA_VIEW_RETURN_BUTTON_HEIGHT_DP.dp)
+                    .graphicsLayer { translationY = dragOffsetY.value }
+                    .clip(CircleShape)
+                    .pointerInput(swipeThresholdPx) {
+                        var totalDrag = 0f
+                        detectVerticalDragGestures(
+                            onDragStart = { totalDrag = 0f },
+                            onVerticalDrag = { change, dragAmount ->
+                                change.consume()
+                                totalDrag = (totalDrag + dragAmount).coerceAtLeast(0f)
+                                scope.launch {
+                                    dragOffsetY.snapTo(totalDrag.coerceAtMost(swipeThresholdPx * 2f))
+                                }
+                            },
+                            onDragEnd = {
+                                if (totalDrag >= swipeThresholdPx) {
+                                    onReturnToMediaMode()
+                                } else {
+                                    scope.launch {
+                                        dragOffsetY.animateTo(
+                                            targetValue = 0f,
+                                            animationSpec = spring(dampingRatio = 0.7f, stiffness = 420f),
+                                        )
+                                    }
+                                }
+                                totalDrag = 0f
+                            },
+                            onDragCancel = {
+                                totalDrag = 0f
+                                scope.launch {
+                                    dragOffsetY.animateTo(0f, spring(dampingRatio = 0.7f, stiffness = 420f))
+                                }
+                            },
+                        )
+                    }
+                    .clickable(onClick = onReturnToMediaMode)
+                    .semantics { contentDescription = buttonCd }
+                    .testTag("media_tab_return_button"),
             ) {
-                Text(
-                    text = stringResource(R.string.media_view_banner_button),
-                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
-                    maxLines = 1,
-                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.Center,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(horizontal = 20.dp),
+                ) {
+                    MediaEqualizerBars(
+                        isPlaying = isPlaying,
+                        color = colorScheme.onPrimary,
+                        reducedMotion = reducedMotion,
+                    )
+                    Spacer(modifier = Modifier.width(10.dp))
+                    Text(
+                        text = label,
+                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                        color = colorScheme.onPrimary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Icon(
+                        imageVector = Icons.Rounded.KeyboardArrowDown,
+                        contentDescription = null,
+                        tint = colorScheme.onPrimary,
+                        modifier = Modifier.size(22.dp),
+                    )
+                }
             }
         }
     }
 }
+
+@Composable
+private fun MediaEqualizerBars(
+    isPlaying: Boolean,
+    color: Color,
+    reducedMotion: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    val barFractions: List<Float> = if (isPlaying && !reducedMotion) {
+        val transition = rememberInfiniteTransition(label = "media_return_eq")
+        val b1 by transition.animateFloat(
+            initialValue = 0.32f,
+            targetValue = 0.95f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 420, easing = FastOutSlowInEasing),
+                repeatMode = RepeatMode.Reverse,
+            ),
+            label = "eq_bar_1",
+        )
+        val b2 by transition.animateFloat(
+            initialValue = 0.92f,
+            targetValue = 0.35f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 360, easing = FastOutSlowInEasing),
+                repeatMode = RepeatMode.Reverse,
+            ),
+            label = "eq_bar_2",
+        )
+        val b3 by transition.animateFloat(
+            initialValue = 0.48f,
+            targetValue = 0.98f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 500, easing = FastOutSlowInEasing),
+                repeatMode = RepeatMode.Reverse,
+            ),
+            label = "eq_bar_3",
+        )
+        listOf(b1, b2, b3)
+    } else {
+        listOf(0.42f, 0.72f, 0.50f)
+    }
+
+    Row(
+        modifier = modifier
+            .height(16.dp)
+            .testTag("media_tab_return_equalizer"),
+        horizontalArrangement = Arrangement.spacedBy(2.5.dp),
+        verticalAlignment = Alignment.Bottom,
+    ) {
+        barFractions.forEach { fraction ->
+            Box(
+                modifier = Modifier
+                    .width(3.dp)
+                    .height((16f * fraction.coerceIn(0.25f, 1f)).dp)
+                    .clip(CircleShape)
+                    .background(color),
+            )
+        }
+    }
+}
+
 

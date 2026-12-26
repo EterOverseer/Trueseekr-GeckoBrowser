@@ -4,10 +4,12 @@ import android.app.Application
 import android.view.View
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.width
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -23,13 +25,16 @@ import com.example.browser.UrlUtils
 import com.example.browser.engine.BrowserEngineSession
 import com.example.browser.engine.BrowserEngineSettings
 import com.example.data.db.TabEntity
+import com.example.data.db.TabGroupEntity
 import com.example.media.BrowserMediaController
 import com.example.media.BrowserMediaUiState
 import com.example.media.MediaPlaybackStatus
 import com.example.media.SoundSourceItem
 import com.example.ui.components.FloatingMediaDeckSection
-import com.example.ui.components.MediaTabViewingBanner
+import com.example.ui.components.MediaTabPopupFrameOverlay
+import com.example.ui.components.MediaTabReturnButton
 import com.example.ui.components.TabStripBar
+import com.example.ui.design.LocalReducedMotion
 import com.example.ui.theme.TrueSeekrBrowserTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -332,22 +337,115 @@ class HiddenTabMediaRebuildRobolectricTest {
     }
 
     @Test
-    fun mediaTabViewingBanner_rendersThaiLabelsAndTriggersReturnCallback() {
-        var returned = false
+    fun mediaTabPopupFrame_rendersHeaderWithHost() {
         composeRule.setContent {
             TrueSeekrBrowserTheme {
-                MediaTabViewingBanner(
-                    host = "m.youtube.com",
-                    onReturnToMediaMode = { returned = true },
-                )
+                CompositionLocalProvider(LocalReducedMotion provides true) {
+                    Box(modifier = Modifier.width(360.dp)) {
+                        MediaTabPopupFrameOverlay(
+                            visible = true,
+                            host = "m.youtube.com",
+                        )
+                    }
+                }
             }
         }
         composeRule.waitForIdle()
 
-        composeRule.onNodeWithTag("media_tab_viewing_banner").assertIsDisplayed()
-        composeRule.onNodeWithText("แท็บใน Media").assertIsDisplayed()
-        composeRule.onNodeWithText("m.youtube.com").assertIsDisplayed()
-        composeRule.onNodeWithTag("media_tab_viewing_banner_button").performClick()
-        assertTrue(returned)
+        composeRule.onNodeWithTag("media_tab_popup_frame").assertIsDisplayed()
+        composeRule.onNodeWithTag("media_tab_popup_frame_header").assertIsDisplayed()
+        composeRule.onNodeWithText("เปิดผ่าน Media Player · m.youtube.com").assertIsDisplayed()
+    }
+
+    @Test
+    fun mediaTabReturnButton_rendersEqualizerAndSupportsTapAndSwipeDown() {
+        var returnCount = 0
+        composeRule.setContent {
+            TrueSeekrBrowserTheme {
+                CompositionLocalProvider(LocalReducedMotion provides true) {
+                    Box(modifier = Modifier.width(360.dp)) {
+                        MediaTabReturnButton(
+                            visible = true,
+                            isPlaying = false,
+                            onReturnToMediaMode = { returnCount++ },
+                        )
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("media_tab_return_button").assertIsDisplayed()
+        composeRule.onNodeWithTag("media_tab_return_equalizer", useUnmergedTree = true).assertExists()
+        composeRule.onNodeWithText("กลับโหมด Media").assertIsDisplayed()
+
+        val bounds = composeRule.onNodeWithTag("media_tab_return_button").getUnclippedBoundsInRoot()
+        assertEquals(52f, (bounds.bottom - bounds.top).value, 1.5f)
+
+        composeRule.onNodeWithTag("media_tab_return_button").performClick()
+        assertEquals(1, returnCount)
+
+        composeRule.onNodeWithTag("media_tab_return_button").performTouchInput {
+            down(center)
+            moveBy(Offset(0f, 120f))
+            up()
+        }
+        composeRule.waitForIdle()
+        assertEquals(2, returnCount)
+    }
+
+    @Test
+    fun tabStripBar_usesNarrowChipsAndCompactCloseTarget() {
+        val group = TabGroupEntity(id = 7L, title = "Very Long Group Name", isExpanded = true)
+        val t1 = TabEntity(id = 1L, url = "https://a.example", title = "A", position = 0)
+        val t2 = TabEntity(id = 2L, url = "https://b.example", title = "A Very Very Long Tab Title Here", position = 1)
+        val t3 = TabEntity(id = 3L, url = "https://c.example", title = "Grouped Long Tab Title", position = 2, groupId = 7L)
+        val t4 = TabEntity(id = 4L, url = "https://d.example", title = "News", position = 3)
+
+        composeRule.setContent {
+            TrueSeekrBrowserTheme {
+                Box(modifier = Modifier.width(412.dp)) {
+                    TabStripBar(
+                        entries = listOf(
+                            TabStripEntry.StandaloneTab(t1),
+                            TabStripEntry.StandaloneTab(t2),
+                            TabStripEntry.GroupChip(group, listOf(t3), containsActiveTab = false),
+                            TabStripEntry.GroupedChildTab(t3, group),
+                            TabStripEntry.StandaloneTab(t4),
+                        ),
+                        allTabs = listOf(t1, t2, t3, t4),
+                        activeTabId = 1L,
+                        heightDp = 42,
+                        showTopDivider = false,
+                        showBottomDivider = false,
+                        onSelectTab = {},
+                        onCloseTab = {},
+                        onNewTab = {},
+                        onToggleGroupExpanded = {},
+                        onRenameGroup = { _, _ -> },
+                        onUngroup = {},
+                        onCloseGroup = {},
+                        onApplyDrop = { _, _ -> },
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        fun assertChipWidthInRange(tag: String) {
+            val b = composeRule.onNodeWithTag(tag).getUnclippedBoundsInRoot()
+            val w = (b.right - b.left).value
+            assertTrue("Expected $tag width $w in 76..112dp", w in 75.5f..112.5f)
+        }
+
+        assertChipWidthInRange("tab_strip_pill_1")
+        assertChipWidthInRange("tab_strip_pill_2")
+        assertChipWidthInRange("tab_group_chip_7")
+        assertChipWidthInRange("tab_strip_pill_3")
+
+        val closeBounds = composeRule.onNodeWithTag("tab_strip_close_1", useUnmergedTree = true)
+            .getUnclippedBoundsInRoot()
+        assertEquals(28f, (closeBounds.right - closeBounds.left).value, 1.0f)
+        assertTrue((closeBounds.bottom - closeBounds.top).value >= 39.5f)
     }
 }

@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -439,8 +440,8 @@ fun TabStripBar(
                             rowBoundsInWindow = bounds
                             onStripBoundsChanged?.invoke(bounds)
                         },
-                    contentPadding = PaddingValues(horizontal = 8.dp),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    contentPadding = PaddingValues(horizontal = 6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     items(entries, key = { it.stableKey }) { entry ->
@@ -496,33 +497,34 @@ fun TabStripBar(
                                             },
                                         ),
                                         modifier = Modifier
-                                            .minimumInteractiveComponentSize()
+                                            .widthIn(min = 76.dp, max = 112.dp)
+                                            .heightIn(min = 40.dp)
                                             .clickable { onToggleGroupExpanded(entry.group.id) }
                                             .testTag("tab_group_chip_${entry.group.id}"),
                                     ) {
                                         Row(
-                                            modifier = Modifier.padding(start = 10.dp, end = 2.dp),
+                                            modifier = Modifier.padding(start = 6.dp, end = 2.dp),
                                             verticalAlignment = Alignment.CenterVertically,
                                         ) {
                                             Icon(
                                                 imageVector = Icons.Rounded.FolderCopy,
                                                 contentDescription = null,
                                                 tint = MaterialTheme.colorScheme.secondary,
-                                                modifier = Modifier.size(15.dp),
+                                                modifier = Modifier.size(13.dp),
                                             )
-                                            Spacer(modifier = Modifier.width(6.dp))
+                                            Spacer(modifier = Modifier.width(4.dp))
                                             Text(
                                                 text = stringResource(
                                                     R.string.tab_group_chip_label,
                                                     entry.group.title,
                                                     entry.tabs.size,
                                                 ),
-                                                style = MaterialTheme.typography.labelLarge,
+                                                style = MaterialTheme.typography.labelMedium,
                                                 fontWeight = FontWeight.SemiBold,
                                                 color = MaterialTheme.colorScheme.onSurface,
                                                 maxLines = 1,
                                                 overflow = TextOverflow.Ellipsis,
-                                                modifier = Modifier.widthIn(max = 128.dp),
+                                                modifier = Modifier.weight(1f, fill = false),
                                             )
                                             Icon(
                                                 imageVector = if (entry.group.isExpanded) {
@@ -532,11 +534,12 @@ fun TabStripBar(
                                                 },
                                                 contentDescription = null,
                                                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                modifier = Modifier.size(16.dp),
+                                                modifier = Modifier.size(14.dp),
                                             )
                                             Box(
                                                 modifier = Modifier
-                                                    .minimumInteractiveComponentSize()
+                                                    .width(24.dp)
+                                                    .heightIn(min = 40.dp)
                                                     .clickable { menuOpen = true }
                                                     .testTag("tab_group_menu_${entry.group.id}"),
                                                 contentAlignment = Alignment.Center,
@@ -545,7 +548,7 @@ fun TabStripBar(
                                                     imageVector = Icons.Rounded.MoreHoriz,
                                                     contentDescription = stringResource(R.string.tab_group_options),
                                                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                    modifier = Modifier.size(16.dp),
+                                                    modifier = Modifier.size(14.dp),
                                                 )
                                             }
                                         }
@@ -656,7 +659,8 @@ fun TabStripBar(
                                         },
                                     ),
                                     modifier = Modifier
-                                        .minimumInteractiveComponentSize()
+                                        .widthIn(min = 76.dp, max = 112.dp)
+                                        .heightIn(min = 40.dp)
                                         .zIndex(if (isDragged) 10f else 0f)
                                         .graphicsLayer {
                                             alpha = if (isDragged) {
@@ -768,12 +772,12 @@ fun TabStripBar(
                                         .testTag("tab_strip_pill_${tab.id}"),
                                 ) {
                                     Row(
-                                        modifier = Modifier.padding(start = 10.dp, end = 2.dp),
+                                        modifier = Modifier.padding(start = 8.dp, end = 2.dp),
                                         verticalAlignment = Alignment.CenterVertically,
                                     ) {
                                         Text(
                                             text = displayTitle,
-                                            style = MaterialTheme.typography.labelLarge,
+                                            style = MaterialTheme.typography.labelMedium,
                                             color = if (isActive) {
                                                 MaterialTheme.colorScheme.onPrimaryContainer
                                             } else {
@@ -781,11 +785,12 @@ fun TabStripBar(
                                             },
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis,
-                                            modifier = Modifier.widthIn(min = 36.dp, max = 128.dp),
+                                            modifier = Modifier.weight(1f, fill = false),
                                         )
                                         Box(
                                             modifier = Modifier
-                                                .minimumInteractiveComponentSize()
+                                                .width(28.dp)
+                                                .heightIn(min = 40.dp)
                                                 .clickable { onCloseTab(tab.id) }
                                                 .testTag("tab_strip_close_${tab.id}"),
                                             contentAlignment = Alignment.Center,
@@ -797,7 +802,7 @@ fun TabStripBar(
                                                     displayTitle,
                                                 ),
                                                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                modifier = Modifier.size(15.dp),
+                                                modifier = Modifier.size(14.dp),
                                             )
                                         }
                                     }

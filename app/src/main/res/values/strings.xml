@@ -1104,8 +1104,10 @@
     <string name="media_tab_drop_target_cd">วางแท็บเพื่อเล่นใน Media Player</string>
     <string name="media_tab_sheet_drop_zone">วางที่นี่เพื่อเล่นใน Media Player</string>
     <string name="media_move_failed">ไม่สามารถย้ายแท็บเข้า Media Player ได้</string>
-    <string name="media_view_banner_label">แท็บใน Media</string>
-    <string name="media_view_banner_button">โหมด Media</string>
+    <string name="media_view_frame_header">เปิดผ่าน Media Player · %1$s</string>
+    <string name="media_view_frame_header_no_host">เปิดผ่าน Media Player</string>
+    <string name="media_view_return_button">กลับโหมด Media</string>
+    <string name="media_view_return_button_cd">กลับโหมด Media</string>
     <string name="media_view_no_playable_media">หน้านี้ยังไม่มีสื่อให้เล่น เปิดแท็บให้แล้ว</string>
     <string name="media_state_playing">กำลังเล่น</string>
     <string name="media_state_paused">หยุดชั่วคราว</string>
