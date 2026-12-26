@@ -69,73 +69,10 @@ jobs:
         uses: actions/cache@v5
         with:
           path: ~/.m2/repository/org/robolectric
-          key: robolectric-sdk-${{ runner.os }}-16-robolectric-13921718-i7-${{ hashFiles('gradle/libs.versions.toml', 'app/src/test/resources/robolectric.properties') }}
+          key: robolectric-sdk-v2-${{ runner.os }}-14-robolectric-10818077-i7-16-robolectric-13921718-i7-${{ hashFiles('gradle/libs.versions.toml', 'app/src/test/resources/robolectric.properties', '.github/scripts/prefetch-robolectric-sdks.sh') }}
 
-      - name: Prefetch Robolectric SDK 36 artifact
-        run: |
-          set -euo pipefail
-          ART_DIR="org/robolectric/android-all-instrumented/16-robolectric-13921718-i7"
-          ART_NAME="android-all-instrumented-16-robolectric-13921718-i7"
-          DEST="${HOME}/.m2/repository/${ART_DIR}"
-
-          verify_sha512() {
-            local dir="$1"
-            local ext
-            for ext in pom jar; do
-              [ -s "${dir}/${ART_NAME}.${ext}" ] || return 1
-              [ -s "${dir}/${ART_NAME}.${ext}.sha512" ] || return 1
-              local expected actual
-              expected="$(tr -d '[:space:]' < "${dir}/${ART_NAME}.${ext}.sha512" | tr 'A-F' 'a-f')"
-              actual="$(sha512sum "${dir}/${ART_NAME}.${ext}" | awk '{print $1}')"
-              if [ "$expected" != "$actual" ]; then
-                echo "SHA-512 mismatch for ${ART_NAME}.${ext}: expected=${expected} actual=${actual}" >&2
-                return 1
-              fi
-            done
-            return 0
-          }
-
-          if verify_sha512 "$DEST"; then
-            echo "Verified cached Robolectric artifact at ${DEST}"
-            exit 0
-          fi
-
-          TMP_DIR="$(mktemp -d)"
-          trap 'rm -rf "$TMP_DIR"' EXIT
-          mkdir -p "$DEST"
-
-          DOWNLOADED=0
-          for REPO in "https://repo1.maven.org/maven2" "https://repo.maven.apache.org/maven2"; do
-            echo "Fetching ${ART_NAME} from ${REPO}..."
-            rm -rf "${TMP_DIR:?}/stage"
-            mkdir -p "${TMP_DIR}/stage"
-            OK=1
-            for ext in pom.sha512 pom jar.sha512 jar; do
-              URL="${REPO}/${ART_DIR}/${ART_NAME}.${ext}"
-              if ! curl --fail --location --show-error \
-                --retry 5 --retry-all-errors --retry-delay 5 \
-                --connect-timeout 30 --max-time 300 \
-                -o "${TMP_DIR}/stage/${ART_NAME}.${ext}" \
-                "$URL"; then
-                echo "Failed downloading ${URL}" >&2
-                OK=0
-                break
-              fi
-            done
-            if [ "$OK" -eq 1 ] && verify_sha512 "${TMP_DIR}/stage"; then
-              for ext in pom.sha512 pom jar.sha512 jar; do
-                mv -f "${TMP_DIR}/stage/${ART_NAME}.${ext}" "${DEST}/${ART_NAME}.${ext}"
-              done
-              DOWNLOADED=1
-              echo "Successfully cached verified Robolectric artifact from ${REPO}"
-              break
-            fi
-          done
-
-          if [ "$DOWNLOADED" -ne 1 ]; then
-            echo "ERROR: Could not fetch and verify ${ART_NAME} from Maven Central mirrors." >&2
-            exit 1
-          fi
+      - name: Prefetch and verify Robolectric SDK artifacts (34, 36)
+        run: bash .github/scripts/prefetch-robolectric-sdks.sh
 
       - name: Ensure debug keystore exists for unit tests
         run: |
@@ -151,6 +88,16 @@ jobs:
 
       - name: Run unit tests
         run: ./gradlew :app:testDebugUnitTest --no-daemon
+
+      - name: Upload unit test reports
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: unit-test-reports
+          path: |
+            app/build/reports/tests/testDebugUnitTest/
+            app/build/test-results/testDebugUnitTest/
+          if-no-files-found: warn
 
       - name: Decode release keystore
         env:
