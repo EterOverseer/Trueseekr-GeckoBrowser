@@ -57,6 +57,8 @@ class BrowserMediaService : Service() {
 
     override fun onCreate() {
         super.onCreate()
+        isRunning = true
+        MediaEventLog.record("SERVICE", "onCreate")
         ensureChannel()
         mediaSession = MediaSession(this, "TrueSeekrMediaSession").apply {
             if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
@@ -68,11 +70,11 @@ class BrowserMediaService : Service() {
             }
             setCallback(object : MediaSession.Callback() {
                 override fun onPlay() {
-                    BrowserMediaController.getInstance(this@BrowserMediaService).play()
+                    BrowserMediaController.getInstance(this@BrowserMediaService).play(caller = "media_session")
                 }
 
                 override fun onPause() {
-                    BrowserMediaController.getInstance(this@BrowserMediaService).pause()
+                    BrowserMediaController.getInstance(this@BrowserMediaService).pause(caller = "media_session")
                 }
 
                 override fun onSkipToNext() {
@@ -84,7 +86,7 @@ class BrowserMediaService : Service() {
                 }
 
                 override fun onStop() {
-                    BrowserMediaController.getInstance(this@BrowserMediaService).stop()
+                    BrowserMediaController.getInstance(this@BrowserMediaService).stop(caller = "media_session")
                 }
 
                 override fun onSeekTo(pos: Long) {
@@ -96,43 +98,57 @@ class BrowserMediaService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        val action = intent?.action ?: ACTION_SYNC
         val controller = BrowserMediaController.getInstance(this)
-        when (intent?.action) {
-            ACTION_TOGGLE -> controller.togglePlayPause()
+        MediaEventLog.record("SERVICE", "onStartCommand action=$action")
+        when (action) {
+            ACTION_TOGGLE -> controller.togglePlayPause(caller = "notification")
             ACTION_PREV -> controller.skipPrevious()
             ACTION_NEXT -> controller.skipNext()
             ACTION_STOP -> {
-                controller.stop()
-                promoteToForegroundSafely(buildNotification(controller.state.value))
-                releasePlaybackLocks()
-                stopForeground(STOP_FOREGROUND_REMOVE)
-                stopSelf()
+                controller.stop(caller = "notification_stop")
+                promoteToForegroundSafely(buildNotification(controller.state.value), reason = "ACTION_STOP")
+                stopSelfCleanly(controller)
                 return START_NOT_STICKY
+            }
+            ACTION_SELF_STOP -> {
+                val state = controller.state.value
+                promoteToForegroundSafely(buildNotification(state), reason = "ACTION_SELF_STOP")
+                if (!state.shouldKeepServiceAlive) {
+                    stopSelfCleanly(controller)
+                    return START_NOT_STICKY
+                }
+                MediaEventLog.record("SERVICE", "self-stop aborted: alive again")
             }
         }
 
         val state = controller.state.value
-        if (!state.isActive) {
-            promoteToForegroundSafely(buildNotification(state))
-            releasePlaybackLocks()
-            stopForeground(STOP_FOREGROUND_REMOVE)
-            stopSelf()
+        if (!state.shouldKeepServiceAlive) {
+            promoteToForegroundSafely(buildNotification(state), reason = "inactive_self_stop")
+            stopSelfCleanly(controller)
             return START_NOT_STICKY
         }
 
         syncPlaybackLocks(keepAwake = state.isPlaying)
         updateSession(state)
         val notification = buildNotification(state)
-        return if (promoteToForegroundSafely(notification)) {
+        return if (promoteToForegroundSafely(notification, reason = "active_sync")) {
             START_STICKY
         } else {
-            releasePlaybackLocks()
-            stopSelf()
+            stopSelfCleanly(controller)
             START_NOT_STICKY
         }
     }
 
-    private fun promoteToForegroundSafely(notification: Notification): Boolean = try {
+    private fun stopSelfCleanly(controller: BrowserMediaController) {
+        releasePlaybackLocks()
+        runCatching { stopForeground(STOP_FOREGROUND_REMOVE) }
+        controller.onServiceStopped()
+        MediaEventLog.record("SERVICE", "stopSelfCleanly")
+        stopSelf()
+    }
+
+    private fun promoteToForegroundSafely(notification: Notification, reason: String): Boolean = try {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             startForeground(
                 NOTIFICATION_ID,
@@ -142,8 +158,11 @@ class BrowserMediaService : Service() {
         } else {
             startForeground(NOTIFICATION_ID, notification)
         }
+        MediaEventLog.record("SERVICE", "startForeground ok ($reason)")
         true
     } catch (err: Throwable) {
+        val msg = "${err.javaClass.simpleName}: ${err.message.orEmpty().take(120)}"
+        MediaEventLog.record("SERVICE", "startForeground FAIL ($reason): $msg")
         Log.w(TAG, "Unable to start media foreground service", err)
         false
     }
@@ -151,6 +170,9 @@ class BrowserMediaService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onDestroy() {
+        isRunning = false
+        MediaEventLog.record("SERVICE", "onDestroy")
+        BrowserMediaController.getInstance(this).onServiceStopped()
         releasePlaybackLocks()
         mediaSession?.isActive = false
         mediaSession?.release()
@@ -359,5 +381,9 @@ class BrowserMediaService : Service() {
         const val ACTION_PREV = "com.example.media.ACTION_PREV"
         const val ACTION_NEXT = "com.example.media.ACTION_NEXT"
         const val ACTION_STOP = "com.example.media.ACTION_STOP"
+        const val ACTION_SELF_STOP = "com.example.media.ACTION_SELF_STOP"
+
+        @Volatile
+        var isRunning: Boolean = false
     }
 }

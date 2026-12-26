@@ -46,6 +46,7 @@ data class BrowserMediaUiState(
     val sourceHost: String = "",
     val sourceUrl: String = "",
     val sourceTabId: Long? = null,
+    val dedicatedMediaTabId: Long? = null,
     val isVideo: Boolean = false,
     val positionMs: Long = 0L,
     val durationMs: Long = 0L,
@@ -62,6 +63,12 @@ data class BrowserMediaUiState(
     val showMiniControls: Boolean = true,
     val isExpandedSheetOpen: Boolean = false,
 ) {
+    val hasDedicatedMediaTab: Boolean
+        get() = dedicatedMediaTabId != null
+
+    val shouldKeepServiceAlive: Boolean
+        get() = (isActive || hasDedicatedMediaTab) && backgroundPlaybackEnabled
+
     val isActive: Boolean
         get() = status == MediaPlaybackStatus.PLAYING ||
             status == MediaPlaybackStatus.PAUSED ||
@@ -104,62 +111,88 @@ class BrowserMediaController(
     private var manuallyPaused = false
     @Volatile
     private var lastKeepAliveTabId: Long? = null
+    @Volatile
+    private var hasAudioFocus = false
+    @Volatile
+    private var isHandlingFocusChange = false
+    @Volatile
+    private var serviceStartRequested = false
+    @Volatile
+    private var lastServiceSyncSignature: String? = null
+    private var pendingStopRunnable: Runnable? = null
+
+    internal var serviceStopDebounceMs: Long = SERVICE_STOP_DEBOUNCE_MS
+    internal var serviceActionDispatcher: ((action: String, useForegroundService: Boolean) -> Unit)? = null
+    internal var isServiceRunningProvider: () -> Boolean = { BrowserMediaService.isRunning }
 
     private val _state = MutableStateFlow(BrowserMediaUiState())
     val state: StateFlow<BrowserMediaUiState> = _state.asStateFlow()
 
     internal val focusChangeListener = AudioManager.OnAudioFocusChangeListener { focusChange ->
         val activeTabId = _state.value.sourceTabId
-        when (focusChange) {
-            AudioManager.AUDIOFOCUS_LOSS -> {
-                resumeOnAudioFocusGain = false
-                if (activeTabId != null) {
-                    runOnMain {
-                        runCatching {
-                            sessionProvider?.invoke(activeTabId)?.notifyAudioFocusChange(focusChange)
-                        }
-                    }
-                }
-                if (_state.value.isPlaying) {
-                    pauseInternal(fromTransientFocusLoss = true)
-                }
-            }
-            AudioManager.AUDIOFOCUS_LOSS_TRANSIENT -> {
-                val current = _state.value
-                // Forward transient loss only when not preserving an explicit background handoff.
-                val preserveBackgroundHandoff = backgroundPlaybackRequested && current.backgroundPlaybackEnabled
-                if (current.isPlaying && !preserveBackgroundHandoff) {
-                    resumeOnAudioFocusGain = !manuallyPaused
-                    if (activeTabId != null) {
+        val isDedicated = activeTabId != null && _state.value.dedicatedMediaTabId == activeTabId
+        MediaEventLog.record(
+            "AUDIO_FOCUS",
+            "change=$focusChange tab=$activeTabId playing=${_state.value.isPlaying} ded=$isDedicated",
+        )
+        if (isHandlingFocusChange) return@OnAudioFocusChangeListener
+        isHandlingFocusChange = true
+        try {
+            when (focusChange) {
+                AudioManager.AUDIOFOCUS_LOSS -> {
+                    hasAudioFocus = false
+                    resumeOnAudioFocusGain = false
+                    if (activeTabId != null && !isDedicated) {
                         runOnMain {
                             runCatching {
                                 sessionProvider?.invoke(activeTabId)?.notifyAudioFocusChange(focusChange)
                             }
                         }
                     }
-                    pauseInternal(fromTransientFocusLoss = true)
+                    if (_state.value.isPlaying) {
+                        pauseInternal(fromTransientFocusLoss = true, caller = "audio_focus_loss")
+                    }
                 }
-            }
-            AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK -> {
-                // Keep playing ducked by Android audio policy without pausing playback.
-            }
-            AudioManager.AUDIOFOCUS_GAIN -> {
-                if (activeTabId != null) {
-                    runOnMain {
-                        runCatching {
-                            sessionProvider?.invoke(activeTabId)?.notifyAudioFocusChange(focusChange)
+                AudioManager.AUDIOFOCUS_LOSS_TRANSIENT -> {
+                    hasAudioFocus = false
+                    val current = _state.value
+                    val preserveBackgroundHandoff = backgroundPlaybackRequested && current.backgroundPlaybackEnabled
+                    if (current.isPlaying && !preserveBackgroundHandoff) {
+                        resumeOnAudioFocusGain = !manuallyPaused
+                        if (activeTabId != null && !isDedicated) {
+                            runOnMain {
+                                runCatching {
+                                    sessionProvider?.invoke(activeTabId)?.notifyAudioFocusChange(focusChange)
+                                }
+                            }
+                        }
+                        pauseInternal(fromTransientFocusLoss = true, caller = "audio_focus_loss_transient")
+                    }
+                }
+                AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK -> {
+                    // Keep playing ducked by Android audio policy without pausing playback.
+                }
+                AudioManager.AUDIOFOCUS_GAIN -> {
+                    hasAudioFocus = true
+                    if (activeTabId != null && !isDedicated && !_state.value.isPlaying) {
+                        runOnMain {
+                            runCatching {
+                                sessionProvider?.invoke(activeTabId)?.notifyAudioFocusChange(focusChange)
+                            }
                         }
                     }
-                }
-                if (resumeOnAudioFocusGain && !manuallyPaused) {
-                    resumeOnAudioFocusGain = false
-                    if (!_state.value.isPlaying && _state.value.sourceTabId != null) {
-                        play()
+                    if (resumeOnAudioFocusGain && !manuallyPaused) {
+                        resumeOnAudioFocusGain = false
+                        if (!_state.value.isPlaying && _state.value.sourceTabId != null) {
+                            play(caller = "audio_focus_gain")
+                        }
+                    } else {
+                        resumeOnAudioFocusGain = false
                     }
-                } else {
-                    resumeOnAudioFocusGain = false
                 }
             }
+        } finally {
+            isHandlingFocusChange = false
         }
     }
 
@@ -185,8 +218,11 @@ class BrowserMediaController(
         val current = _state.value
         if (current.isPlaying && current.backgroundPlaybackEnabled) {
             backgroundPlaybackRequested = true
+            MediaEventLog.record("LIFECYCLE", "onHostActivityLeaving tab=${current.sourceTabId}")
             syncKeepAlive()
-            requestAudioFocus()
+            if (current.dedicatedMediaTabId != current.sourceTabId) {
+                requestAudioFocus()
+            }
             syncService()
         }
     }
@@ -338,31 +374,44 @@ class BrowserMediaController(
         syncService()
     }
 
-    fun play() {
+    /**
+     * Requests playback on the GeckoView MediaSession without optimistically setting
+     * [MediaPlaybackStatus.PLAYING]. GeckoView MediaSession delegate callbacks
+     * ([onNativeMediaPlay]/[onNativeMediaPause]/[onNativeMediaStop]) are the single
+     * authoritative owner of playing/paused UI state.
+     */
+    fun play(caller: String = "unknown") {
         val cur = _state.value
-        val tabId = cur.sourceTabId ?: return
+        val tabId = cur.sourceTabId ?: run {
+            MediaEventLog.record("CTRL", "play ignored (no sourceTabId) caller=$caller")
+            return
+        }
         val targetSession = sessionProvider?.invoke(tabId)
         if (targetSession == null) {
             playRequestSeq.incrementAndGet()
+            MediaEventLog.record("CTRL", "play failed (no session) caller=$caller tab=$tabId")
             setError("Media tab is unavailable")
             return
         }
         val token = playRequestSeq.incrementAndGet()
         resumeOnAudioFocusGain = false
         manuallyPaused = false
-        requestAudioFocus()
-        _state.update { it.copy(status = MediaPlaybackStatus.PLAYING, errorMessage = "") }
+        MediaEventLog.record("CTRL", "play caller=$caller tab=$tabId status=${cur.status}")
+        if (cur.errorMessage.isNotEmpty() || cur.status == MediaPlaybackStatus.ERROR || cur.status == MediaPlaybackStatus.ENDED) {
+            _state.update { it.copy(status = MediaPlaybackStatus.LOADING, errorMessage = "") }
+        }
         syncKeepAlive()
         syncService()
 
         runOnMain {
             try {
-                if (cur.backgroundPlaybackEnabled) {
+                if (cur.backgroundPlaybackEnabled || cur.dedicatedMediaTabId == tabId) {
                     targetSession.setKeepAwakeForBackgroundMedia(true)
                 }
                 targetSession.playMedia()
             } catch (err: Throwable) {
                 logWarning("Failed to invoke media play() on GeckoView session", err)
+                MediaEventLog.record("CTRL", "play threw caller=$caller tab=$tabId err=${err.javaClass.simpleName}")
                 if (playRequestSeq.get() == token) {
                     setError(err.message?.takeIf { it.isNotBlank() } ?: "Unable to resume playback")
                 }
@@ -373,6 +422,7 @@ class BrowserMediaController(
     fun onNativeMediaPlay(tabId: Long) {
         val prev = _state.value
         val prevTabId = prev.sourceTabId
+        MediaEventLog.record("NATIVE", "onPlay tab=$tabId prev=${prev.status} ded=${prev.dedicatedMediaTabId}")
         if (prevTabId != null && prevTabId != tabId && prev.isPlaying) {
             // Pause competing tab so only one authoritative MediaSession holds audio output.
             runOnMain {
@@ -380,7 +430,9 @@ class BrowserMediaController(
             }
         }
         manuallyPaused = false
-        requestAudioFocus()
+        if (prev.dedicatedMediaTabId != tabId && !hasAudioFocus && !isHandlingFocusChange) {
+            requestAudioFocus()
+        }
         _state.update {
             it.copy(
                 sourceTabId = tabId,
@@ -393,7 +445,9 @@ class BrowserMediaController(
     }
 
     fun onNativeMediaPause(tabId: Long) {
-        if (_state.value.sourceTabId == tabId && _state.value.isPlaying) {
+        val prev = _state.value
+        MediaEventLog.record("NATIVE", "onPause tab=$tabId prev=${prev.status} src=${prev.sourceTabId}")
+        if (prev.sourceTabId == tabId && prev.status != MediaPlaybackStatus.PAUSED && prev.status != MediaPlaybackStatus.IDLE) {
             _state.update { it.copy(status = MediaPlaybackStatus.PAUSED) }
             syncKeepAlive()
             syncService()
@@ -403,19 +457,24 @@ class BrowserMediaController(
     /**
      * Handles GeckoView MediaSession.Delegate.onDeactivated().
      * GeckoView may deactivate a MediaSession during background/screen-off lifecycle
-     * transitions even while playback should continue; do NOT treat deactivation alone
-     * as an explicit Stop while background playback is active and requested.
+     * transitions or player-view reattachment; do NOT flip PLAYING to PAUSED while
+     * background playback is active or the tab is hosted in the dedicated Media Player.
      */
     fun onNativeMediaDeactivated(tabId: Long) {
         val current = _state.value
+        MediaEventLog.record(
+            "NATIVE",
+            "onDeactivated tab=$tabId status=${current.status} ded=${current.dedicatedMediaTabId} bg=$backgroundPlaybackRequested",
+        )
         if (current.sourceTabId != tabId) return
-        if (backgroundPlaybackRequested && current.backgroundPlaybackEnabled && current.isPlaying) {
+        if ((backgroundPlaybackRequested && current.backgroundPlaybackEnabled && current.isPlaying) ||
+            (current.dedicatedMediaTabId == tabId && current.isPlaying)
+        ) {
             syncKeepAlive()
             syncService()
             return
         }
         if (current.isPlaying) {
-            // Preserve source metadata/tab so user can resume cleanly rather than losing the session.
             _state.update { it.copy(status = MediaPlaybackStatus.PAUSED) }
             syncKeepAlive()
             syncService()
@@ -424,21 +483,27 @@ class BrowserMediaController(
 
     /** Safely stops playback and releases locks/service when the source media tab is closed. */
     fun onTabClosed(tabId: Long) {
-        if (_state.value.sourceTabId == tabId) {
-            stop()
+        if (_state.value.sourceTabId == tabId || _state.value.dedicatedMediaTabId == tabId) {
+            stop(caller = "tab_closed")
         }
     }
 
     fun onNativeMediaStop(tabId: Long) {
-        if (_state.value.sourceTabId == tabId) {
+        val cur = _state.value
+        MediaEventLog.record(
+            "NATIVE",
+            "onStop tab=$tabId status=${cur.status} ded=${cur.dedicatedMediaTabId}",
+        )
+        if (cur.sourceTabId == tabId) {
             abandonAudioFocus()
+            val keepDedicated = cur.dedicatedMediaTabId == tabId
             _state.update {
                 it.copy(
-                    status = MediaPlaybackStatus.IDLE,
+                    status = if (keepDedicated) MediaPlaybackStatus.PAUSED else MediaPlaybackStatus.IDLE,
                     positionMs = 0L,
                     supportsPrevious = false,
                     supportsNext = false,
-                    artworkBitmap = null,
+                    artworkBitmap = if (keepDedicated) it.artworkBitmap else null,
                 )
             }
             syncKeepAlive()
@@ -543,11 +608,11 @@ class BrowserMediaController(
         return false
     }
 
-    fun pause() {
-        pauseInternal(fromTransientFocusLoss = false)
+    fun pause(caller: String = "unknown") {
+        pauseInternal(fromTransientFocusLoss = false, caller = caller)
     }
 
-    private fun pauseInternal(fromTransientFocusLoss: Boolean) {
+    private fun pauseInternal(fromTransientFocusLoss: Boolean, caller: String) {
         playRequestSeq.incrementAndGet()
         if (!fromTransientFocusLoss) {
             resumeOnAudioFocusGain = false
@@ -555,6 +620,10 @@ class BrowserMediaController(
         }
         val cur = _state.value
         val tabId = cur.sourceTabId
+        MediaEventLog.record(
+            "CTRL",
+            "pause caller=$caller tab=$tabId prev=${cur.status} transient=$fromTransientFocusLoss",
+        )
         if (tabId != null) {
             runOnMain {
                 runCatching { sessionProvider?.invoke(tabId)?.pauseMedia() }
@@ -571,8 +640,10 @@ class BrowserMediaController(
         syncService()
     }
 
-    fun togglePlayPause() {
-        if (_state.value.isPlaying) pause() else play()
+    fun togglePlayPause(caller: String = "unknown") {
+        val currentlyPlaying = _state.value.isPlaying
+        MediaEventLog.record("CTRL", "togglePlayPause caller=$caller isPlaying=$currentlyPlaying")
+        if (currentlyPlaying) pause(caller = "$caller/toggle") else play(caller = "$caller/toggle")
     }
 
     fun seekTo(positionMs: Long) {
@@ -636,11 +707,11 @@ class BrowserMediaController(
                 positionMs = 0L,
                 durationMs = item.durationMs,
                 currentQueueIndex = index,
-                status = MediaPlaybackStatus.PLAYING,
+                status = MediaPlaybackStatus.LOADING,
                 errorMessage = "",
             )
         }
-        play()
+        play(caller = "queue")
     }
 
     fun setError(message: String) {
@@ -654,12 +725,13 @@ class BrowserMediaController(
         syncService()
     }
 
-    fun stop() {
+    fun stop(caller: String = "unknown") {
         playRequestSeq.incrementAndGet()
         resumeOnAudioFocusGain = false
         manuallyPaused = false
         backgroundPlaybackRequested = false
         val tabId = _state.value.sourceTabId
+        MediaEventLog.record("CTRL", "stop caller=$caller tab=$tabId")
         if (tabId != null) {
             runOnMain {
                 runCatching { sessionProvider?.invoke(tabId)?.stopMedia() }
@@ -675,6 +747,7 @@ class BrowserMediaController(
                 sourceHost = "",
                 sourceUrl = "",
                 sourceTabId = null,
+                dedicatedMediaTabId = null,
                 positionMs = 0L,
                 durationMs = 0L,
                 supportsPrevious = false,
@@ -716,6 +789,7 @@ class BrowserMediaController(
         _state.update {
             it.copy(
                 sourceTabId = tabId,
+                dedicatedMediaTabId = tabId,
                 title = cleanTitle,
                 sourceUrl = url,
                 sourceHost = host,
@@ -726,6 +800,10 @@ class BrowserMediaController(
                 errorMessage = "",
             )
         }
+        MediaEventLog.record(
+            "PLAYER",
+            "attachDedicatedMediaTab tab=$tabId status=$nextStatus startPaused=$startPaused",
+        )
         syncKeepAlive()
         syncService()
     }
@@ -733,12 +811,16 @@ class BrowserMediaController(
     /** Detaches the dedicated media tab when returned to the strip without deleting the tab. */
     fun detachDedicatedMediaTab(tabId: Long, pausePlayback: Boolean = true) {
         val current = _state.value
+        MediaEventLog.record(
+            "PLAYER",
+            "detachDedicatedMediaTab tab=$tabId pause=$pausePlayback curSrc=${current.sourceTabId}",
+        )
         if (pausePlayback && current.sourceTabId == tabId) {
             runOnMain {
                 runCatching { sessionProvider?.invoke(tabId)?.pauseMedia() }
             }
         }
-        if (current.sourceTabId == tabId) {
+        if (current.sourceTabId == tabId || current.dedicatedMediaTabId == tabId) {
             playRequestSeq.incrementAndGet()
             resumeOnAudioFocusGain = false
             manuallyPaused = true
@@ -753,6 +835,7 @@ class BrowserMediaController(
                     sourceHost = "",
                     sourceUrl = "",
                     sourceTabId = null,
+                    dedicatedMediaTabId = null,
                     positionMs = 0L,
                     durationMs = 0L,
                     supportsPrevious = false,
@@ -802,8 +885,12 @@ class BrowserMediaController(
 
     private fun syncKeepAlive() {
         val cur = _state.value
-        val targetTabId = cur.sourceTabId.takeIf {
-            cur.backgroundPlaybackEnabled && (cur.isPlaying || (backgroundPlaybackRequested && cur.isActive))
+        val targetTabId = cur.sourceTabId.takeIf { tabId ->
+            cur.backgroundPlaybackEnabled && (
+                cur.isPlaying ||
+                    cur.dedicatedMediaTabId == tabId ||
+                    (backgroundPlaybackRequested && cur.isActive)
+                )
         }
         val prevTabId = lastKeepAliveTabId
         if (prevTabId != null && prevTabId != targetTabId) {
@@ -818,7 +905,7 @@ class BrowserMediaController(
     private fun requestAudioFocus() {
         val am = audioManager ?: return
         try {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val result = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                 val req = focusRequest ?: AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
                     .setAudioAttributes(
                         AudioAttributes.Builder()
@@ -834,11 +921,15 @@ class BrowserMediaController(
                 @Suppress("DEPRECATION")
                 am.requestAudioFocus(focusChangeListener, AudioManager.STREAM_MUSIC, AudioManager.AUDIOFOCUS_GAIN)
             }
-        } catch (_: Throwable) {
+            hasAudioFocus = result == AudioManager.AUDIOFOCUS_REQUEST_GRANTED
+            MediaEventLog.record("AUDIO_FOCUS", "request result=$result")
+        } catch (err: Throwable) {
+            MediaEventLog.record("AUDIO_FOCUS", "request failed: ${err.javaClass.simpleName}")
         }
     }
 
     private fun abandonAudioFocus() {
+        hasAudioFocus = false
         val am = audioManager ?: return
         try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -847,27 +938,114 @@ class BrowserMediaController(
                 @Suppress("DEPRECATION")
                 am.abandonAudioFocus(focusChangeListener)
             }
+            MediaEventLog.record("AUDIO_FOCUS", "abandon")
         } catch (_: Throwable) {
         }
     }
 
-    private fun syncService() {
-        val ctx = appContext ?: return
+    internal fun onServiceStopped() {
+        serviceStartRequested = false
+        lastServiceSyncSignature = null
+    }
+
+    /**
+     * Coordinates [BrowserMediaService] without ever calling [Context.stopService].
+     * Calling stopService() after startForegroundService() before the service calls
+     * startForeground() throws ForegroundServiceDidNotStartInTimeException on Android 12+.
+     * Instead, stops are debounced and delivered as [BrowserMediaService.ACTION_SELF_STOP]
+     * so the service promotes to foreground first and stops itself cleanly.
+     */
+    internal fun syncService() {
         val cur = _state.value
-        try {
-            val intent = Intent(ctx, BrowserMediaService::class.java)
-            if (cur.isActive && cur.backgroundPlaybackEnabled) {
-                intent.action = BrowserMediaService.ACTION_SYNC
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                    ctx.startForegroundService(intent)
-                } else {
-                    ctx.startService(intent)
+        val shouldKeepAlive = cur.shouldKeepServiceAlive
+        val handler = mainHandler
+        if (shouldKeepAlive) {
+            pendingStopRunnable?.let { pending ->
+                handler?.removeCallbacks(pending)
+                pendingStopRunnable = null
+                MediaEventLog.record("SERVICE", "pending stop cancelled (alive again)")
+            }
+            val signature = buildString {
+                append(cur.status).append('|')
+                append(cur.sourceTabId).append('|')
+                append(cur.dedicatedMediaTabId).append('|')
+                append(cur.title.hashCode()).append('|')
+                append(cur.artist.hashCode()).append('|')
+                append(cur.durationMs).append('|')
+                append(cur.supportsSeek).append('|')
+                append(cur.supportsPrevious).append('|')
+                append(cur.supportsNext).append('|')
+                append(cur.canSkipPrevious).append('|')
+                append(cur.canSkipNext).append('|')
+                append(cur.positionMs / 5_000L)
+            }
+            val alive = serviceStartRequested || isServiceRunningProvider()
+            if (!alive || signature != lastServiceSyncSignature) {
+                lastServiceSyncSignature = signature
+                serviceStartRequested = true
+                dispatchServiceAction(
+                    action = BrowserMediaService.ACTION_SYNC,
+                    reason = "sync status=${cur.status} tab=${cur.sourceTabId} ded=${cur.dedicatedMediaTabId}",
+                )
+            }
+        } else {
+            lastServiceSyncSignature = null
+            if (!serviceStartRequested && !isServiceRunningProvider()) {
+                return
+            }
+            if (pendingStopRunnable != null) {
+                return
+            }
+            val stopTask = Runnable {
+                pendingStopRunnable = null
+                if (_state.value.shouldKeepServiceAlive) {
+                    MediaEventLog.record("SERVICE", "debounced stop skipped (alive again)")
+                    return@Runnable
                 }
+                if (serviceStartRequested || isServiceRunningProvider()) {
+                    serviceStartRequested = false
+                    dispatchServiceAction(
+                        action = BrowserMediaService.ACTION_SELF_STOP,
+                        reason = "debounced_self_stop",
+                    )
+                }
+            }
+            pendingStopRunnable = stopTask
+            MediaEventLog.record("SERVICE", "schedule stop in ${serviceStopDebounceMs}ms")
+            if (handler != null) {
+                handler.postDelayed(stopTask, serviceStopDebounceMs)
             } else {
-                ctx.stopService(intent)
+                stopTask.run()
+            }
+        }
+    }
+
+    private fun dispatchServiceAction(action: String, reason: String) {
+        val customDispatcher = serviceActionDispatcher
+        if (customDispatcher != null) {
+            MediaEventLog.record("SERVICE", "dispatch $action ($reason)")
+            customDispatcher(action, Build.VERSION.SDK_INT >= Build.VERSION_CODES.O)
+            return
+        }
+        val ctx = appContext ?: return
+        try {
+            val intent = Intent(ctx, BrowserMediaService::class.java).apply {
+                this.action = action
+            }
+            MediaEventLog.record("SERVICE", "start $action ($reason)")
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                ctx.startForegroundService(intent)
+            } else {
+                ctx.startService(intent)
             }
         } catch (err: Throwable) {
-            logWarning("Failed to sync BrowserMediaService", err)
+            val msg = "${err.javaClass.simpleName}: ${err.message.orEmpty().take(120)}"
+            MediaEventLog.record("SERVICE", "start FAIL $action: $msg")
+            logWarning("Failed to dispatch BrowserMediaService action=$action", err)
+            if (action == BrowserMediaService.ACTION_SYNC) {
+                serviceStartRequested = false
+                lastServiceSyncSignature = null
+            }
         }
     }
 
@@ -878,6 +1056,7 @@ class BrowserMediaController(
     companion object {
         private const val TAG = "BrowserMediaController"
         private const val PLAY_RESULT_POLL_DELAY_MS = 450L
+        internal const val SERVICE_STOP_DEBOUNCE_MS = 2_000L
         val SPEED_OPTIONS = listOf(0.5f, 0.75f, 1.0f, 1.25f, 1.5f, 1.75f, 2.0f)
 
         @Volatile

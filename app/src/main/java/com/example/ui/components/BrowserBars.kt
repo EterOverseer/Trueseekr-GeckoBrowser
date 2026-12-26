@@ -754,6 +754,7 @@ fun BrowserBottomBar(
     displayModes: Map<String, com.example.browser.NavItemDisplayMode> = emptyMap(),
     mediaState: com.example.media.BrowserMediaUiState? = null,
     isMediaCircleHidden: Boolean = false,
+    hideMediaButtonGlyph: Boolean = false,
     onRestoreMediaCircle: () -> Unit = {},
     isHome: Boolean,
     isLoading: Boolean,
@@ -1205,39 +1206,48 @@ fun BrowserBottomBar(
 
                                             com.example.browser.BrowserActionId.MEDIA_PLAYER -> {
                                                 val mState = mediaState ?: com.example.media.BrowserMediaUiState()
-                                                Box(contentAlignment = Alignment.Center) {
-                                                    val mode = sanitizedConfig.displayModeFor(buttonId)
-                                                    if (mode == com.example.browser.NavItemDisplayMode.ICON_ONLY || mState.isActive || isMediaCircleHidden) {
-                                                        Icon(
-                                                            imageVector = spec.icon,
-                                                            contentDescription = null,
-                                                            tint = if (mState.isActive) {
-                                                                if (isSelected) colorScheme.onPrimary else colorScheme.primary
-                                                            } else {
-                                                                contentTint
-                                                            },
-                                                            modifier = Modifier.size(22.dp),
-                                                        )
-                                                    } else {
-                                                        MiniMediaWidget(
-                                                            state = mState,
-                                                            showBar = mode == com.example.browser.NavItemDisplayMode.PROCESS_BAR ||
-                                                                mode == com.example.browser.NavItemDisplayMode.COMBINED_WIDGET,
-                                                        )
-                                                    }
-                                                    // Small primary indicator dot when floating media circle is hidden
-                                                    if (isMediaCircleHidden && mState.isActive) {
-                                                        Box(
-                                                            modifier = Modifier
-                                                                .align(Alignment.TopEnd)
-                                                                .offset(x = 3.dp, y = (-3).dp)
-                                                                .size(7.dp)
-                                                                .background(
-                                                                    color = if (isSelected) colorScheme.onPrimary else colorScheme.primary,
-                                                                    shape = CircleShape,
-                                                                )
-                                                                .testTag("media_hidden_dot"),
-                                                        )
+                                                Box(
+                                                    contentAlignment = Alignment.Center,
+                                                    modifier = Modifier
+                                                        .size(22.dp)
+                                                        .testTag("media_button_glyph_slot"),
+                                                ) {
+                                                    if (!hideMediaButtonGlyph) {
+                                                        val mode = sanitizedConfig.displayModeFor(buttonId)
+                                                        if (mode == com.example.browser.NavItemDisplayMode.ICON_ONLY || mState.isActive || isMediaCircleHidden) {
+                                                            Icon(
+                                                                imageVector = spec.icon,
+                                                                contentDescription = null,
+                                                                tint = if (mState.isActive) {
+                                                                    if (isSelected) colorScheme.onPrimary else colorScheme.primary
+                                                                } else {
+                                                                    contentTint
+                                                                },
+                                                                modifier = Modifier
+                                                                    .size(22.dp)
+                                                                    .testTag("media_button_glyph_icon"),
+                                                            )
+                                                        } else {
+                                                            MiniMediaWidget(
+                                                                state = mState,
+                                                                showBar = mode == com.example.browser.NavItemDisplayMode.PROCESS_BAR ||
+                                                                    mode == com.example.browser.NavItemDisplayMode.COMBINED_WIDGET,
+                                                            )
+                                                        }
+                                                        // Small primary indicator dot when floating media circle is hidden
+                                                        if (isMediaCircleHidden && mState.isActive) {
+                                                            Box(
+                                                                modifier = Modifier
+                                                                    .align(Alignment.TopEnd)
+                                                                    .offset(x = 3.dp, y = (-3).dp)
+                                                                    .size(7.dp)
+                                                                    .background(
+                                                                        color = if (isSelected) colorScheme.onPrimary else colorScheme.primary,
+                                                                        shape = CircleShape,
+                                                                    )
+                                                                    .testTag("media_hidden_dot"),
+                                                            )
+                                                        }
                                                     }
                                                 }
                                             }

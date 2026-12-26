@@ -112,11 +112,14 @@ data class TabMediaDragState(
 
 /** One-shot flying card animation state for drop-into-circle or return-to-strip. */
 sealed interface MediaCardFlightState {
+    val flightId: Long
+
     data class DropIntoTarget(
         val tab: TabEntity,
         val snapshot: Bitmap?,
         val startCenter: Offset,
         val targetCenter: Offset,
+        override val flightId: Long = System.nanoTime(),
     ) : MediaCardFlightState
 
     data class ReturnToStrip(
@@ -124,6 +127,7 @@ sealed interface MediaCardFlightState {
         val title: String,
         val startRect: Rect,
         val targetCenter: Offset,
+        override val flightId: Long = System.nanoTime(),
     ) : MediaCardFlightState
 }
 
@@ -228,24 +232,41 @@ fun MediaTabDragOverlay(
         remember { mutableStateOf(1f) }
     }
 
-    // Flight animation progress (0f -> 1f)
-    val flightProgress = remember(flightState) { Animatable(0f) }
-    LaunchedEffect(flightState, reducedMotion) {
-        val activeFlight = flightState ?: return@LaunchedEffect
+    // Flight animation progress (0f -> 1f), keyed on flightId so snapshot updates never restart/cancel it
+    val activeFlightId = flightState?.flightId
+    val latestFlight by androidx.compose.runtime.rememberUpdatedState(flightState)
+    val latestOnFlightFinished by androidx.compose.runtime.rememberUpdatedState(onFlightFinished)
+    val flightProgress = remember(activeFlightId) { Animatable(0f) }
+    LaunchedEffect(activeFlightId, reducedMotion) {
+        val activeFlight = latestFlight ?: return@LaunchedEffect
+        com.example.media.MediaEventLog.record(
+            "FLIGHT",
+            "start id=$activeFlightId type=${activeFlight.javaClass.simpleName} reduced=$reducedMotion",
+        )
         if (reducedMotion) {
             flightProgress.snapTo(1f)
-            onFlightFinished(activeFlight)
+            latestOnFlightFinished(latestFlight ?: activeFlight)
         } else {
             val duration = when (activeFlight) {
                 is MediaCardFlightState.DropIntoTarget -> MEDIA_DROP_ANIMATION_MS
                 is MediaCardFlightState.ReturnToStrip -> MEDIA_RETURN_ANIMATION_MS
             }
             flightProgress.snapTo(0f)
-            flightProgress.animateTo(
-                targetValue = 1f,
-                animationSpec = tween(durationMillis = duration, easing = MediaDropOvershootEasing),
-            )
-            onFlightFinished(activeFlight)
+            try {
+                flightProgress.animateTo(
+                    targetValue = 1f,
+                    animationSpec = tween(durationMillis = duration, easing = MediaDropOvershootEasing),
+                )
+            } catch (cancel: kotlinx.coroutines.CancellationException) {
+                throw cancel
+            } catch (err: Throwable) {
+                com.example.media.MediaEventLog.record(
+                    "FLIGHT",
+                    "error id=$activeFlightId err=${err.javaClass.simpleName}",
+                )
+            }
+            com.example.media.MediaEventLog.record("FLIGHT", "finish id=$activeFlightId")
+            latestOnFlightFinished(latestFlight ?: activeFlight)
         }
     }
 

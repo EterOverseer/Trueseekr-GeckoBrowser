@@ -543,6 +543,7 @@ fun TrueSeekrBrowserScreen(viewModel: BrowserViewModel) {
     val hasMediaButtonOnBar = BrowserActionId.MEDIA_PLAYER.id in customLayout.bottomBarIds
     val mediaTabSnapshot by viewModel.mediaTabSnapshot.collectAsStateWithLifecycle()
     val isMediaBrowseMode by viewModel.isMediaBrowseMode.collectAsStateWithLifecycle()
+    val browseMediaSession by viewModel.browseMediaSession.collectAsStateWithLifecycle()
     val browseMediaUiState by viewModel.browseMediaUiState.collectAsStateWithLifecycle()
     val activeMediaTab = state.mediaTab
     val isBrowsingMediaTab = isMediaBrowseMode && activeMediaTab != null
@@ -582,6 +583,23 @@ fun TrueSeekrBrowserScreen(viewModel: BrowserViewModel) {
             pendingExpandDeckForTabId = null
         }
         floatingMedia = next
+    }
+    val isFloatingDiscOrCapsuleVisible = canShowMediaOverlay && (
+        floatingMedia.displayState == com.example.ui.components.FloatingMediaState.CIRCLE ||
+            floatingMedia.displayState == com.example.ui.components.FloatingMediaState.CAPSULE
+        )
+    LaunchedEffect(activeMediaTab?.id) {
+        // Clear any leftover drop flight if its target tab is already hosted in the player.
+        val flight = mediaCardFlightState
+        if (flight is MediaCardFlightState.DropIntoTarget && activeMediaTab?.id == flight.tab.id) {
+            mediaCardFlightState = null
+        }
+    }
+    LaunchedEffect(state.activeSheet) {
+        // Never leave a stale drag ghost floating across sheet changes.
+        if (state.activeSheet != BrowserSheet.NONE) {
+            tabMediaDragState = null
+        }
     }
     LaunchedEffect(floatingMedia.displayState, floatingMedia.lastSessionKey, canShowMediaOverlay, activeMediaTab) {
         // When a dedicated media tab is restored/active in CIRCLE, keep it calm as a circle
@@ -699,6 +717,7 @@ fun TrueSeekrBrowserScreen(viewModel: BrowserViewModel) {
                 displayModes = customLayout.displayModes,
                 mediaState = mediaState,
                 isMediaCircleHidden = floatingMedia.displayState == com.example.ui.components.FloatingMediaState.HIDDEN,
+                hideMediaButtonGlyph = isFloatingDiscOrCapsuleVisible,
                 onRestoreMediaCircle = { floatingMedia = floatingMedia.onRestoreFromHidden() },
                 isHome = isHomePage,
                 isLoading = state.activeLiveState.isLoading,
@@ -720,29 +739,44 @@ fun TrueSeekrBrowserScreen(viewModel: BrowserViewModel) {
                                 floatingMedia.displayState == com.example.ui.components.FloatingMediaState.DECK,
                             onCollapseToCapsule = { floatingMedia = floatingMedia.onCollapse() },
                             onStopMedia = {
+                                com.example.media.MediaEventLog.record(
+                                    "TAP",
+                                    "deck_close activeMediaTab=${activeMediaTab?.id}",
+                                )
+                                mediaCardFlightState = null
+                                tabMediaDragState = null
                                 if (activeMediaTab != null) {
                                     viewModel.returnMediaTabToStrip(pausePlayback = true, selectTab = false)
                                 } else {
-                                    viewModel.mediaController.stop()
+                                    viewModel.mediaController.stop(caller = "deck_close")
                                 }
                             },
                             onOpenFullSheet = {
                                 viewModel.probeActiveTabMedia()
                                 viewModel.mediaController.openExpandedSheet()
                             },
-                            onTogglePlayPause = { viewModel.mediaController.togglePlayPause() },
+                            onTogglePlayPause = {
+                                com.example.media.MediaEventLog.record("TAP", "deck_play_pause")
+                                viewModel.mediaController.togglePlayPause(caller = "deck")
+                            },
                             onSkipPrevious = { viewModel.mediaController.skipPrevious() },
                             onSkipNext = { viewModel.mediaController.skipNext() },
                             onSeekTo = { pos -> viewModel.mediaController.seekTo(pos) },
                             hasMediaTab = activeMediaTab != null,
                             mediaTabHost = UrlUtils.displayHostOrUrl(activeMediaTab?.url),
-                            onBrowseMediaTab = if (activeMediaTab != null) {
-                                { viewModel.setMediaBrowseMode(true) }
-                            } else {
-                                null
+                            onBrowseMediaTab = {
+                                com.example.media.MediaEventLog.record(
+                                    "TAP",
+                                    "deck_browse activeMediaTab=${activeMediaTab?.id}",
+                                )
+                                viewModel.setMediaBrowseMode(true)
                             },
                             onReturnMediaTab = if (activeMediaTab != null) {
                                 {
+                                    com.example.media.MediaEventLog.record(
+                                        "TAP",
+                                        "deck_return activeMediaTab=${activeMediaTab.id}",
+                                    )
                                     if (!reducedMotion &&
                                         mediaVideoBounds != Rect.Zero &&
                                         stripBounds != Rect.Zero
@@ -983,9 +1017,9 @@ fun TrueSeekrBrowserScreen(viewModel: BrowserViewModel) {
             }
         }
 
-        // Full-height YouTube browse overlay (separate temporary GeckoSession) between status bar and navbar
+        // Full-height YouTube browse overlay (separate temporary GeckoSession created in ViewModel)
         if (isBrowsingMediaTab && activeMediaTab != null) {
-            val browseSession = viewModel.getOrCreateBrowseMediaSession()
+            val browseSession = browseMediaSession
             val bottomZoneReserveDp = barDesign.bottomBars.sumOf { block ->
                 when (block) {
                     BrowserBarBlock.BUTTON_BAR -> barDesign.heightFor(block) + if (floatBottomBarAsOverlay) 12 else 0
@@ -1000,9 +1034,15 @@ fun TrueSeekrBrowserScreen(viewModel: BrowserViewModel) {
                     isPlaying = mediaState.isPlaying,
                     supportsPrevious = mediaState.supportsPrevious,
                     supportsNext = mediaState.supportsNext,
-                    onBackToMedia = { viewModel.setMediaBrowseMode(false) },
+                    onBackToMedia = {
+                        com.example.media.MediaEventLog.record("TAP", "browse_back_to_media")
+                        viewModel.setMediaBrowseMode(false)
+                    },
                     onRetry = { viewModel.retryBrowseMediaPage() },
-                    onTogglePlayPause = { viewModel.mediaController.togglePlayPause() },
+                    onTogglePlayPause = {
+                        com.example.media.MediaEventLog.record("TAP", "browse_play_pause")
+                        viewModel.mediaController.togglePlayPause(caller = "browse_bar")
+                    },
                     onSkipPrevious = { viewModel.mediaController.skipPrevious() },
                     onSkipNext = { viewModel.mediaController.skipNext() },
                     modifier = Modifier
@@ -1052,14 +1092,20 @@ fun TrueSeekrBrowserScreen(viewModel: BrowserViewModel) {
                         onHideCircle = { floatingMedia = floatingMedia.onHideFromCircle() },
                         onExpandToDeck = { floatingMedia = floatingMedia.onExpandToDeck() },
                         onCollapseToCircle = { floatingMedia = floatingMedia.onCollapse() },
-                        onTogglePlayPause = { viewModel.mediaController.togglePlayPause() },
+                        onTogglePlayPause = {
+                            com.example.media.MediaEventLog.record("TAP", "capsule_play_pause")
+                            viewModel.mediaController.togglePlayPause(caller = "capsule")
+                        },
                         onSkipPrevious = { viewModel.mediaController.skipPrevious() },
                         onSkipNext = { viewModel.mediaController.skipNext() },
                         onStopMedia = {
+                            com.example.media.MediaEventLog.record("TAP", "capsule_stop activeMediaTab=${activeMediaTab?.id}")
+                            mediaCardFlightState = null
+                            tabMediaDragState = null
                             if (activeMediaTab != null) {
                                 viewModel.returnMediaTabToStrip(pausePlayback = true, selectTab = false)
                             } else {
-                                viewModel.mediaController.stop()
+                                viewModel.mediaController.stop(caller = "capsule")
                             }
                         },
                         thumbnailBitmap = if (activeMediaTab != null) {
@@ -1080,12 +1126,15 @@ fun TrueSeekrBrowserScreen(viewModel: BrowserViewModel) {
             shakeTriggerKey = dropShakeKey,
             onFlightFinished = { finished ->
                 mediaCardFlightState = null
+                tabMediaDragState = null
                 when (finished) {
                     is MediaCardFlightState.DropIntoTarget -> {
+                        com.example.media.MediaEventLog.record("FLIGHT", "drop_finished tab=${finished.tab.id}")
                         pendingExpandDeckForTabId = finished.tab.id
                         viewModel.moveTabToMediaPlayer(finished.tab.id, finished.snapshot)
                     }
                     is MediaCardFlightState.ReturnToStrip -> {
+                        com.example.media.MediaEventLog.record("FLIGHT", "return_finished")
                         viewModel.returnMediaTabToStrip(pausePlayback = false, selectTab = false)
                     }
                 }

@@ -1110,6 +1110,7 @@
     <string name="media_browse_error_title">ไม่สามารถโหลด YouTube ได้</string>
     <string name="media_browse_retry">ลองใหม่</string>
     <string name="media_browse_switch_failed">ไม่สามารถเปิดวิดีโอที่เลือกได้ กำลังเล่นรายการเดิมต่อ</string>
+    <string name="media_browse_open_failed">ไม่สามารถเปิดหน้าเรียกดู YouTube ได้</string>
 
     <!-- Crash Recorder -->
     <string name="crash_dialog_title">แอปปิดตัวครั้งก่อน</string>
@@ -1119,4 +1120,10 @@
     <string name="settings_last_crash_log">บันทึกการปิดตัวล่าสุด</string>
     <string name="settings_last_crash_log_desc">ดูรายละเอียดข้อผิดพลาดล่าสุดเพื่อช่วยตรวจสอบปัญหา</string>
     <string name="settings_last_crash_log_empty">ไม่มีบันทึกการปิดตัวล่าสุด</string>
+
+    <!-- Media Event Log -->
+    <string name="settings_media_event_log">บันทึกเหตุการณ์ Media</string>
+    <string name="settings_media_event_log_desc">ดูเหตุการณ์ Media ล่าสุด 200 รายการ (ไม่เก็บ URL ชื่อหน้า หรือคุกกี้)</string>
+    <string name="media_event_log_empty">ยังไม่มีบันทึกเหตุการณ์ Media</string>
+    <string name="media_event_log_copied">คัดลอกบันทึกเหตุการณ์ Media แล้ว</string>
 </resources>

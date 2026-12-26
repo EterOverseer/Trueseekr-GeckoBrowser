@@ -54,6 +54,7 @@ object CrashRecorder {
         deviceManufacturer: String = Build.MANUFACTURER ?: "unknown",
         deviceModel: String = Build.MODEL ?: "unknown",
         timestampMs: Long = System.currentTimeMillis(),
+        mediaEventLog: String = com.example.media.MediaEventLog.dump(),
     ): String {
         val dateText = SimpleDateFormat("yyyy-MM-dd HH:mm:ss Z", Locale.US)
             .format(Date(timestampMs))
@@ -73,6 +74,12 @@ object CrashRecorder {
             appendLine("Thread: $threadName")
             appendLine()
             append(trace.trimEnd())
+            if (mediaEventLog.isNotBlank()) {
+                appendLine()
+                appendLine()
+                appendLine("--- Media Event Log ---")
+                append(mediaEventLog.trimEnd())
+            }
         }
     }
 

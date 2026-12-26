@@ -36,17 +36,21 @@ import com.example.ui.design.TsRadius
 fun CrashReportDialog(
     traceText: String?,
     onDismiss: () -> Unit,
+    titleText: String = stringResource(R.string.crash_dialog_title),
+    emptyText: String = stringResource(R.string.settings_last_crash_log_empty),
+    copiedMessage: String = stringResource(R.string.crash_dialog_copied),
+    clipLabel: String = "TrueSeekr Crash Log",
+    dialogTagPrefix: String = "crash_dialog",
 ) {
     val context = LocalContext.current
     val hasTrace = !traceText.isNullOrBlank()
-    val copiedMsg = stringResource(R.string.crash_dialog_copied)
 
     AlertDialog(
         onDismissRequest = onDismiss,
         title = {
             Text(
-                text = stringResource(R.string.crash_dialog_title),
-                modifier = Modifier.testTag("crash_dialog_title"),
+                text = titleText,
+                modifier = Modifier.testTag("${dialogTagPrefix}_title"),
             )
         },
         text = {
@@ -74,7 +78,7 @@ fun CrashReportDialog(
                                     lineHeight = 16.sp,
                                 ),
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.testTag("crash_dialog_trace_text"),
+                                modifier = Modifier.testTag("${dialogTagPrefix}_trace_text"),
                             )
                         }
                     }
@@ -82,17 +86,17 @@ fun CrashReportDialog(
             } else {
                 Spacer(modifier = Modifier.height(4.dp))
                 Text(
-                    text = stringResource(R.string.settings_last_crash_log_empty),
+                    text = emptyText,
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.testTag("crash_dialog_empty_text"),
+                    modifier = Modifier.testTag("${dialogTagPrefix}_empty_text"),
                 )
             }
         },
         confirmButton = {
             Button(
                 onClick = onDismiss,
-                modifier = Modifier.testTag("crash_dialog_close_button"),
+                modifier = Modifier.testTag("${dialogTagPrefix}_close_button"),
             ) {
                 Text(stringResource(R.string.crash_dialog_close))
             }
@@ -102,10 +106,10 @@ fun CrashReportDialog(
                 TextButton(
                     onClick = {
                         val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-                        clipboard?.setPrimaryClip(ClipData.newPlainText("TrueSeekr Crash Log", traceText))
-                        Toast.makeText(context, copiedMsg, Toast.LENGTH_SHORT).show()
+                        clipboard?.setPrimaryClip(ClipData.newPlainText(clipLabel, traceText))
+                        Toast.makeText(context, copiedMessage, Toast.LENGTH_SHORT).show()
                     },
-                    modifier = Modifier.testTag("crash_dialog_copy_button"),
+                    modifier = Modifier.testTag("${dialogTagPrefix}_copy_button"),
                 ) {
                     Text(stringResource(R.string.crash_dialog_copy))
                 }
@@ -113,5 +117,21 @@ fun CrashReportDialog(
         } else {
             null
         },
+    )
+}
+
+@Composable
+fun MediaEventLogDialog(
+    logText: String?,
+    onDismiss: () -> Unit,
+) {
+    CrashReportDialog(
+        traceText = logText,
+        onDismiss = onDismiss,
+        titleText = stringResource(R.string.settings_media_event_log),
+        emptyText = stringResource(R.string.media_event_log_empty),
+        copiedMessage = stringResource(R.string.media_event_log_copied),
+        clipLabel = "TrueSeekr Media Event Log",
+        dialogTagPrefix = "media_event_log_dialog",
     )
 }

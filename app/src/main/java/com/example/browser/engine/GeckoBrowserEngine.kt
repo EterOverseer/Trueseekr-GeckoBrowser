@@ -652,6 +652,10 @@ class GeckoBrowserSession(
             geckoView.setSession(geckoSession)
         }
         attachedView = geckoView
+        com.example.media.MediaEventLog.record(
+            "VIEW",
+            "attachToPlayerView tab=$tabId view=${System.identityHashCode(geckoView)}",
+        )
         // Intentionally do not overwrite GeckoRuntimeProvider's active browser tab session.
     }
 
@@ -659,6 +663,10 @@ class GeckoBrowserSession(
         val gv = attachedView
         if (gv != null && gv.session === geckoSession) {
             runCatching { gv.releaseSession() }
+            com.example.media.MediaEventLog.record(
+                "VIEW",
+                "detachFromView tab=$tabId view=${System.identityHashCode(gv)}",
+            )
         }
         attachedView = null
     }
@@ -668,12 +676,20 @@ class GeckoBrowserSession(
         if (attachedView === geckoView) {
             if (geckoView.session === geckoSession) {
                 runCatching { geckoView.releaseSession() }
+                com.example.media.MediaEventLog.record(
+                    "VIEW",
+                    "detachFromView(owned) tab=$tabId view=${System.identityHashCode(geckoView)}",
+                )
             }
             attachedView = null
         } else if (geckoView.session === geckoSession) {
             // Defensive: if the view still holds our session despite attachedView moving,
             // release it only on that stale view without clearing attachedView.
             runCatching { geckoView.releaseSession() }
+            com.example.media.MediaEventLog.record(
+                "VIEW",
+                "detachFromView(stale) tab=$tabId view=${System.identityHashCode(geckoView)}",
+            )
         }
     }
 

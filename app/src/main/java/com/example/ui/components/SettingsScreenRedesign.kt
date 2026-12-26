@@ -53,6 +53,7 @@ import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.FileDownload
 import androidx.compose.material.icons.rounded.FileUpload
 import androidx.compose.material.icons.rounded.FolderOpen
+import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.LibraryBooks
@@ -2307,6 +2308,14 @@ private fun SettingsDataSection(
             onDismiss = { showLastCrashDialog = false },
         )
     }
+    var showMediaEventLogDialog by remember { mutableStateOf(false) }
+    var mediaEventLogText by remember { mutableStateOf<String?>(null) }
+    if (showMediaEventLogDialog) {
+        com.example.crash.MediaEventLogDialog(
+            logText = mediaEventLogText,
+            onDismiss = { showMediaEventLogDialog = false },
+        )
+    }
     SettingsCardContainer(palette) {
         CleanupRowButton(
             palette = palette,
@@ -2320,6 +2329,22 @@ private fun SettingsDataSection(
         )
         Text(
             text = stringResource(R.string.settings_last_crash_log_desc),
+            style = MaterialTheme.typography.bodySmall,
+            color = palette.textSecondary,
+        )
+        HorizontalDivider(color = palette.border)
+        CleanupRowButton(
+            palette = palette,
+            icon = Icons.Rounded.GraphicEq,
+            label = stringResource(R.string.settings_media_event_log),
+            testTag = "settings_media_event_log_button",
+            onClick = {
+                mediaEventLogText = com.example.media.MediaEventLog.dump().ifBlank { null }
+                showMediaEventLogDialog = true
+            },
+        )
+        Text(
+            text = stringResource(R.string.settings_media_event_log_desc),
             style = MaterialTheme.typography.bodySmall,
             color = palette.textSecondary,
         )
