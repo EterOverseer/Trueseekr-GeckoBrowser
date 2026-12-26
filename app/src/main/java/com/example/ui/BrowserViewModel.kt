@@ -1652,31 +1652,50 @@ class BrowserViewModel(application: Application) :
         selectTab: Boolean = false,
     ) {
         viewModelScope.launch {
-            val mediaId = uiState.value.mediaTabId ?: return@launch
-            val currentTabs = repository.getTabsOnce()
-            val currentGroups = repository.getTabGroupsOnce()
-            val currentActiveId = uiState.value.activeTabId
-
-            closeBrowseMediaSession()
-            sessions[mediaId]?.let { session ->
-                session.setCompactVideoMode(false)
-                if (pausePlayback) {
-                    session.pauseMedia()
-                    session.setKeepAwakeForBackgroundMedia(false)
-                }
+            val mediaId = uiState.value.mediaTabId
+            if (mediaId == null) {
+                com.example.media.MediaEventLog.record("MOVE", "return skipped: mediaTabId == null")
+                return@launch
             }
-            mediaController.detachDedicatedMediaTab(mediaId, pausePlayback = pausePlayback)
-
-            val restoredWorkspace = MediaTabManager.resolveReturnFromMediaPlayer(
-                workspace = TabWorkspaceState(currentTabs, currentGroups),
-                currentActiveTabId = currentActiveId,
-                mediaTabId = mediaId,
+            com.example.media.MediaEventLog.record(
+                "MOVE",
+                "return start tab=$mediaId pause=$pausePlayback select=$selectTab",
             )
-            repository.saveTabWorkspace(restoredWorkspace)
-            repository.setMediaTabId(-1L)
-            _mediaTabSnapshot.value = null
-            if (selectTab) {
-                repository.setActiveTabId(mediaId)
+            try {
+                val currentTabs = repository.getTabsOnce()
+                val currentGroups = repository.getTabGroupsOnce()
+                val currentActiveId = uiState.value.activeTabId
+
+                closeBrowseMediaSession()
+                sessions[mediaId]?.let { session ->
+                    session.setCompactVideoMode(false)
+                    if (pausePlayback) {
+                        session.pauseMedia()
+                        session.setKeepAwakeForBackgroundMedia(false)
+                    }
+                }
+                mediaController.detachDedicatedMediaTab(mediaId, pausePlayback = pausePlayback)
+
+                val restoredWorkspace = MediaTabManager.resolveReturnFromMediaPlayer(
+                    workspace = TabWorkspaceState(currentTabs, currentGroups),
+                    currentActiveTabId = currentActiveId,
+                    mediaTabId = mediaId,
+                )
+                repository.saveTabWorkspace(restoredWorkspace)
+                repository.setMediaTabId(-1L)
+                _mediaTabSnapshot.value = null
+                if (selectTab) {
+                    repository.setActiveTabId(mediaId)
+                }
+                com.example.media.MediaEventLog.record(
+                    "MOVE",
+                    "return done tab=$mediaId totalTabs=${restoredWorkspace.tabs.size}",
+                )
+            } catch (err: Throwable) {
+                com.example.media.MediaEventLog.record(
+                    "MOVE",
+                    "return FAIL tab=$mediaId err=${err.javaClass.simpleName}: ${err.message.orEmpty().take(80)}",
+                )
             }
         }
     }

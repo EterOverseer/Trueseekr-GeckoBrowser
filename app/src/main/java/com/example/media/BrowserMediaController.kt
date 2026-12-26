@@ -131,18 +131,17 @@ class BrowserMediaController(
     internal val focusChangeListener = AudioManager.OnAudioFocusChangeListener { focusChange ->
         val activeTabId = _state.value.sourceTabId
         val isDedicated = activeTabId != null && _state.value.dedicatedMediaTabId == activeTabId
-        MediaEventLog.record(
-            "AUDIO_FOCUS",
-            "change=$focusChange tab=$activeTabId playing=${_state.value.isPlaying} ded=$isDedicated",
-        )
+        val wasPlaying = _state.value.isPlaying
         if (isHandlingFocusChange) return@OnAudioFocusChangeListener
         isHandlingFocusChange = true
+        var forwardedToGecko = false
         try {
             when (focusChange) {
                 AudioManager.AUDIOFOCUS_LOSS -> {
                     hasAudioFocus = false
                     resumeOnAudioFocusGain = false
                     if (activeTabId != null && !isDedicated) {
+                        forwardedToGecko = true
                         runOnMain {
                             runCatching {
                                 sessionProvider?.invoke(activeTabId)?.notifyAudioFocusChange(focusChange)
@@ -160,6 +159,7 @@ class BrowserMediaController(
                     if (current.isPlaying && !preserveBackgroundHandoff) {
                         resumeOnAudioFocusGain = !manuallyPaused
                         if (activeTabId != null && !isDedicated) {
+                            forwardedToGecko = true
                             runOnMain {
                                 runCatching {
                                     sessionProvider?.invoke(activeTabId)?.notifyAudioFocusChange(focusChange)
@@ -175,6 +175,7 @@ class BrowserMediaController(
                 AudioManager.AUDIOFOCUS_GAIN -> {
                     hasAudioFocus = true
                     if (activeTabId != null && !isDedicated && !_state.value.isPlaying) {
+                        forwardedToGecko = true
                         runOnMain {
                             runCatching {
                                 sessionProvider?.invoke(activeTabId)?.notifyAudioFocusChange(focusChange)
@@ -193,6 +194,10 @@ class BrowserMediaController(
             }
         } finally {
             isHandlingFocusChange = false
+            MediaEventLog.record(
+                "AUDIO_FOCUS",
+                "origin=app change=$focusChange fwdGecko=$forwardedToGecko tab=$activeTabId ded=$isDedicated wasPlaying=$wasPlaying nowPlaying=${_state.value.isPlaying} manualPause=$manuallyPaused",
+            )
         }
     }
 
@@ -515,13 +520,21 @@ class BrowserMediaController(
         if (_state.value.sourceTabId == tabId) {
             val prevPos = _state.value.positionMs
             val prevDur = _state.value.durationMs
+            val safePos = positionMs.coerceAtLeast(0L)
+            val nextDur = if (durationMs > 0L) durationMs else prevDur
             _state.update {
                 it.copy(
-                    positionMs = positionMs.coerceAtLeast(0L),
-                    durationMs = if (durationMs > 0L) durationMs else it.durationMs,
+                    positionMs = safePos,
+                    durationMs = nextDur,
                 )
             }
-            if (abs(prevPos - positionMs) >= 2_000L || prevDur != durationMs) {
+            if (prevDur != nextDur || abs(prevPos - safePos) >= 10_000L) {
+                MediaEventLog.record(
+                    "NATIVE",
+                    "onPosition tab=$tabId pos=${safePos / 1000}s dur=${nextDur / 1000}s",
+                )
+            }
+            if (abs(prevPos - safePos) >= 2_000L || prevDur != durationMs) {
                 syncService()
             }
         }
@@ -535,11 +548,20 @@ class BrowserMediaController(
     ) {
         val current = _state.value
         if (current.sourceTabId != null && current.sourceTabId != tabId) return
+        val changed = current.supportsNext != supportsNext ||
+            current.supportsPrevious != supportsPrev ||
+            current.supportsSeek != supportsSeek
         _state.update {
             it.copy(
                 supportsNext = supportsNext,
                 supportsPrevious = supportsPrev,
                 supportsSeek = supportsSeek,
+            )
+        }
+        if (changed) {
+            MediaEventLog.record(
+                "NATIVE",
+                "onFeatures tab=$tabId next=$supportsNext prev=$supportsPrev seek=$supportsSeek",
             )
         }
         syncService()

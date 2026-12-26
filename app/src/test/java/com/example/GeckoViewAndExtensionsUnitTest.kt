@@ -86,6 +86,8 @@ class GeckoViewAndExtensionsUnitTest {
         val focusEvents = mutableListOf<Int>()
         var pauseCalls = 0
         var playCalls = 0
+        var autoEmitNativePlay = false
+        val controller = BrowserMediaController(context = null)
         val fakeSession = object : BrowserEngineSession {
             override val tabId = 1L
             override val currentUrl = "https://example.com/music"
@@ -108,8 +110,16 @@ class GeckoViewAndExtensionsUnitTest {
             override fun restoreSessionStateBytes(bytes: ByteArray?): Boolean = false
             override fun evaluateScript(script: String, callback: ((String?) -> Unit)?) {}
             override fun injectCss(css: String) {}
-            override fun playMedia() { playCalls++ }
-            override fun pauseMedia() { pauseCalls++ }
+            override fun playMedia() {
+                playCalls++
+                if (autoEmitNativePlay) {
+                    controller.onNativeMediaPlay(tabId)
+                }
+            }
+            override fun pauseMedia() {
+                pauseCalls++
+                controller.onNativeMediaPause(tabId)
+            }
             override fun stopMedia() {}
             override fun seekMediaTo(positionMs: Long) {}
             override fun nextTrackMedia() {}
@@ -119,22 +129,30 @@ class GeckoViewAndExtensionsUnitTest {
             override fun exitFullscreen() {}
             override fun close() {}
         }
-        val controller = BrowserMediaController(context = null)
         controller.attachSessionProvider { id -> if (id == 1L) fakeSession else null }
         controller.onNativeMediaPlay(1L)
         assertTrue(controller.state.value.isPlaying)
 
         // User manually pauses -> subsequent AUDIOFOCUS_GAIN must NOT auto-resume
-        controller.pause()
+        controller.pause(caller = "test_manual_pause")
         assertFalse(controller.state.value.isPlaying)
         controller.focusChangeListener.onAudioFocusChange(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT)
         controller.focusChangeListener.onAudioFocusChange(AudioManager.AUDIOFOCUS_GAIN)
         assertFalse(controller.state.value.isPlaying)
         assertEquals(0, playCalls)
 
-        // Resume playing -> transient loss pauses & forwards focus, gain resumes
-        controller.play()
+        // play() sends the command to GeckoView without optimistically setting PLAYING
+        autoEmitNativePlay = false
+        controller.play(caller = "test_resume")
+        assertEquals(1, playCalls)
+        assertFalse(controller.state.value.isPlaying)
+
+        // Once GeckoView emits its native play callback, state becomes PLAYING
+        autoEmitNativePlay = true
+        controller.onNativeMediaPlay(1L)
         assertTrue(controller.state.value.isPlaying)
+
+        // Transient loss pauses & forwards focus; focus gain forwards focus & resumes via native callback
         controller.focusChangeListener.onAudioFocusChange(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT)
         assertFalse(controller.state.value.isPlaying)
         assertTrue(focusEvents.contains(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT))

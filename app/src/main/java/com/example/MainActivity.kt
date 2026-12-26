@@ -846,6 +846,10 @@ fun TrueSeekrBrowserScreen(viewModel: BrowserViewModel) {
                         onRestoreClosedTab = { viewModel.restoreMostRecentlyClosedTab() },
                         canDragToMediaPlayer = hasMediaButtonOnBar,
                         onMediaDragStart = { tab, pointer ->
+                            com.example.media.MediaEventLog.record(
+                                "DRAG",
+                                "start tab=${tab.id} isYt=${UrlUtils.isYouTubeUrl(tab.url)}",
+                            )
                             tabMediaDragState = TabMediaDragState(
                                 tab = tab,
                                 pointerInWindow = pointer,
@@ -873,8 +877,13 @@ fun TrueSeekrBrowserScreen(viewModel: BrowserViewModel) {
                                 targetBounds = mediaButtonBounds,
                                 magnetRadiusPx = magnetPx,
                             )
+                            val isYt = UrlUtils.isYouTubeUrl(tab.url)
+                            com.example.media.MediaEventLog.record(
+                                "DRAG",
+                                "end tab=${tab.id} hit=$hitTarget isYt=$isYt reduced=$reducedMotion",
+                            )
                             if (hitTarget) {
-                                if (UrlUtils.isYouTubeUrl(tab.url)) {
+                                if (isYt) {
                                     if (reducedMotion) {
                                         pendingExpandDeckForTabId = tab.id
                                         viewModel.moveTabToMediaPlayer(tab.id, currentDrag?.snapshot)
@@ -891,11 +900,18 @@ fun TrueSeekrBrowserScreen(viewModel: BrowserViewModel) {
                                         )
                                     }
                                 } else {
+                                    mediaCardFlightState = null
                                     dropShakeKey++
                                 }
+                            } else {
+                                mediaCardFlightState = null
                             }
                         },
-                        onMediaDragCancel = { tabMediaDragState = null },
+                        onMediaDragCancel = {
+                            com.example.media.MediaEventLog.record("DRAG", "cancel")
+                            tabMediaDragState = null
+                            mediaCardFlightState = null
+                        },
                         onPlayInMediaPlayer = startMoveTabToMediaPlayer,
                         onStripBoundsChanged = { bounds -> stripBounds = bounds },
                     )

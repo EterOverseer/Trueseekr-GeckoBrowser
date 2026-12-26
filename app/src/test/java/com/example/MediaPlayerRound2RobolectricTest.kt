@@ -187,16 +187,36 @@ class MediaPlayerRound2RobolectricTest {
         val webB = TabEntity(id = 2L, url = "https://example.com/b", title = "Web B", position = 1)
         val ytC = TabEntity(id = 3L, url = "https://www.youtube.com/watch?v=c", title = "YT C", position = 2)
 
-        fun assertHidden(workspace: TabWorkspaceState, mediaId: Long) {
+        fun assertHiddenAndReturnRestoresOnce(workspace: TabWorkspaceState, mediaId: Long, expectedTotalAfterReturn: Int) {
             val visible = MediaTabManager.visibleWorkspace(workspace, mediaId)
             val strip = TabGroupManager.buildStripEntries(visible, visible.tabs.firstOrNull()?.id ?: -1L)
             val sheet = TabGroupManager.buildSheetEntries(visible, visible.tabs.firstOrNull()?.id ?: -1L)
             assertFalse("visible tabs must hide $mediaId", visible.tabs.any { it.id == mediaId })
             assertFalse("strip must hide $mediaId", strip.toString().contains("id=$mediaId,"))
             assertFalse("sheet must hide $mediaId", sheet.toString().contains("id=$mediaId,"))
+
+            val returned = MediaTabManager.resolveReturnFromMediaPlayer(
+                workspace = workspace,
+                currentActiveTabId = visible.tabs.firstOrNull()?.id ?: -1L,
+                mediaTabId = mediaId,
+            )
+            assertEquals(1, returned.tabs.count { it.id == mediaId })
+            assertEquals(expectedTotalAfterReturn, returned.tabs.size)
         }
 
-        // 1. Active tab inside a group
+        // 1. Active tab (normal, ungrouped)
+        val activeRes = MediaTabManager.resolveMoveToMediaPlayer(
+            workspace = TabWorkspaceState(listOf(webB, ytC), emptyList()),
+            currentActiveTabId = 3L,
+            currentMediaTabId = null,
+            targetTabId = 3L,
+            startPageFactory = { TabEntity(id = 98L, url = UrlUtils.HOME_URL, title = "Home", position = 0) },
+        )
+        assertNotNull(activeRes)
+        assertEquals(2L, activeRes!!.nextActiveTabId)
+        assertHiddenAndReturnRestoresOnce(activeRes.updatedWorkspace, 3L, expectedTotalAfterReturn = 2)
+
+        // 2. Active tab inside a group
         val groupedRes = MediaTabManager.resolveMoveToMediaPlayer(
             workspace = TabWorkspaceState(listOf(ytA, webB), listOf(group)),
             currentActiveTabId = 1L,
@@ -205,10 +225,10 @@ class MediaPlayerRound2RobolectricTest {
             startPageFactory = { TabEntity(id = 99L, url = UrlUtils.HOME_URL, title = "Home", position = 0) },
         )
         assertNotNull(groupedRes)
-        assertHidden(groupedRes!!.updatedWorkspace, 1L)
+        assertHiddenAndReturnRestoresOnce(groupedRes!!.updatedWorkspace, 1L, expectedTotalAfterReturn = 2)
         assertTrue(MediaTabManager.visibleWorkspace(groupedRes.updatedWorkspace, 1L).groups.isEmpty())
 
-        // 2. Background tab
+        // 3. Background tab
         val bgRes = MediaTabManager.resolveMoveToMediaPlayer(
             workspace = TabWorkspaceState(listOf(webB, ytC), emptyList()),
             currentActiveTabId = 2L,
@@ -218,9 +238,9 @@ class MediaPlayerRound2RobolectricTest {
         )
         assertNotNull(bgRes)
         assertEquals(2L, bgRes!!.nextActiveTabId)
-        assertHidden(bgRes.updatedWorkspace, 3L)
+        assertHiddenAndReturnRestoresOnce(bgRes.updatedWorkspace, 3L, expectedTotalAfterReturn = 2)
 
-        // 3. Only tab -> opens start page and hides YT tab
+        // 4. Only tab -> opens start page and hides YT tab
         val onlyRes = MediaTabManager.resolveMoveToMediaPlayer(
             workspace = TabWorkspaceState(listOf(ytC), emptyList()),
             currentActiveTabId = 3L,
@@ -230,8 +250,62 @@ class MediaPlayerRound2RobolectricTest {
         )
         assertNotNull(onlyRes)
         assertEquals(100L, onlyRes!!.nextActiveTabId)
-        assertHidden(onlyRes.updatedWorkspace, 3L)
+        assertHiddenAndReturnRestoresOnce(onlyRes.updatedWorkspace, 3L, expectedTotalAfterReturn = 2)
         assertEquals(1, MediaTabManager.visibleWorkspace(onlyRes.updatedWorkspace, 3L).tabs.size)
+    }
+
+    @Test
+    fun repeatedSmallPositionUpdates_doNotChurnForegroundService() {
+        val dispatched = mutableListOf<String>()
+        val controller = BrowserMediaController(context = null)
+        controller.isServiceRunningProvider = { false }
+        controller.serviceActionDispatcher = { action, _ -> dispatched.add(action) }
+
+        controller.attachDedicatedMediaTab(22L, "Track", "https://m.youtube.com/watch?v=22")
+        controller.onNativeMediaPlay(22L)
+        val countAfterPlay = dispatched.size
+
+        // Small position ticks within the same 5s bucket must not re-dispatch ACTION_SYNC
+        controller.onNativeMediaPosition(22L, 1_000L, 180_000L)
+        controller.onNativeMediaPosition(22L, 2_200L, 180_000L)
+        controller.onNativeMediaPosition(22L, 3_500L, 180_000L)
+        assertEquals(countAfterPlay + 1, dispatched.size) // only the initial duration update
+    }
+
+    @Test
+    fun mediaDeck_magnifierButtonReachesCallback() {
+        var browseTapped = false
+        val activeMedia = BrowserMediaUiState(
+            status = MediaPlaybackStatus.PLAYING,
+            sourceTabId = 5L,
+            dedicatedMediaTabId = 5L,
+            title = "Live Stream",
+        )
+        composeRule.setContent {
+            TrueSeekrBrowserTheme {
+                Box(modifier = Modifier.width(360.dp)) {
+                    com.example.ui.components.FloatingMediaDeckSection(
+                        mediaState = activeMedia,
+                        visible = true,
+                        hasMediaTab = true,
+                        mediaTabHost = "m.youtube.com",
+                        onCollapseToCapsule = {},
+                        onStopMedia = {},
+                        onOpenFullSheet = {},
+                        onTogglePlayPause = {},
+                        onSkipPrevious = {},
+                        onSkipNext = {},
+                        onSeekTo = {},
+                        onBrowseMediaTab = { browseTapped = true },
+                        onReturnMediaTab = {},
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("media_deck_browse").performClick()
+        assertTrue(browseTapped)
     }
 
     @Test

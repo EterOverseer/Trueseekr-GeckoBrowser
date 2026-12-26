@@ -161,9 +161,16 @@ class BrowserMediaService : Service() {
         MediaEventLog.record("SERVICE", "startForeground ok ($reason)")
         true
     } catch (err: Throwable) {
-        val msg = "${err.javaClass.simpleName}: ${err.message.orEmpty().take(120)}"
-        MediaEventLog.record("SERVICE", "startForeground FAIL ($reason): $msg")
-        Log.w(TAG, "Unable to start media foreground service", err)
+        val state = BrowserMediaController.getInstance(this).state.value
+        val stack = err.stackTrace.take(3).joinToString(" <- ") { "${it.className.substringAfterLast('.')}.${it.methodName}:${it.lineNumber}" }
+        val sanitizedMessage = err.message.orEmpty()
+            .replace(Regex("https?://\\S+"), "<url>")
+            .take(80)
+        MediaEventLog.record(
+            "SERVICE",
+            "startForeground FAIL reason=$reason running=$isRunning status=${state.status} tab=${state.sourceTabId} ded=${state.dedicatedMediaTabId} err=${err.javaClass.simpleName}:$sanitizedMessage at=$stack",
+        )
+        Log.w(TAG, "Unable to start media foreground service ($reason)", err)
         false
     }
 
