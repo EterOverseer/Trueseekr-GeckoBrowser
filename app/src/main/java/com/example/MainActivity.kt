@@ -480,13 +480,21 @@ fun TrueSeekrBrowserScreen(viewModel: BrowserViewModel) {
     ) {
         viewModel.goBack()
     }
+    // Declared before BackHandler below so leaving Level 3 lands directly on Level 2 (DECK)
+    var floatingMedia by remember {
+        mutableStateOf(com.example.ui.components.FloatingMediaControllerState())
+    }
+    val returnFromMediaTabToPlayer: () -> Unit = {
+        floatingMedia = floatingMedia.onSwipeDown()
+        viewModel.closeMediaTabView()
+    }
     BackHandler(
         enabled = state.activeSheet == BrowserSheet.NONE &&
             !isEditingAddress &&
             isShowingMediaTabInViewport &&
             (!displayedLiveState.canGoBack || UrlUtils.isHomeUrl(displayedTab?.url)),
     ) {
-        viewModel.closeMediaTabView()
+        returnFromMediaTabToPlayer()
     }
     // At the browser root, Back should background (not destroy) a playing WebView session.
     BackHandler(
@@ -578,16 +586,15 @@ fun TrueSeekrBrowserScreen(viewModel: BrowserViewModel) {
         hasMediaButtonOnBar &&
         !isFullscreenVideo &&
         !isImeOpen &&
-        !isShowingMediaTabInViewport
+        !isShowingMediaTabInViewport &&
+        floatingMedia.displayState != com.example.ui.components.FloatingMediaState.VIEW_TAB
 
-    var floatingMedia by remember {
-        mutableStateOf(com.example.ui.components.FloatingMediaControllerState())
-    }
     val sessionKey = com.example.ui.components.mediaSessionKeyFor(mediaState)
     LaunchedEffect(mediaState.isActive, sessionKey, state.mediaTabId, pendingExpandDeckForTabId) {
         var next = floatingMedia.onMediaChanged(
             isActive = mediaState.isActive,
             sessionKey = sessionKey,
+            hasDedicatedMediaTab = activeMediaTab != null,
         )
         if (mediaState.isActive &&
             state.mediaTabId != null &&
@@ -600,6 +607,16 @@ fun TrueSeekrBrowserScreen(viewModel: BrowserViewModel) {
             pendingExpandDeckForTabId = null
         }
         floatingMedia = next
+    }
+    LaunchedEffect(isShowingMediaTabInViewport) {
+        if (isShowingMediaTabInViewport) {
+            if (floatingMedia.displayState != com.example.ui.components.FloatingMediaState.VIEW_TAB) {
+                floatingMedia = floatingMedia.onOpenMediaTabView()
+            }
+        } else if (floatingMedia.displayState == com.example.ui.components.FloatingMediaState.VIEW_TAB) {
+            // External exit (e.g. tapping a top tab or Home) leaves to Level 1 disc.
+            floatingMedia = floatingMedia.onCloseMediaTabView(toLevel2 = false)
+        }
     }
     val isFloatingDiscOrCapsuleVisible = canShowMediaOverlay && (
         floatingMedia.displayState == com.example.ui.components.FloatingMediaState.CIRCLE ||
@@ -791,7 +808,7 @@ fun TrueSeekrBrowserScreen(viewModel: BrowserViewModel) {
                                     "TAP",
                                     "deck_view_tab activeMediaTab=${activeMediaTab?.id}",
                                 )
-                                floatingMedia = floatingMedia.onCollapse()
+                                floatingMedia = floatingMedia.onOpenMediaTabView()
                                 viewModel.openMediaTabView()
                             },
                             onReturnMediaTab = if (activeMediaTab != null) {
@@ -806,10 +823,11 @@ fun TrueSeekrBrowserScreen(viewModel: BrowserViewModel) {
                                 null
                             },
                             onSelectSoundSourceTab = { sourceTabId ->
-                                floatingMedia = floatingMedia.onCollapse()
                                 if (sourceTabId == activeMediaTab?.id) {
+                                    floatingMedia = floatingMedia.onOpenMediaTabView()
                                     viewModel.openMediaTabView()
                                 } else {
+                                    floatingMedia = floatingMedia.onCollapse()
                                     viewModel.switchTab(sourceTabId)
                                 }
                             },
@@ -1059,6 +1077,7 @@ fun TrueSeekrBrowserScreen(viewModel: BrowserViewModel) {
                 MediaTabPopupFrameOverlay(
                     visible = isShowingMediaTabInViewport && !isFullscreenVideo,
                     host = if (isShowingMediaTabInViewport) activeMediaHost else lastMediaFrameHost,
+                    onSwipeDownToPlayer = returnFromMediaTabToPlayer,
                 )
             }
 
@@ -1067,7 +1086,7 @@ fun TrueSeekrBrowserScreen(viewModel: BrowserViewModel) {
             MediaTabReturnButton(
                 visible = isShowingMediaTabInViewport && !isFullscreenVideo && !isImeOpen,
                 isPlaying = mediaState.isPlaying,
-                onReturnToMediaMode = { viewModel.closeMediaTabView() },
+                onReturnToMediaMode = returnFromMediaTabToPlayer,
             )
 
             // Bottom Zone Bars (strictly below WebView; moves above IME when address bar is bottom)

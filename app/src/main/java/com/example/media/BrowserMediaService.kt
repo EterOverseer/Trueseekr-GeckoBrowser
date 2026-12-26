@@ -26,10 +26,10 @@ import com.example.R
  */
 internal object BrowserMediaSessionActionPolicy {
     fun showPrevious(state: BrowserMediaUiState): Boolean =
-        state.canSkipPrevious || state.supportsPrevious
+        state.canSkipPrevious || state.supportsPrevious || state.dedicatedMediaTabId != null
 
     fun showNext(state: BrowserMediaUiState): Boolean =
-        state.canSkipNext || state.supportsNext
+        state.canSkipNext || state.supportsNext || state.dedicatedMediaTabId != null
 
     fun actionsFor(state: BrowserMediaUiState): Long {
         var actions = PlaybackState.ACTION_PLAY or

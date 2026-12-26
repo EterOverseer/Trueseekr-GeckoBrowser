@@ -110,8 +110,38 @@ class BrowserMediaController(
     private var sessionProvider: ((Long) -> BrowserEngineSession?)? = null
     private var keepAliveListener: ((Long, Boolean) -> Unit)? = null
     private var noPlayableMediaListener: ((Long) -> Unit)? = null
+    private data class TabMediaFeatures(
+        val supportsNext: Boolean = false,
+        val supportsPrev: Boolean = false,
+        val supportsSeek: Boolean = true,
+    )
+
     private val sourcesLock = Any()
     private val trackedSources = LinkedHashMap<Long, SoundSourceItem>()
+    private val tabFeaturesLock = Any()
+    private val tabFeatures = HashMap<Long, TabMediaFeatures>()
+
+    private fun saveTabFeatures(
+        tabId: Long,
+        supportsNext: Boolean,
+        supportsPrev: Boolean,
+        supportsSeek: Boolean,
+    ) {
+        synchronized(tabFeaturesLock) {
+            tabFeatures[tabId] = TabMediaFeatures(
+                supportsNext = supportsNext,
+                supportsPrev = supportsPrev,
+                supportsSeek = supportsSeek,
+            )
+        }
+    }
+
+    private fun savedFeaturesFor(tabId: Long): TabMediaFeatures? =
+        synchronized(tabFeaturesLock) { tabFeatures[tabId] }
+
+    private fun removeTabFeatures(tabId: Long) {
+        synchronized(tabFeaturesLock) { tabFeatures.remove(tabId) }
+    }
     private val mainHandler by lazy(LazyThreadSafetyMode.NONE) {
         runCatching { Handler(Looper.getMainLooper()) }.getOrNull()
     }
@@ -336,8 +366,6 @@ class BrowserMediaController(
                     it.copy(
                         status = MediaPlaybackStatus.PAUSED,
                         positionMs = 0L,
-                        supportsPrevious = false,
-                        supportsNext = false,
                     )
                 }
                 syncKeepAlive()
@@ -592,10 +620,15 @@ class BrowserMediaController(
         if (dedicatedId != tabId && !hasAudioFocus && !isHandlingFocusChange) {
             requestAudioFocus()
         }
+        val savedFeatures = savedFeaturesFor(tabId)
         _state.update {
+            val switchingTab = it.sourceTabId != tabId
             it.copy(
                 sourceTabId = tabId,
                 status = MediaPlaybackStatus.PLAYING,
+                supportsNext = savedFeatures?.supportsNext ?: if (switchingTab) false else it.supportsNext,
+                supportsPrevious = savedFeatures?.supportsPrev ?: if (switchingTab) false else it.supportsPrevious,
+                supportsSeek = savedFeatures?.supportsSeek ?: if (switchingTab) true else it.supportsSeek,
                 errorMessage = "",
             )
         }
@@ -651,6 +684,7 @@ class BrowserMediaController(
     /** Safely stops playback and releases locks/service when the source media tab is closed. */
     fun onTabClosed(tabId: Long) {
         removeSoundSource(tabId)
+        removeTabFeatures(tabId)
         if (_state.value.sourceTabId == tabId || _state.value.dedicatedMediaTabId == tabId) {
             stop(caller = "tab_closed")
         }
@@ -674,8 +708,8 @@ class BrowserMediaController(
                 it.copy(
                     status = if (keepDedicated) MediaPlaybackStatus.PAUSED else MediaPlaybackStatus.IDLE,
                     positionMs = 0L,
-                    supportsPrevious = false,
-                    supportsNext = false,
+                    supportsPrevious = if (keepDedicated) it.supportsPrevious else false,
+                    supportsNext = if (keepDedicated) it.supportsNext else false,
                     artworkBitmap = if (keepDedicated) it.artworkBitmap else null,
                 )
             }
@@ -714,8 +748,26 @@ class BrowserMediaController(
         supportsPrev: Boolean,
         supportsSeek: Boolean,
     ) {
+        val prevSaved = savedFeaturesFor(tabId)
+        saveTabFeatures(
+            tabId = tabId,
+            supportsNext = supportsNext,
+            supportsPrev = supportsPrev,
+            supportsSeek = supportsSeek,
+        )
         val current = _state.value
-        if (current.sourceTabId != null && current.sourceTabId != tabId) return
+        if (current.sourceTabId != null && current.sourceTabId != tabId) {
+            if (prevSaved?.supportsNext != supportsNext ||
+                prevSaved.supportsPrev != supportsPrev ||
+                prevSaved.supportsSeek != supportsSeek
+            ) {
+                MediaEventLog.record(
+                    "NATIVE",
+                    "onFeatures cached tab=$tabId next=$supportsNext prev=$supportsPrev seek=$supportsSeek",
+                )
+            }
+            return
+        }
         val changed = current.supportsNext != supportsNext ||
             current.supportsPrevious != supportsPrev ||
             current.supportsSeek != supportsSeek
@@ -755,14 +807,19 @@ class BrowserMediaController(
         if (dedicatedId != null && tabId != dedicatedId) {
             return
         }
+        val savedFeatures = savedFeaturesFor(tabId)
         _state.update {
+            val switchingTab = it.sourceTabId != tabId
             it.copy(
                 sourceTabId = tabId,
                 title = cleanTitle,
-                artist = artist.ifBlank { if (it.sourceTabId == tabId) it.artist else "" },
-                artworkBitmap = artworkBitmap ?: if (it.sourceTabId == tabId) it.artworkBitmap else null,
+                artist = artist.ifBlank { if (switchingTab) "" else it.artist },
+                artworkBitmap = artworkBitmap ?: if (switchingTab) null else it.artworkBitmap,
                 sourceUrl = pageUrl.ifBlank { it.sourceUrl },
                 sourceHost = host.ifBlank { it.sourceHost },
+                supportsNext = savedFeatures?.supportsNext ?: if (switchingTab) false else it.supportsNext,
+                supportsPrevious = savedFeatures?.supportsPrev ?: if (switchingTab) false else it.supportsPrevious,
+                supportsSeek = savedFeatures?.supportsSeek ?: if (switchingTab) true else it.supportsSeek,
             )
         }
         syncService()
@@ -875,9 +932,20 @@ class BrowserMediaController(
             playQueueItemAt(cur.currentQueueIndex + 1)
             return
         }
-        cur.sourceTabId?.let { tabId ->
-            runOnMain {
-                runCatching { sessionProvider?.invoke(tabId)?.nextTrackMedia() }
+        val tabId = cur.sourceTabId
+        if (tabId == null) {
+            MediaEventLog.record("SKIP", "next no_source")
+            return
+        }
+        runOnMain {
+            val session = sessionProvider?.invoke(tabId)
+            if (session == null) {
+                MediaEventLog.record("SKIP", "next no_session tab=$tabId")
+            } else {
+                runCatching { session.nextTrackMedia() }
+                    .onFailure { err ->
+                        MediaEventLog.record("SKIP", "next error tab=$tabId err=${err.javaClass.simpleName}")
+                    }
             }
         }
     }
@@ -888,9 +956,20 @@ class BrowserMediaController(
             playQueueItemAt(cur.currentQueueIndex - 1)
             return
         }
-        cur.sourceTabId?.let { tabId ->
-            runOnMain {
-                runCatching { sessionProvider?.invoke(tabId)?.previousTrackMedia() }
+        val tabId = cur.sourceTabId
+        if (tabId == null) {
+            MediaEventLog.record("SKIP", "prev no_source")
+            return
+        }
+        runOnMain {
+            val session = sessionProvider?.invoke(tabId)
+            if (session == null) {
+                MediaEventLog.record("SKIP", "prev no_session tab=$tabId")
+            } else {
+                runCatching { session.previousTrackMedia() }
+                    .onFailure { err ->
+                        MediaEventLog.record("SKIP", "prev error tab=$tabId err=${err.javaClass.simpleName}")
+                    }
             }
         }
     }
@@ -1017,7 +1096,9 @@ class BrowserMediaController(
             )
             snapshotSoundSourcesLocked(tabId)
         }
+        val savedFeatures = savedFeaturesFor(tabId)
         _state.update {
+            val sameTab = it.sourceTabId == tabId
             it.copy(
                 sourceTabId = tabId,
                 dedicatedMediaTabId = tabId,
@@ -1026,8 +1107,11 @@ class BrowserMediaController(
                 sourceHost = host,
                 isVideo = true,
                 status = nextStatus,
-                positionMs = if (it.sourceTabId == tabId) it.positionMs else 0L,
-                durationMs = if (it.sourceTabId == tabId) it.durationMs else 0L,
+                positionMs = if (sameTab) it.positionMs else 0L,
+                durationMs = if (sameTab) it.durationMs else 0L,
+                supportsNext = savedFeatures?.supportsNext ?: if (sameTab) it.supportsNext else false,
+                supportsPrevious = savedFeatures?.supportsPrev ?: if (sameTab) it.supportsPrevious else false,
+                supportsSeek = savedFeatures?.supportsSeek ?: if (sameTab) it.supportsSeek else true,
                 errorMessage = "",
                 soundSources = nextSources,
             )
@@ -1333,6 +1417,19 @@ class BrowserMediaController(
          * This is deliberately scoped to YouTube controls; it does not guess controls on arbitrary
          * websites or bypass cross-origin iframe restrictions.
          */
+        /**
+         * Returns true when GeckoView MediaSession.nextTrack()/previousTrack() should be invoked
+         * directly (only when a session is active AND the page explicitly reported that feature).
+         */
+        internal fun shouldUseMediaSessionSkip(
+            hasMediaSession: Boolean,
+            featureSupported: Boolean,
+        ): Boolean = hasMediaSession && featureSupported
+
+        /** Parses the boolean JS result returned by [buildPageTrackNavigationScript]. */
+        internal fun didPageTrackNavigationSucceed(rawResult: String?): Boolean =
+            rawResult?.trim()?.trim('"', '\'') == "true"
+
         fun buildPageTrackNavigationScript(next: Boolean): String {
             val selectors = if (next) {
                 """[".ytp-next-button", "ytmusic-player-bar #next-button"]"""

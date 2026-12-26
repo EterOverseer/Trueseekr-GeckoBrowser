@@ -55,8 +55,10 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalViewConfiguration
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.onLongClick
 import androidx.compose.ui.semantics.role
@@ -70,6 +72,7 @@ import com.example.browser.BrowserActionSpec
 import com.example.browser.ProcessButtonIndicator
 import com.example.ui.design.TsRadius
 import kotlinx.coroutines.launch
+import kotlin.math.abs
 import kotlin.math.hypot
 
 /**
@@ -95,10 +98,14 @@ fun SmartNavigationButton(
     testTag: String,
     onShortPress: () -> Unit,
     onLongPress: () -> Unit,
+    onSwipeUp: (() -> Unit)? = null,
+    swipeUpThresholdDp: Float = 36f,
+    extraCustomActions: List<CustomAccessibilityAction> = emptyList(),
     modifier: Modifier = Modifier,
     content: @Composable () -> Unit,
 ) {
     val viewConfig = LocalViewConfiguration.current
+    val density = androidx.compose.ui.platform.LocalDensity.current
     val haptics = LocalHapticFeedback.current
     val scope = rememberCoroutineScope()
     val interactionSource = remember { MutableInteractionSource() }
@@ -126,7 +133,8 @@ fun SmartNavigationButton(
     )
 
     val ringColor = MaterialTheme.colorScheme.primary
-    val canAnyInteract = shortPressEnabled || (hasLongPress && longPressEnabled)
+    val canAnyInteract = shortPressEnabled || (hasLongPress && longPressEnabled) || onSwipeUp != null
+    val swipeUpThresholdPx = with(density) { swipeUpThresholdDp.dp.toPx() }
 
     Box(
         contentAlignment = Alignment.Center,
@@ -172,6 +180,9 @@ fun SmartNavigationButton(
                         true
                     }
                 }
+                if (extraCustomActions.isNotEmpty()) {
+                    customActions = extraCustomActions
+                }
             }
             .pointerInput(
                 shortPressEnabled,
@@ -181,6 +192,8 @@ fun SmartNavigationButton(
                 showHoldProgressIndicator,
                 onShortPress,
                 onLongPress,
+                onSwipeUp,
+                swipeUpThresholdPx,
             ) {
                 if (!canAnyInteract) return@pointerInput
                 val touchSlop = viewConfig.touchSlop
@@ -213,6 +226,9 @@ fun SmartNavigationButton(
                     var totalDx = 0f
                     var totalDy = 0f
                     var longPressFired = false
+                    var swipingUp = false
+                    var lastDy = 0f
+                    var lastEventTime = System.currentTimeMillis()
 
                     try {
                         withTimeout(longPressTimeoutMs) {
@@ -226,7 +242,26 @@ fun SmartNavigationButton(
                                 val delta = change.positionChange()
                                 totalDx += delta.x
                                 totalDy += delta.y
+                                lastDy = delta.y
+                                lastEventTime = System.currentTimeMillis()
                                 val distance = hypot(totalDx.toDouble(), totalDy.toDouble()).toFloat()
+                                if (onSwipeUp != null &&
+                                    !swipingUp &&
+                                    totalDy < -touchSlop &&
+                                    abs(totalDy) >= abs(totalDx)
+                                ) {
+                                    swipingUp = true
+                                    cancelled = true
+                                    progressJob?.cancel()
+                                    scope.launch { holdProgress.snapTo(0f) }
+                                }
+                                if (swipingUp) {
+                                    change.consume()
+                                    if (!change.pressed) {
+                                        break
+                                    }
+                                    continue
+                                }
                                 val outOfBounds = change.position.x < -8f ||
                                     change.position.y < -8f ||
                                     change.position.x > size.width + 8f ||
@@ -307,7 +342,13 @@ fun SmartNavigationButton(
                         }
                     }
 
-                    if (!cancelled && !longPressFired && shortPressEnabled) {
+                    if (swipingUp && onSwipeUp != null) {
+                        val dtSec = (System.currentTimeMillis() - lastEventTime).coerceAtLeast(1L) / 1000f
+                        val velocityApprox = lastDy / dtSec
+                        if (-totalDy >= swipeUpThresholdPx || velocityApprox < -950f) {
+                            onSwipeUp()
+                        }
+                    } else if (!cancelled && !longPressFired && shortPressEnabled) {
                         onShortPress()
                     }
                 }

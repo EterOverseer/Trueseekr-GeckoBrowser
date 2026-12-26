@@ -29,6 +29,7 @@ import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -43,6 +44,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -90,6 +92,9 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.layout.ContentScale
@@ -110,6 +115,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
@@ -130,25 +136,51 @@ enum class FloatingMediaState {
     CIRCLE,
     CAPSULE,
     DECK,
+    VIEW_TAB,
     HIDDEN,
+    ;
+
+    /** Unified swipe level: 0=hidden, 1=disc/capsule, 2=popup player, 3=media tab popup view. */
+    val level: Int
+        get() = when (this) {
+            NONE -> -1
+            HIDDEN -> 0
+            CIRCLE, CAPSULE -> 1
+            DECK -> 2
+            VIEW_TAB -> 3
+        }
 }
 
 /**
- * Pure session-aware reducer for [FloatingMediaState] transitions.
- * Extracted so unit tests can verify auto-expand-once, hide, and restore behaviors deterministically.
+ * Pure session-aware reducer for unified [FloatingMediaState] levels (0..3).
+ * Guarantees disc/capsule, popup player, and media tab view are mutually exclusive.
  */
 data class FloatingMediaControllerState(
     val displayState: FloatingMediaState = FloatingMediaState.NONE,
     val lastSessionKey: String? = null,
     val autoExpandedSessionKey: String? = null,
 ) {
-    fun onMediaChanged(isActive: Boolean, sessionKey: String?): FloatingMediaControllerState {
+    fun onMediaChanged(
+        isActive: Boolean,
+        sessionKey: String?,
+        hasDedicatedMediaTab: Boolean = false,
+    ): FloatingMediaControllerState {
         if (!isActive || sessionKey.isNullOrBlank()) {
+            if (hasDedicatedMediaTab && displayState == FloatingMediaState.VIEW_TAB) {
+                return copy(lastSessionKey = null)
+            }
             return copy(displayState = FloatingMediaState.NONE, lastSessionKey = null)
         }
         val isNewSession = sessionKey != lastSessionKey
         if (isNewSession) {
-            // New session always rises to CIRCLE (even if previous session was HIDDEN)
+            // Stay in the popup media tab view if the next track starts inside the dedicated tab.
+            if (displayState == FloatingMediaState.VIEW_TAB && hasDedicatedMediaTab) {
+                return copy(
+                    lastSessionKey = sessionKey,
+                    autoExpandedSessionKey = sessionKey,
+                )
+            }
+            // New session otherwise rises to CIRCLE (even if previous session was HIDDEN)
             return copy(
                 displayState = FloatingMediaState.CIRCLE,
                 lastSessionKey = sessionKey,
@@ -183,7 +215,7 @@ data class FloatingMediaControllerState(
         }
 
     fun onHideFromCircle(): FloatingMediaControllerState =
-        if (displayState == FloatingMediaState.CIRCLE) {
+        if (displayState == FloatingMediaState.CIRCLE || displayState == FloatingMediaState.CAPSULE) {
             copy(displayState = FloatingMediaState.HIDDEN, autoExpandedSessionKey = lastSessionKey)
         } else {
             this
@@ -204,13 +236,49 @@ data class FloatingMediaControllerState(
             this
         }
 
+    fun onOpenMediaTabView(): FloatingMediaControllerState =
+        copy(
+            displayState = FloatingMediaState.VIEW_TAB,
+            autoExpandedSessionKey = lastSessionKey,
+        )
+
+    fun onCloseMediaTabView(toLevel2: Boolean): FloatingMediaControllerState =
+        if (displayState == FloatingMediaState.VIEW_TAB) {
+            val target = when {
+                toLevel2 -> FloatingMediaState.DECK
+                lastSessionKey != null -> FloatingMediaState.CIRCLE
+                else -> FloatingMediaState.NONE
+            }
+            copy(displayState = target, autoExpandedSessionKey = lastSessionKey)
+        } else {
+            this
+        }
+
+    /** Moves exactly one level UP: 0 -> 1 -> 2 -> 3 (if a media tab exists). */
+    fun onSwipeUp(hasMediaTab: Boolean = false): FloatingMediaControllerState = when (displayState) {
+        FloatingMediaState.HIDDEN -> onRestoreFromHidden()
+        FloatingMediaState.CIRCLE, FloatingMediaState.CAPSULE -> onExpandToDeck()
+        FloatingMediaState.DECK -> if (hasMediaTab) onOpenMediaTabView() else this
+        else -> this
+    }
+
+    /** Moves exactly one level DOWN: 3 -> 2 -> 1 -> 0. */
+    fun onSwipeDown(): FloatingMediaControllerState = when (displayState) {
+        FloatingMediaState.VIEW_TAB -> copy(displayState = FloatingMediaState.DECK, autoExpandedSessionKey = lastSessionKey)
+        FloatingMediaState.DECK -> copy(displayState = FloatingMediaState.CAPSULE, autoExpandedSessionKey = lastSessionKey)
+        FloatingMediaState.CAPSULE, FloatingMediaState.CIRCLE -> onHideFromCircle()
+        else -> this
+    }
+
     fun onCollapse(): FloatingMediaControllerState = when (displayState) {
+        FloatingMediaState.VIEW_TAB -> copy(displayState = FloatingMediaState.DECK)
         FloatingMediaState.DECK -> copy(displayState = FloatingMediaState.CAPSULE)
         FloatingMediaState.CAPSULE -> copy(displayState = FloatingMediaState.CIRCLE)
         else -> this
     }
 
     fun onBack(): Pair<FloatingMediaControllerState, Boolean> = when (displayState) {
+        FloatingMediaState.VIEW_TAB -> copy(displayState = FloatingMediaState.DECK) to true
         FloatingMediaState.DECK -> copy(displayState = FloatingMediaState.CAPSULE) to true
         FloatingMediaState.CAPSULE -> copy(displayState = FloatingMediaState.CIRCLE) to true
         else -> this to false
@@ -224,13 +292,14 @@ fun mediaSessionKeyFor(state: BrowserMediaUiState): String? {
     return "$tab|$url"
 }
 
-const val FLOATING_MEDIA_DECK_HEIGHT_DP = 216
-const val FLOATING_MEDIA_SOURCES_HEIGHT_DP = 264
+const val MEDIA_SWIPE_THRESHOLD_DP = 36
+const val MEDIA_SWIPE_FLING_VELOCITY_PX = 950f
+const val FLOATING_MEDIA_DECK_HEIGHT_DP = 240
+const val FLOATING_MEDIA_SOURCES_HEIGHT_DP = 276
 const val FLOATING_MEDIA_AUTO_EXPAND_MS = 620L
 private const val CIRCLE_SIZE_DP = 58
 private const val CIRCLE_RING_WIDTH_DP = 5
 private const val CIRCLE_ABOVE_BAR_DP = 3
-private const val HIDE_DRAG_THRESHOLD_DP = 40
 private const val CAPSULE_HEIGHT_DP = 64
 private const val CAPSULE_GAP_ABOVE_BAR_DP = 11
 
@@ -281,14 +350,15 @@ fun FloatingMediaCircleAndCapsuleOverlay(
                 thumbnailBitmap = thumbnailBitmap ?: mediaState.artworkBitmap,
                 onTap = onTapCircle,
                 onLongPress = onLongPressCircle,
+                onExpandToDeck = onExpandToDeck,
                 onHide = onHideCircle,
             )
         }
 
         AnimatedVisibility(
             visible = showCapsule,
-            enter = if (reducedMotion) fadeIn(tween(60)) else fadeIn(spring(dampingRatio = 0.78f, stiffness = 420f)),
-            exit = if (reducedMotion) fadeOut(tween(60)) else fadeOut(tween(130)),
+            enter = if (reducedMotion) fadeIn(tween(120)) else fadeIn(spring(dampingRatio = 0.78f, stiffness = 420f)),
+            exit = if (reducedMotion) fadeOut(tween(100)) else fadeOut(tween(130)),
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(bottom = (barHeightDp + CAPSULE_GAP_ABOVE_BAR_DP).dp),
@@ -297,6 +367,7 @@ fun FloatingMediaCircleAndCapsuleOverlay(
                 mediaState = mediaState,
                 reducedMotion = reducedMotion,
                 onExpandToDeck = onExpandToDeck,
+                onHide = onHideCircle,
                 onTogglePlayPause = onTogglePlayPause,
                 onSkipPrevious = onSkipPrevious,
                 onSkipNext = onSkipNext,
@@ -318,6 +389,7 @@ private fun FloatingMediaCircle(
     thumbnailBitmap: Bitmap? = null,
     onTap: () -> Unit,
     onLongPress: () -> Unit,
+    onExpandToDeck: () -> Unit,
     onHide: () -> Unit,
 ) {
     val density = LocalDensity.current
@@ -325,7 +397,7 @@ private fun FloatingMediaCircle(
     val haptics = LocalHapticFeedback.current
     val scope = rememberCoroutineScope()
     val colorScheme = MaterialTheme.colorScheme
-    val hideThresholdPx = with(density) { HIDE_DRAG_THRESHOLD_DP.dp.toPx() }
+    val swipeThresholdPx = with(density) { MEDIA_SWIPE_THRESHOLD_DP.dp.toPx() }
     val circleDiameterDp = CIRCLE_SIZE_DP.dp
     val totalSizeDp = (CIRCLE_SIZE_DP + CIRCLE_RING_WIDTH_DP * 2).dp
     // Position the outer 68dp ring box so the circle CENTER sits exactly 3dp above the bar top edge.
@@ -338,6 +410,7 @@ private fun FloatingMediaCircle(
     LaunchedEffect(reducedMotion) {
         if (reducedMotion) {
             riseProgress.snapTo(1f)
+            dragOffsetY.snapTo(0f)
         } else {
             riseProgress.animateTo(
                 targetValue = 1f,
@@ -346,7 +419,8 @@ private fun FloatingMediaCircle(
         }
     }
 
-    val hideActionLabel = stringResource(R.string.media_player_hide_circle_action)
+    val expandActionLabel = stringResource(R.string.media_action_expand)
+    val collapseActionLabel = stringResource(R.string.media_action_collapse)
     val circleCd = if (mediaState.title.isNotBlank()) {
         stringResource(R.string.media_player_circle_cd, mediaState.title)
     } else {
@@ -386,34 +460,40 @@ private fun FloatingMediaCircle(
             contentAlignment = Alignment.Center,
             modifier = Modifier
                 .offset {
-                    val riseShift = with(density) { (28.dp.toPx() * (1f - riseProgress.value)) }
+                    val riseShift = if (reducedMotion) 0f else with(density) { (28.dp.toPx() * (1f - riseProgress.value)) }
+                    val dragShift = if (reducedMotion) 0f else dragOffsetY.value
                     IntOffset(
                         x = with(density) { xOffset.roundToPx() },
-                        y = (riseShift + dragOffsetY.value - with(density) { circleBottomOffsetDp.dp.toPx() }).roundToInt(),
+                        y = (riseShift + dragShift - with(density) { circleBottomOffsetDp.dp.toPx() }).roundToInt(),
                     )
                 }
                 .size(totalSizeDp)
                 .graphicsLayer {
-                    val scale = (0.45f + 0.55f * riseProgress.value).coerceAtLeast(0.1f)
+                    val scale = if (reducedMotion) 1f else (0.45f + 0.55f * riseProgress.value).coerceAtLeast(0.1f)
                     scaleX = scale
                     scaleY = scale
                 }
                 .semantics(mergeDescendants = true) {
                     contentDescription = circleCd
                     customActions = listOf(
-                        CustomAccessibilityAction(label = hideActionLabel) {
+                        CustomAccessibilityAction(label = expandActionLabel) {
+                            onExpandToDeck()
+                            true
+                        },
+                        CustomAccessibilityAction(label = collapseActionLabel) {
                             onHide()
                             true
                         },
                     )
                 }
-                .pointerInput(hasLongPressAction, hapticsEnabled, hideThresholdPx) {
+                .pointerInput(hasLongPressAction, hapticsEnabled, swipeThresholdPx, reducedMotion) {
                     awaitEachGesture {
                         val down = awaitFirstDown(requireUnconsumed = false)
                         val touchSlop = viewConfig.touchSlop
                         var totalDx = 0f
                         var totalDy = 0f
-                        var draggingDown = false
+                        var draggingVertical = false
+                        var movedHorizontally = false
                         var longPressFired = false
                         val longPressMs = viewConfig.longPressTimeoutMillis
 
@@ -423,14 +503,14 @@ private fun FloatingMediaCircle(
 
                         while (true) {
                             val event = try {
-                                if (!longPressFired && !draggingDown && hasLongPressAction) {
+                                if (!longPressFired && !draggingVertical && !movedHorizontally && hasLongPressAction) {
                                     val remaining = (longPressMs - (System.currentTimeMillis() - startTime)).coerceAtLeast(1L)
                                     withTimeout(remaining) { awaitPointerEvent() }
                                 } else {
                                     awaitPointerEvent()
                                 }
                             } catch (_: TimeoutCancellationException) {
-                                if (!draggingDown && hasLongPressAction) {
+                                if (!draggingVertical && !movedHorizontally && hasLongPressAction) {
                                     longPressFired = true
                                     if (hapticsEnabled) {
                                         haptics.performHapticFeedback(HapticFeedbackType.LongPress)
@@ -447,24 +527,46 @@ private fun FloatingMediaCircle(
                                 } else {
                                     0f
                                 }
-                                if (draggingDown) {
-                                    if (dragOffsetY.value >= hideThresholdPx || velocityApprox > 950f) {
-                                        scope.launch {
-                                            dragOffsetY.animateTo(
-                                                targetValue = hideThresholdPx + 60f,
-                                                animationSpec = if (reducedMotion) tween(60) else spring(stiffness = 500f, dampingRatio = 0.85f),
-                                            )
-                                            onHide()
+                                if (draggingVertical) {
+                                    when {
+                                        totalDy <= -swipeThresholdPx || velocityApprox < -MEDIA_SWIPE_FLING_VELOCITY_PX -> {
+                                            if (reducedMotion) {
+                                                onExpandToDeck()
+                                            } else {
+                                                scope.launch {
+                                                    dragOffsetY.animateTo(
+                                                        targetValue = -(swipeThresholdPx + 40f),
+                                                        animationSpec = spring(stiffness = 500f, dampingRatio = 0.85f),
+                                                    )
+                                                    onExpandToDeck()
+                                                }
+                                            }
                                         }
-                                    } else {
-                                        scope.launch {
-                                            dragOffsetY.animateTo(
-                                                targetValue = 0f,
-                                                animationSpec = if (reducedMotion) tween(60) else spring(dampingRatio = 0.6f, stiffness = 360f),
-                                            )
+                                        totalDy >= swipeThresholdPx || velocityApprox > MEDIA_SWIPE_FLING_VELOCITY_PX -> {
+                                            if (reducedMotion) {
+                                                onHide()
+                                            } else {
+                                                scope.launch {
+                                                    dragOffsetY.animateTo(
+                                                        targetValue = swipeThresholdPx + 60f,
+                                                        animationSpec = spring(stiffness = 500f, dampingRatio = 0.85f),
+                                                    )
+                                                    onHide()
+                                                }
+                                            }
+                                        }
+                                        else -> {
+                                            if (!reducedMotion) {
+                                                scope.launch {
+                                                    dragOffsetY.animateTo(
+                                                        targetValue = 0f,
+                                                        animationSpec = spring(dampingRatio = 0.6f, stiffness = 360f),
+                                                    )
+                                                }
+                                            }
                                         }
                                     }
-                                } else if (!longPressFired) {
+                                } else if (!movedHorizontally && !longPressFired) {
                                     onTap()
                                 }
                                 break
@@ -476,15 +578,19 @@ private fun FloatingMediaCircle(
                             lastDy = delta.y
                             lastEventTime = System.currentTimeMillis()
 
-                            if (!draggingDown && (abs(totalDy) > touchSlop || abs(totalDx) > touchSlop)) {
-                                if (totalDy > touchSlop && abs(totalDy) >= abs(totalDx)) {
-                                    draggingDown = true
+                            if (!draggingVertical && !movedHorizontally && (abs(totalDy) > touchSlop || abs(totalDx) > touchSlop)) {
+                                if (abs(totalDy) >= abs(totalDx)) {
+                                    draggingVertical = true
+                                } else {
+                                    movedHorizontally = true
                                 }
                             }
-                            if (draggingDown) {
+                            if (draggingVertical) {
                                 change.consume()
-                                val clamped = totalDy.coerceIn(0f, hideThresholdPx * 2.2f)
-                                scope.launch { dragOffsetY.snapTo(clamped) }
+                                if (!reducedMotion) {
+                                    val clamped = totalDy.coerceIn(-swipeThresholdPx * 2.2f, swipeThresholdPx * 2.2f)
+                                    scope.launch { dragOffsetY.snapTo(clamped) }
+                                }
                             }
                         }
                     }
@@ -574,6 +680,7 @@ private fun FloatingMediaCapsule(
     mediaState: BrowserMediaUiState,
     reducedMotion: Boolean,
     onExpandToDeck: () -> Unit,
+    onHide: () -> Unit,
     onTogglePlayPause: () -> Unit,
     onSkipPrevious: () -> Unit,
     onSkipNext: () -> Unit,
@@ -581,8 +688,16 @@ private fun FloatingMediaCapsule(
     onStopMedia: () -> Unit,
 ) {
     val colorScheme = MaterialTheme.colorScheme
+    val density = LocalDensity.current
+    val scope = rememberCoroutineScope()
+    val swipeThresholdPx = with(density) { MEDIA_SWIPE_THRESHOLD_DP.dp.toPx() }
+    val dragOffsetY = remember { Animatable(0f) }
     val displayTitle = mediaState.title.ifBlank { stringResource(R.string.media_player_title) }
     val timeText = BrowserMediaController.formatTimeMs(mediaState.positionMs)
+    val expandActionLabel = stringResource(R.string.media_action_expand)
+    val collapseActionLabel = stringResource(R.string.media_action_collapse)
+    val canPrev = mediaState.canSkipPrevious || mediaState.supportsPrevious || mediaState.dedicatedMediaTabId != null
+    val canNext = mediaState.canSkipNext || mediaState.supportsNext || mediaState.dedicatedMediaTabId != null
 
     Surface(
         shape = RoundedCornerShape(28.dp),
@@ -592,6 +707,76 @@ private fun FloatingMediaCapsule(
         modifier = Modifier
             .fillMaxWidth()
             .height(CAPSULE_HEIGHT_DP.dp)
+            .graphicsLayer {
+                translationY = if (reducedMotion) 0f else dragOffsetY.value
+            }
+            .semantics {
+                customActions = listOf(
+                    CustomAccessibilityAction(label = expandActionLabel) {
+                        onExpandToDeck()
+                        true
+                    },
+                    CustomAccessibilityAction(label = collapseActionLabel) {
+                        onHide()
+                        true
+                    },
+                )
+            }
+            .pointerInput(swipeThresholdPx, reducedMotion) {
+                var totalDrag = 0f
+                var lastDy = 0f
+                var lastTime = 0L
+                detectVerticalDragGestures(
+                    onDragStart = {
+                        totalDrag = 0f
+                        lastDy = 0f
+                        lastTime = System.currentTimeMillis()
+                    },
+                    onVerticalDrag = { change, dragAmount ->
+                        change.consume()
+                        totalDrag += dragAmount
+                        lastDy = dragAmount
+                        lastTime = System.currentTimeMillis()
+                        if (!reducedMotion) {
+                            scope.launch {
+                                dragOffsetY.snapTo(totalDrag.coerceIn(-swipeThresholdPx * 2.2f, swipeThresholdPx * 2.2f))
+                            }
+                        }
+                    },
+                    onDragEnd = {
+                        val dtSec = (System.currentTimeMillis() - lastTime).coerceAtLeast(1L) / 1000f
+                        val velocity = lastDy / dtSec
+                        when {
+                            totalDrag <= -swipeThresholdPx || velocity < -MEDIA_SWIPE_FLING_VELOCITY_PX -> {
+                                onExpandToDeck()
+                            }
+                            totalDrag >= swipeThresholdPx || velocity > MEDIA_SWIPE_FLING_VELOCITY_PX -> {
+                                onHide()
+                            }
+                            else -> if (!reducedMotion) {
+                                scope.launch {
+                                    dragOffsetY.animateTo(
+                                        targetValue = 0f,
+                                        animationSpec = spring(dampingRatio = 0.72f, stiffness = 400f),
+                                    )
+                                }
+                            }
+                        }
+                        totalDrag = 0f
+                    },
+                    onDragCancel = {
+                        totalDrag = 0f
+                        if (!reducedMotion) {
+                            scope.launch {
+                                dragOffsetY.animateTo(
+                                    targetValue = 0f,
+                                    animationSpec = spring(dampingRatio = 0.72f, stiffness = 400f),
+                                )
+                            }
+                        }
+                    },
+                )
+            }
             .testTag("floating_media_capsule"),
     ) {
         Box(modifier = Modifier.fillMaxSize()) {
@@ -646,13 +831,13 @@ private fun FloatingMediaCapsule(
 
                 IconButton(
                     onClick = onSkipPrevious,
-                    enabled = mediaState.canSkipPrevious,
+                    enabled = canPrev,
                     modifier = Modifier.minimumInteractiveComponentSize().testTag("media_capsule_prev"),
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.SkipPrevious,
                         contentDescription = stringResource(R.string.media_player_prev),
-                        tint = if (mediaState.canSkipPrevious) colorScheme.onPrimary else colorScheme.onPrimary.copy(alpha = 0.35f),
+                        tint = if (canPrev) colorScheme.onPrimary else colorScheme.onPrimary.copy(alpha = 0.35f),
                         modifier = Modifier.size(22.dp),
                     )
                 }
@@ -671,13 +856,13 @@ private fun FloatingMediaCapsule(
 
                 IconButton(
                     onClick = onSkipNext,
-                    enabled = mediaState.canSkipNext,
+                    enabled = canNext,
                     modifier = Modifier.minimumInteractiveComponentSize().testTag("media_capsule_next"),
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.SkipNext,
                         contentDescription = stringResource(R.string.media_player_next),
-                        tint = if (mediaState.canSkipNext) colorScheme.onPrimary else colorScheme.onPrimary.copy(alpha = 0.35f),
+                        tint = if (canNext) colorScheme.onPrimary else colorScheme.onPrimary.copy(alpha = 0.35f),
                         modifier = Modifier.size(22.dp),
                     )
                 }
@@ -753,11 +938,18 @@ fun FloatingMediaDeckSection(
     modifier: Modifier = Modifier,
 ) {
     val reducedMotion = LocalReducedMotion.current
+    val density = LocalDensity.current
+    val scope = rememberCoroutineScope()
     val colorScheme = MaterialTheme.colorScheme
     var showSoundSources by remember { mutableStateOf(false) }
+    val swipeThresholdPx = with(density) { MEDIA_SWIPE_THRESHOLD_DP.dp.toPx() }
+    val dragOffsetY = remember { Animatable(0f) }
 
-    LaunchedEffect(visible) {
-        if (!visible) showSoundSources = false
+    LaunchedEffect(visible, showSoundSources) {
+        if (!visible) {
+            showSoundSources = false
+        }
+        dragOffsetY.snapTo(0f)
     }
 
     val targetHeight = when {
@@ -768,7 +960,7 @@ fun FloatingMediaDeckSection(
     val animatedHeight by animateDpAsState(
         targetValue = targetHeight,
         animationSpec = if (reducedMotion) {
-            tween(durationMillis = 0)
+            tween(durationMillis = if (visible) 140 else 110)
         } else {
             tween(durationMillis = 360, easing = MediaDropOvershootEasing)
         },
@@ -813,19 +1005,111 @@ fun FloatingMediaDeckSection(
         MediaPlaybackStatus.LOADING -> stringResource(R.string.media_state_loading)
         else -> stringResource(R.string.media_state_paused)
     }
+    val expandActionLabel = stringResource(R.string.media_action_expand)
+    val collapseActionLabel = stringResource(R.string.media_action_collapse)
+    val swipeHintText = stringResource(R.string.media_deck_swipe_hint)
     val coverBitmap = mediaState.artworkBitmap ?: thumbnailBitmap
+    val canBrowseUp = hasMediaTab && onBrowseMediaTab != null
+    val canPrev = mediaState.canSkipPrevious || mediaState.supportsPrevious || hasMediaTab || mediaState.dedicatedMediaTabId != null
+    val canNext = mediaState.canSkipNext || mediaState.supportsNext || hasMediaTab || mediaState.dedicatedMediaTabId != null
 
     Box(
         modifier = modifier
             .fillMaxWidth()
             .height(animatedHeight)
+            .graphicsLayer {
+                translationY = if (reducedMotion) 0f else dragOffsetY.value
+            }
             .clip(RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp))
             .background(colorScheme.primary)
+            .semantics {
+                if (!showSoundSources) {
+                    val actions = mutableListOf<CustomAccessibilityAction>()
+                    if (canBrowseUp) {
+                        actions.add(
+                            CustomAccessibilityAction(label = expandActionLabel) {
+                                onBrowseMediaTab()
+                                true
+                            },
+                        )
+                    }
+                    actions.add(
+                        CustomAccessibilityAction(label = collapseActionLabel) {
+                            onCollapseToCapsule()
+                            true
+                        },
+                    )
+                    customActions = actions
+                }
+            }
+            .then(
+                if (!showSoundSources) {
+                    Modifier.pointerInput(swipeThresholdPx, reducedMotion, canBrowseUp) {
+                        var totalDrag = 0f
+                        var lastDy = 0f
+                        var lastTime = 0L
+                        detectVerticalDragGestures(
+                            onDragStart = {
+                                totalDrag = 0f
+                                lastDy = 0f
+                                lastTime = System.currentTimeMillis()
+                            },
+                            onVerticalDrag = { change, dragAmount ->
+                                change.consume()
+                                totalDrag += dragAmount
+                                lastDy = dragAmount
+                                lastTime = System.currentTimeMillis()
+                                if (!reducedMotion) {
+                                    val minOffset = if (canBrowseUp) -swipeThresholdPx * 2.2f else 0f
+                                    scope.launch {
+                                        dragOffsetY.snapTo(totalDrag.coerceIn(minOffset, swipeThresholdPx * 2.5f))
+                                    }
+                                }
+                            },
+                            onDragEnd = {
+                                val dtSec = (System.currentTimeMillis() - lastTime).coerceAtLeast(1L) / 1000f
+                                val velocity = lastDy / dtSec
+                                when {
+                                    canBrowseUp && (totalDrag <= -swipeThresholdPx || velocity < -MEDIA_SWIPE_FLING_VELOCITY_PX) -> {
+                                        onBrowseMediaTab()
+                                    }
+                                    totalDrag >= swipeThresholdPx || velocity > MEDIA_SWIPE_FLING_VELOCITY_PX -> {
+                                        onCollapseToCapsule()
+                                    }
+                                    else -> if (!reducedMotion) {
+                                        scope.launch {
+                                            dragOffsetY.animateTo(
+                                                targetValue = 0f,
+                                                animationSpec = spring(dampingRatio = 0.72f, stiffness = 400f),
+                                            )
+                                        }
+                                    }
+                                }
+                                totalDrag = 0f
+                            },
+                            onDragCancel = {
+                                totalDrag = 0f
+                                if (!reducedMotion) {
+                                    scope.launch {
+                                        dragOffsetY.animateTo(
+                                            targetValue = 0f,
+                                            animationSpec = spring(dampingRatio = 0.72f, stiffness = 400f),
+                                        )
+                                    }
+                                }
+                            },
+                        )
+                    }
+                } else {
+                    Modifier
+                },
+            )
             .testTag("floating_media_deck"),
     ) {
         if (showSoundSources) {
             SoundSourceListPanel(
                 sources = mediaState.soundSources,
+                reducedMotion = reducedMotion,
                 onBack = { showSoundSources = false },
                 onSelectSource = { item ->
                     showSoundSources = false
@@ -842,9 +1126,34 @@ fun FloatingMediaDeckSection(
             Column(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                    .padding(horizontal = 14.dp, vertical = 8.dp),
                 verticalArrangement = Arrangement.SpaceBetween,
             ) {
+                // Grab handle + swipe level hint
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("media_deck_grab_handle"),
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .width(36.dp)
+                            .height(4.dp)
+                            .clip(CircleShape)
+                            .background(colorScheme.onPrimary.copy(alpha = 0.42f)),
+                    )
+                    Spacer(modifier = Modifier.height(3.dp))
+                    Text(
+                        text = swipeHintText,
+                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                        color = colorScheme.onPrimary.copy(alpha = 0.78f),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.testTag("media_deck_swipe_hint"),
+                    )
+                }
+
                 // Header: Sound Source chip on top left + sheet/close/collapse on right
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
@@ -1074,13 +1383,13 @@ fun FloatingMediaDeckSection(
                     }
                     IconButton(
                         onClick = onSkipPrevious,
-                        enabled = mediaState.canSkipPrevious || mediaState.supportsPrevious,
+                        enabled = canPrev,
                         modifier = Modifier.minimumInteractiveComponentSize().testTag("media_deck_prev"),
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.SkipPrevious,
                             contentDescription = stringResource(R.string.media_player_prev),
-                            tint = if (mediaState.canSkipPrevious || mediaState.supportsPrevious) colorScheme.onPrimary else colorScheme.onPrimary.copy(alpha = 0.35f),
+                            tint = if (canPrev) colorScheme.onPrimary else colorScheme.onPrimary.copy(alpha = 0.35f),
                             modifier = Modifier.size(24.dp),
                         )
                     }
@@ -1103,13 +1412,13 @@ fun FloatingMediaDeckSection(
                     }
                     IconButton(
                         onClick = onSkipNext,
-                        enabled = mediaState.canSkipNext || mediaState.supportsNext,
+                        enabled = canNext,
                         modifier = Modifier.minimumInteractiveComponentSize().testTag("media_deck_next"),
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.SkipNext,
                             contentDescription = stringResource(R.string.media_player_next),
-                            tint = if (mediaState.canSkipNext || mediaState.supportsNext) colorScheme.onPrimary else colorScheme.onPrimary.copy(alpha = 0.35f),
+                            tint = if (canNext) colorScheme.onPrimary else colorScheme.onPrimary.copy(alpha = 0.35f),
                             modifier = Modifier.size(24.dp),
                         )
                     }
@@ -1133,43 +1442,160 @@ fun FloatingMediaDeckSection(
 @Composable
 private fun SoundSourceListPanel(
     sources: List<SoundSourceItem>,
+    reducedMotion: Boolean,
     onBack: () -> Unit,
     onSelectSource: (SoundSourceItem) -> Unit,
     onToggleMute: (Long) -> Unit,
     onStopSource: (Long) -> Unit,
 ) {
     val colorScheme = MaterialTheme.colorScheme
+    val density = LocalDensity.current
+    val scope = rememberCoroutineScope()
+    val listState = rememberLazyListState()
+    val swipeThresholdPx = with(density) { MEDIA_SWIPE_THRESHOLD_DP.dp.toPx() }
+    val dragOffsetY = remember { Animatable(0f) }
+    val collapseActionLabel = stringResource(R.string.media_action_collapse)
+    val latestOnBack by androidx.compose.runtime.rememberUpdatedState(onBack)
+
+    val nestedScrollConnection = remember(swipeThresholdPx, reducedMotion) {
+        var overscrollDown = 0f
+        object : NestedScrollConnection {
+            override fun onPostScroll(
+                consumed: Offset,
+                available: Offset,
+                source: NestedScrollSource,
+            ): Offset {
+                if (source == NestedScrollSource.UserInput && available.y > 0f) {
+                    val atTop = listState.firstVisibleItemIndex == 0 && listState.firstVisibleItemScrollOffset == 0
+                    if (atTop) {
+                        overscrollDown += available.y
+                        if (!reducedMotion) {
+                            scope.launch {
+                                dragOffsetY.snapTo(overscrollDown.coerceIn(0f, swipeThresholdPx * 2.2f))
+                            }
+                        }
+                        return Offset(0f, available.y)
+                    }
+                }
+                return Offset.Zero
+            }
+
+            override suspend fun onPreFling(available: Velocity): Velocity {
+                if (overscrollDown >= swipeThresholdPx || (overscrollDown > 0f && available.y > MEDIA_SWIPE_FLING_VELOCITY_PX)) {
+                    overscrollDown = 0f
+                    latestOnBack()
+                    return available
+                }
+                overscrollDown = 0f
+                if (!reducedMotion && dragOffsetY.value > 0f) {
+                    dragOffsetY.animateTo(0f, spring(dampingRatio = 0.72f, stiffness = 400f))
+                }
+                return Velocity.Zero
+            }
+        }
+    }
+
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .padding(horizontal = 12.dp, vertical = 10.dp)
-            .testTag("media_sound_source_list"),
-    ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.fillMaxWidth(),
-        ) {
-            IconButton(
-                onClick = onBack,
-                modifier = Modifier
-                    .minimumInteractiveComponentSize()
-                    .testTag("media_sound_sources_back"),
-            ) {
-                Icon(
-                    imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                    contentDescription = stringResource(R.string.media_sound_sources_back_cd),
-                    tint = colorScheme.onPrimary,
+            .graphicsLayer {
+                translationY = if (reducedMotion) 0f else dragOffsetY.value
+            }
+            .nestedScroll(nestedScrollConnection)
+            .semantics {
+                customActions = listOf(
+                    CustomAccessibilityAction(label = collapseActionLabel) {
+                        latestOnBack()
+                        true
+                    },
                 )
             }
-            Text(
-                text = stringResource(R.string.media_sound_sources_title),
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold,
-                color = colorScheme.onPrimary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f),
+            .padding(horizontal = 12.dp, vertical = 8.dp)
+            .testTag("media_sound_source_list"),
+    ) {
+        // Grab handle + header: swipe DOWN anywhere on header returns to player
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .pointerInput(swipeThresholdPx, reducedMotion) {
+                    var totalDrag = 0f
+                    var lastDy = 0f
+                    var lastTime = 0L
+                    detectVerticalDragGestures(
+                        onDragStart = {
+                            totalDrag = 0f
+                            lastDy = 0f
+                            lastTime = System.currentTimeMillis()
+                        },
+                        onVerticalDrag = { change, dragAmount ->
+                            change.consume()
+                            totalDrag = (totalDrag + dragAmount).coerceAtLeast(0f)
+                            lastDy = dragAmount
+                            lastTime = System.currentTimeMillis()
+                            if (!reducedMotion) {
+                                scope.launch {
+                                    dragOffsetY.snapTo(totalDrag.coerceAtMost(swipeThresholdPx * 2.2f))
+                                }
+                            }
+                        },
+                        onDragEnd = {
+                            val dtSec = (System.currentTimeMillis() - lastTime).coerceAtLeast(1L) / 1000f
+                            val velocity = lastDy / dtSec
+                            if (totalDrag >= swipeThresholdPx || velocity > MEDIA_SWIPE_FLING_VELOCITY_PX) {
+                                latestOnBack()
+                            } else if (!reducedMotion) {
+                                scope.launch {
+                                    dragOffsetY.animateTo(0f, spring(dampingRatio = 0.72f, stiffness = 400f))
+                                }
+                            }
+                            totalDrag = 0f
+                        },
+                        onDragCancel = {
+                            totalDrag = 0f
+                            if (!reducedMotion) {
+                                scope.launch {
+                                    dragOffsetY.animateTo(0f, spring(dampingRatio = 0.72f, stiffness = 400f))
+                                }
+                            }
+                        },
+                    )
+                }
+                .testTag("media_sound_source_header"),
+        ) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.CenterHorizontally)
+                    .width(36.dp)
+                    .height(4.dp)
+                    .clip(CircleShape)
+                    .background(colorScheme.onPrimary.copy(alpha = 0.42f)),
             )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                IconButton(
+                    onClick = onBack,
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .testTag("media_sound_sources_back"),
+                ) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                        contentDescription = stringResource(R.string.media_sound_sources_back_cd),
+                        tint = colorScheme.onPrimary,
+                    )
+                }
+                Text(
+                    text = stringResource(R.string.media_sound_sources_title),
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = colorScheme.onPrimary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+            }
         }
 
         if (sources.isEmpty()) {
@@ -1185,6 +1611,7 @@ private fun SoundSourceListPanel(
             }
         } else {
             LazyColumn(
+                state = listState,
                 verticalArrangement = Arrangement.spacedBy(8.dp),
                 modifier = Modifier.weight(1f).fillMaxWidth(),
             ) {

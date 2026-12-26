@@ -1121,6 +1121,10 @@
     <string name="media_sound_source_mute">ปิดเสียง</string>
     <string name="media_sound_source_unmute">เปิดเสียง</string>
     <string name="media_sound_source_stop">หยุด</string>
+    <string name="media_deck_swipe_hint">ปัดขึ้น = เปิดหน้าเว็บ · ปัดลง = เก็บเป็นแผ่นเพลง</string>
+    <string name="media_view_header_swipe_down">ปัดลง</string>
+    <string name="media_action_expand">ขยาย</string>
+    <string name="media_action_collapse">ย่อ</string>
 
     <!-- Crash Recorder -->
     <string name="crash_dialog_title">แอปปิดตัวครั้งก่อน</string>

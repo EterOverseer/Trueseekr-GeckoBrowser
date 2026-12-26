@@ -152,6 +152,12 @@ class GeckoBrowserSession(
     private var activeMediaSession: MediaSession? = null
 
     @Volatile
+    private var activeMediaSupportsNext: Boolean = false
+
+    @Volatile
+    private var activeMediaSupportsPrev: Boolean = false
+
+    @Volatile
     private var attachedView: GeckoView? = null
 
     @Volatile
@@ -445,6 +451,10 @@ class GeckoBrowserSession(
 
         geckoSession.mediaSessionDelegate = object : MediaSession.Delegate {
             override fun onActivated(session: GeckoSession, mediaSession: MediaSession) {
+                if (activeMediaSession !== mediaSession) {
+                    activeMediaSupportsNext = false
+                    activeMediaSupportsPrev = false
+                }
                 activeMediaSession = mediaSession
                 mediaDelegate.onMediaActivated(tabId, _currentUrl, _currentTitle)
             }
@@ -452,6 +462,8 @@ class GeckoBrowserSession(
             override fun onDeactivated(session: GeckoSession, mediaSession: MediaSession) {
                 if (activeMediaSession === mediaSession) {
                     activeMediaSession = null
+                    activeMediaSupportsNext = false
+                    activeMediaSupportsPrev = false
                 }
                 mediaDelegate.onMediaDeactivated(tabId)
             }
@@ -535,6 +547,9 @@ class GeckoBrowserSession(
                 val supportsNext = (features and MediaSession.Feature.NEXT_TRACK) != 0L
                 val supportsPrev = (features and MediaSession.Feature.PREVIOUS_TRACK) != 0L
                 val supportsSeek = (features and MediaSession.Feature.SEEK_TO) != 0L
+                activeMediaSession = mediaSession
+                activeMediaSupportsNext = supportsNext
+                activeMediaSupportsPrev = supportsPrev
                 mediaDelegate.onMediaFeaturesChanged(
                     tabId = tabId,
                     supportsNext = supportsNext,
@@ -841,19 +856,43 @@ class GeckoBrowserSession(
 
     override fun nextTrackMedia() {
         val ms = activeMediaSession
-        if (ms != null) {
-            ms.nextTrack()
+        if (com.example.media.BrowserMediaController.shouldUseMediaSessionSkip(ms != null, activeMediaSupportsNext)) {
+            com.example.media.MediaEventLog.record("SKIP", "next via MediaSession tab=$tabId")
+            ms!!.nextTrack()
         } else {
-            evaluateScript(com.example.media.BrowserMediaController.buildPageTrackNavigationScript(next = true))
+            com.example.media.MediaEventLog.record(
+                "SKIP",
+                "next via pageScript tab=$tabId hasMs=${ms != null} feat=$activeMediaSupportsNext",
+            )
+            evaluateScript(
+                script = com.example.media.BrowserMediaController.buildPageTrackNavigationScript(next = true),
+                callback = { raw ->
+                    if (!com.example.media.BrowserMediaController.didPageTrackNavigationSucceed(raw)) {
+                        com.example.media.MediaEventLog.record("SKIP", "next no_control tab=$tabId")
+                    }
+                },
+            )
         }
     }
 
     override fun previousTrackMedia() {
         val ms = activeMediaSession
-        if (ms != null) {
-            ms.previousTrack()
+        if (com.example.media.BrowserMediaController.shouldUseMediaSessionSkip(ms != null, activeMediaSupportsPrev)) {
+            com.example.media.MediaEventLog.record("SKIP", "prev via MediaSession tab=$tabId")
+            ms!!.previousTrack()
         } else {
-            evaluateScript(com.example.media.BrowserMediaController.buildPageTrackNavigationScript(next = false))
+            com.example.media.MediaEventLog.record(
+                "SKIP",
+                "prev via pageScript tab=$tabId hasMs=${ms != null} feat=$activeMediaSupportsPrev",
+            )
+            evaluateScript(
+                script = com.example.media.BrowserMediaController.buildPageTrackNavigationScript(next = false),
+                callback = { raw ->
+                    if (!com.example.media.BrowserMediaController.didPageTrackNavigationSucceed(raw)) {
+                        com.example.media.MediaEventLog.record("SKIP", "prev no_control tab=$tabId")
+                    }
+                },
+            )
         }
     }
 
@@ -892,6 +931,8 @@ class GeckoBrowserSession(
         detachFromView()
         GeckoRuntimeProvider.clearActiveTabSessionIfMatches(geckoSession)
         activeMediaSession = null
+        activeMediaSupportsNext = false
+        activeMediaSupportsPrev = false
         try {
             geckoSession.close()
         } catch (t: Throwable) {

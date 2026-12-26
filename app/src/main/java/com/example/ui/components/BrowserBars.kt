@@ -100,6 +100,7 @@ import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -1053,6 +1054,10 @@ fun BrowserBottomBar(
                             val contentTint = if (isSelected) colorScheme.onPrimary else colorScheme.onSurface
                             val isFlashing = flashButtonId == buttonId
 
+                            val expandActionLabel = stringResource(R.string.media_action_expand)
+                            val canSwipeUpMedia = actionEnum == com.example.browser.BrowserActionId.MEDIA_PLAYER &&
+                                isMediaCircleHidden &&
+                                mediaState?.isActive == true
                             SmartNavigationButton(
                                 contentDescription = cdText,
                                 shortPressLabel = shortLabel,
@@ -1064,10 +1069,7 @@ fun BrowserBottomBar(
                                 showHoldProgressIndicator = showHoldProgressIndicator,
                                 testTag = buttonTag,
                                 onShortPress = {
-                                    if (actionEnum == com.example.browser.BrowserActionId.MEDIA_PLAYER &&
-                                        isMediaCircleHidden &&
-                                        mediaState?.isActive == true
-                                    ) {
+                                    if (canSwipeUpMedia) {
                                         flashButtonId = buttonId
                                         flashSeq++
                                         onRestoreMediaCircle()
@@ -1085,6 +1087,26 @@ fun BrowserBottomBar(
                                     if (longSpec != null) {
                                         onExecuteAction(longSpec.id)
                                     }
+                                },
+                                onSwipeUp = if (canSwipeUpMedia) {
+                                    {
+                                        flashButtonId = buttonId
+                                        flashSeq++
+                                        onRestoreMediaCircle()
+                                    }
+                                } else {
+                                    null
+                                },
+                                swipeUpThresholdDp = MEDIA_SWIPE_THRESHOLD_DP.toFloat(),
+                                extraCustomActions = if (canSwipeUpMedia) {
+                                    listOf(
+                                        CustomAccessibilityAction(label = expandActionLabel) {
+                                            onRestoreMediaCircle()
+                                            true
+                                        },
+                                    )
+                                } else {
+                                    emptyList()
                                 },
                                 modifier = Modifier
                                     .width(animatedItemWidth)

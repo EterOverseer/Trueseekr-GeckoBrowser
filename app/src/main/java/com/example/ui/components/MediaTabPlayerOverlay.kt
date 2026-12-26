@@ -23,6 +23,8 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -74,11 +76,18 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalViewConfiguration
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -91,6 +100,7 @@ import com.example.browser.UrlUtils
 import com.example.data.db.TabEntity
 import com.example.ui.design.LocalReducedMotion
 import kotlinx.coroutines.launch
+import kotlin.math.abs
 import kotlin.math.hypot
 import kotlin.math.roundToInt
 import kotlin.math.sin
@@ -588,7 +598,7 @@ const val MEDIA_VIEW_FRAME_TOP_INSET_DP =
     MEDIA_VIEW_FRAME_MARGIN_DP + MEDIA_VIEW_FRAME_BORDER_DP + MEDIA_VIEW_FRAME_HEADER_HEIGHT_DP
 const val MEDIA_VIEW_FRAME_BOTTOM_INSET_DP = MEDIA_VIEW_FRAME_MARGIN_DP + MEDIA_VIEW_FRAME_BORDER_DP
 const val MEDIA_VIEW_RETURN_BUTTON_HEIGHT_DP = 52
-private const val MEDIA_VIEW_SWIPE_DISMISS_THRESHOLD_DP = 28
+private const val MEDIA_VIEW_SWIPE_DISMISS_THRESHOLD_DP = MEDIA_SWIPE_THRESHOLD_DP
 
 /**
  * Lightweight popup frame rendered ON TOP of the stable WebContentViewport box when
@@ -600,14 +610,22 @@ private const val MEDIA_VIEW_SWIPE_DISMISS_THRESHOLD_DP = 28
 fun MediaTabPopupFrameOverlay(
     visible: Boolean,
     host: String,
+    onSwipeDownToPlayer: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     val reducedMotion = LocalReducedMotion.current
     val density = LocalDensity.current
+    val scope = rememberCoroutineScope()
     val colorScheme = MaterialTheme.colorScheme
     val progress = remember { Animatable(if (visible) 1f else 0f) }
+    val headerDragOffsetY = remember { Animatable(0f) }
+    val swipeThresholdPx = with(density) { MEDIA_VIEW_SWIPE_DISMISS_THRESHOLD_DP.dp.toPx() }
+    val latestOnSwipeDown by androidx.compose.runtime.rememberUpdatedState(onSwipeDownToPlayer)
 
     LaunchedEffect(visible, reducedMotion) {
+        if (!visible) {
+            headerDragOffsetY.snapTo(0f)
+        }
         val target = if (visible) 1f else 0f
         if (reducedMotion) {
             progress.animateTo(
@@ -635,6 +653,8 @@ fun MediaTabPopupFrameOverlay(
     } else {
         stringResource(R.string.media_view_frame_header_no_host)
     }
+    val swipeDownLabel = stringResource(R.string.media_view_header_swipe_down)
+    val collapseActionLabel = stringResource(R.string.media_action_collapse)
 
     val backgroundColor = colorScheme.background
     val primaryColor = colorScheme.primary
@@ -645,7 +665,11 @@ fun MediaTabPopupFrameOverlay(
             .fillMaxSize()
             .graphicsLayer {
                 alpha = clampedAlpha
-                translationY = if (reducedMotion) 0f else (1f - currentProgress) * riseDistancePx
+                translationY = if (reducedMotion) {
+                    0f
+                } else {
+                    (1f - currentProgress) * riseDistancePx + headerDragOffsetY.value
+                }
             }
             .testTag("media_tab_popup_frame"),
     ) {
@@ -709,7 +733,8 @@ fun MediaTabPopupFrameOverlay(
             )
         }
 
-        // Solid primary header inside the top of the frame
+        // Solid primary header inside the top of the frame.
+        // Vertical swipe-down is attached strictly to this header (never over web content).
         Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -729,6 +754,72 @@ fun MediaTabPopupFrameOverlay(
                     ),
                 )
                 .background(primaryColor)
+                .semantics {
+                    val cb = latestOnSwipeDown
+                    if (cb != null) {
+                        customActions = listOf(
+                            CustomAccessibilityAction(label = collapseActionLabel) {
+                                cb()
+                                true
+                            },
+                        )
+                    }
+                }
+                .then(
+                    if (onSwipeDownToPlayer != null) {
+                        Modifier.pointerInput(swipeThresholdPx, reducedMotion) {
+                            var totalDrag = 0f
+                            var lastDy = 0f
+                            var lastTime = 0L
+                            detectVerticalDragGestures(
+                                onDragStart = {
+                                    totalDrag = 0f
+                                    lastDy = 0f
+                                    lastTime = System.currentTimeMillis()
+                                },
+                                onVerticalDrag = { change, dragAmount ->
+                                    change.consume()
+                                    totalDrag = (totalDrag + dragAmount).coerceAtLeast(0f)
+                                    lastDy = dragAmount
+                                    lastTime = System.currentTimeMillis()
+                                    if (!reducedMotion) {
+                                        scope.launch {
+                                            headerDragOffsetY.snapTo(totalDrag.coerceAtMost(swipeThresholdPx * 2.5f))
+                                        }
+                                    }
+                                },
+                                onDragEnd = {
+                                    val dtSec = (System.currentTimeMillis() - lastTime).coerceAtLeast(1L) / 1000f
+                                    val velocity = lastDy / dtSec
+                                    if (totalDrag >= swipeThresholdPx || velocity > MEDIA_SWIPE_FLING_VELOCITY_PX) {
+                                        latestOnSwipeDown?.invoke()
+                                    } else if (!reducedMotion) {
+                                        scope.launch {
+                                            headerDragOffsetY.animateTo(
+                                                targetValue = 0f,
+                                                animationSpec = spring(dampingRatio = 0.72f, stiffness = 400f),
+                                            )
+                                        }
+                                    }
+                                    totalDrag = 0f
+                                },
+                                onDragCancel = {
+                                    totalDrag = 0f
+                                    if (!reducedMotion) {
+                                        scope.launch {
+                                            headerDragOffsetY.animateTo(
+                                                targetValue = 0f,
+                                                animationSpec = spring(dampingRatio = 0.72f, stiffness = 400f),
+                                            )
+                                        }
+                                    }
+                                },
+                            )
+                        }
+                    } else {
+                        Modifier
+                    },
+                )
                 .padding(horizontal = 16.dp)
                 .testTag("media_tab_popup_frame_header"),
         ) {
@@ -746,6 +837,26 @@ fun MediaTabPopupFrameOverlay(
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f),
             )
+            if (onSwipeDownToPlayer != null) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(2.dp),
+                    modifier = Modifier.testTag("media_tab_popup_frame_header_swipe_hint"),
+                ) {
+                    Text(
+                        text = swipeDownLabel,
+                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Medium),
+                        color = onPrimaryColor.copy(alpha = 0.9f),
+                        maxLines = 1,
+                    )
+                    Icon(
+                        imageVector = Icons.Rounded.KeyboardArrowDown,
+                        contentDescription = null,
+                        tint = onPrimaryColor.copy(alpha = 0.9f),
+                        modifier = Modifier.size(16.dp),
+                    )
+                }
+            }
         }
     }
 }
@@ -767,8 +878,11 @@ fun MediaTabReturnButton(
     val density = LocalDensity.current
     val scope = rememberCoroutineScope()
     val colorScheme = MaterialTheme.colorScheme
+    val viewConfig = LocalViewConfiguration.current
     val buttonCd = stringResource(R.string.media_view_return_button_cd)
     val label = stringResource(R.string.media_view_return_button)
+    val collapseActionLabel = stringResource(R.string.media_action_collapse)
+    val latestOnReturn by androidx.compose.runtime.rememberUpdatedState(onReturnToMediaMode)
 
     val swipeThresholdPx = with(density) { MEDIA_VIEW_SWIPE_DISMISS_THRESHOLD_DP.dp.toPx() }
     val dragOffsetY = remember { Animatable(0f) }
@@ -849,42 +963,76 @@ fun MediaTabReturnButton(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(MEDIA_VIEW_RETURN_BUTTON_HEIGHT_DP.dp)
-                    .graphicsLayer { translationY = dragOffsetY.value }
+                    .graphicsLayer { translationY = if (reducedMotion) 0f else dragOffsetY.value }
                     .clip(CircleShape)
-                    .pointerInput(swipeThresholdPx) {
-                        var totalDrag = 0f
-                        detectVerticalDragGestures(
-                            onDragStart = { totalDrag = 0f },
-                            onVerticalDrag = { change, dragAmount ->
-                                change.consume()
-                                totalDrag = (totalDrag + dragAmount).coerceAtLeast(0f)
-                                scope.launch {
-                                    dragOffsetY.snapTo(totalDrag.coerceAtMost(swipeThresholdPx * 2f))
-                                }
-                            },
-                            onDragEnd = {
-                                if (totalDrag >= swipeThresholdPx) {
-                                    onReturnToMediaMode()
-                                } else {
-                                    scope.launch {
-                                        dragOffsetY.animateTo(
-                                            targetValue = 0f,
-                                            animationSpec = spring(dampingRatio = 0.7f, stiffness = 420f),
-                                        )
-                                    }
-                                }
-                                totalDrag = 0f
-                            },
-                            onDragCancel = {
-                                totalDrag = 0f
-                                scope.launch {
-                                    dragOffsetY.animateTo(0f, spring(dampingRatio = 0.7f, stiffness = 420f))
-                                }
+                    .semantics {
+                        role = Role.Button
+                        contentDescription = buttonCd
+                        onClick(label = label) {
+                            latestOnReturn()
+                            true
+                        }
+                        customActions = listOf(
+                            CustomAccessibilityAction(label = collapseActionLabel) {
+                                latestOnReturn()
+                                true
                             },
                         )
                     }
-                    .clickable(onClick = onReturnToMediaMode)
-                    .semantics { contentDescription = buttonCd }
+                    .pointerInput(swipeThresholdPx, reducedMotion) {
+                        val touchSlop = viewConfig.touchSlop
+                        awaitEachGesture {
+                            val down = awaitFirstDown(requireUnconsumed = false)
+                            var totalDx = 0f
+                            var totalDy = 0f
+                            var draggingDown = false
+                            var movedOut = false
+                            var lastDy = 0f
+                            var lastTime = System.currentTimeMillis()
+                            while (true) {
+                                val event = awaitPointerEvent()
+                                val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                                if (!change.pressed) {
+                                    if (draggingDown) {
+                                        val dtSec = (System.currentTimeMillis() - lastTime).coerceAtLeast(1L) / 1000f
+                                        val velocity = lastDy / dtSec
+                                        if (totalDy >= swipeThresholdPx || velocity > MEDIA_SWIPE_FLING_VELOCITY_PX) {
+                                            latestOnReturn()
+                                        } else if (!reducedMotion) {
+                                            scope.launch {
+                                                dragOffsetY.animateTo(
+                                                    targetValue = 0f,
+                                                    animationSpec = spring(dampingRatio = 0.7f, stiffness = 420f),
+                                                )
+                                            }
+                                        }
+                                    } else if (!movedOut) {
+                                        latestOnReturn()
+                                    }
+                                    break
+                                }
+                                val delta = change.positionChange()
+                                totalDx += delta.x
+                                totalDy += delta.y
+                                lastDy = delta.y
+                                lastTime = System.currentTimeMillis()
+                                if (!draggingDown && (abs(totalDx) > touchSlop || abs(totalDy) > touchSlop)) {
+                                    if (totalDy > touchSlop && abs(totalDy) >= abs(totalDx)) {
+                                        draggingDown = true
+                                    } else {
+                                        movedOut = true
+                                    }
+                                }
+                                if (draggingDown) {
+                                    change.consume()
+                                    if (!reducedMotion) {
+                                        val clamped = totalDy.coerceIn(0f, swipeThresholdPx * 2f)
+                                        scope.launch { dragOffsetY.snapTo(clamped) }
+                                    }
+                                }
+                            }
+                        }
+                    }
                     .testTag("media_tab_return_button"),
             ) {
                 Row(
