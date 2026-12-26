@@ -1103,4 +1103,20 @@
     <string name="media_tab_browse_cd">เรียกดูหน้า YouTube</string>
     <string name="media_tab_return_cd">ส่งกลับเป็นแท็บปกติ</string>
     <string name="media_tab_drop_target_cd">วางแท็บ YouTube เพื่อเล่นใน Media Player</string>
+    <string name="media_tab_sheet_drop_zone">วางที่นี่เพื่อเล่นใน Media Player</string>
+    <string name="media_browse_back_to_media">← โหมด Media</string>
+    <string name="media_browse_title_youtube">YouTube</string>
+    <string name="media_browse_loading">กำลังโหลด YouTube…</string>
+    <string name="media_browse_error_title">ไม่สามารถโหลด YouTube ได้</string>
+    <string name="media_browse_retry">ลองใหม่</string>
+    <string name="media_browse_switch_failed">ไม่สามารถเปิดวิดีโอที่เลือกได้ กำลังเล่นรายการเดิมต่อ</string>
+
+    <!-- Crash Recorder -->
+    <string name="crash_dialog_title">แอปปิดตัวครั้งก่อน</string>
+    <string name="crash_dialog_copy">คัดลอก</string>
+    <string name="crash_dialog_copied">คัดลอกบันทึกลงคลิปบอร์ดแล้ว</string>
+    <string name="crash_dialog_close">ปิด</string>
+    <string name="settings_last_crash_log">บันทึกการปิดตัวล่าสุด</string>
+    <string name="settings_last_crash_log_desc">ดูรายละเอียดข้อผิดพลาดล่าสุดเพื่อช่วยตรวจสอบปัญหา</string>
+    <string name="settings_last_crash_log_empty">ไม่มีบันทึกการปิดตัวล่าสุด</string>
 </resources>

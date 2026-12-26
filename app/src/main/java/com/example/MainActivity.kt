@@ -236,6 +236,19 @@ fun TrueSeekrBrowserScreen(viewModel: BrowserViewModel) {
     val keyboardController = LocalSoftwareKeyboardController.current
     var isEditingAddress by remember { mutableStateOf(false) }
 
+    var pendingCrashTrace by remember {
+        mutableStateOf(com.example.crash.CrashRecorder.readPendingCrash(context))
+    }
+    if (pendingCrashTrace != null) {
+        com.example.crash.CrashReportDialog(
+            traceText = pendingCrashTrace,
+            onDismiss = {
+                com.example.crash.CrashRecorder.clearPendingCrash(context)
+                pendingCrashTrace = null
+            },
+        )
+    }
+
     var pendingFileRequest by remember {
         mutableStateOf<com.example.browser.engine.EngineFileChooserRequest?>(null)
     }
@@ -530,6 +543,7 @@ fun TrueSeekrBrowserScreen(viewModel: BrowserViewModel) {
     val hasMediaButtonOnBar = BrowserActionId.MEDIA_PLAYER.id in customLayout.bottomBarIds
     val mediaTabSnapshot by viewModel.mediaTabSnapshot.collectAsStateWithLifecycle()
     val isMediaBrowseMode by viewModel.isMediaBrowseMode.collectAsStateWithLifecycle()
+    val browseMediaUiState by viewModel.browseMediaUiState.collectAsStateWithLifecycle()
     val activeMediaTab = state.mediaTab
     val isBrowsingMediaTab = isMediaBrowseMode && activeMediaTab != null
 
@@ -954,17 +968,7 @@ fun TrueSeekrBrowserScreen(viewModel: BrowserViewModel) {
                     onRetryPage = { viewModel.reloadOrStop() },
                 )
 
-                if (isBrowsingMediaTab && activeMediaTab != null) {
-                    val mediaSession = viewModel.getOrCreateSession(activeMediaTab)
-                    MediaTabBrowseOverlay(
-                        session = mediaSession,
-                        title = activeMediaTab.title,
-                        host = UrlUtils.displayHostOrUrl(activeMediaTab.url),
-                        canGoBack = mediaSession.canGoBack,
-                        onDone = { viewModel.setMediaBrowseMode(false) },
-                        modifier = Modifier.fillMaxSize(),
-                    )
-                }
+                // Browse overlay moved to top-level Box below so it spans full height between status bar and navbar
             }
 
             // Bottom Zone Bars (strictly below WebView; moves above IME when address bar is bottom)
@@ -979,8 +983,50 @@ fun TrueSeekrBrowserScreen(viewModel: BrowserViewModel) {
             }
         }
 
+        // Full-height YouTube browse overlay (separate temporary GeckoSession) between status bar and navbar
+        if (isBrowsingMediaTab && activeMediaTab != null) {
+            val browseSession = viewModel.getOrCreateBrowseMediaSession()
+            val bottomZoneReserveDp = barDesign.bottomBars.sumOf { block ->
+                when (block) {
+                    BrowserBarBlock.BUTTON_BAR -> barDesign.heightFor(block) + if (floatBottomBarAsOverlay) 12 else 0
+                    else -> barDesign.heightFor(block)
+                }
+            }
+            if (browseSession != null) {
+                MediaTabBrowseOverlay(
+                    session = browseSession,
+                    browseState = browseMediaUiState,
+                    currentMediaTitle = mediaState.title.ifBlank { activeMediaTab.title },
+                    isPlaying = mediaState.isPlaying,
+                    supportsPrevious = mediaState.supportsPrevious,
+                    supportsNext = mediaState.supportsNext,
+                    onBackToMedia = { viewModel.setMediaBrowseMode(false) },
+                    onRetry = { viewModel.retryBrowseMediaPage() },
+                    onTogglePlayPause = { viewModel.mediaController.togglePlayPause() },
+                    onSkipPrevious = { viewModel.mediaController.skipPrevious() },
+                    onSkipNext = { viewModel.mediaController.skipNext() },
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .statusBarsPadding()
+                        .windowInsetsPadding(bottomZoneInsets)
+                        .padding(bottom = bottomZoneReserveDp.dp),
+                )
+            }
+        }
+
         // Overlay: floating bottom navbar + unified Deck + Circle/Capsule (never resizes GeckoView)
-        if (floatBottomBarAsOverlay) {
+        // Compose the circle/capsule AFTER the bar so the circle is always visible above the navbar top edge.
+        val buttonBarIndexInBottom = barDesign.bottomBars.indexOf(BrowserBarBlock.BUTTON_BAR)
+        val circleBarTopOffsetDp = when {
+            floatBottomBarAsOverlay -> buttonBarHeightDp + 12
+            buttonBarIndexInBottom >= 0 -> barDesign.bottomBars
+                .drop(buttonBarIndexInBottom)
+                .sumOf { barDesign.heightFor(it) }
+            else -> 0
+        }
+        val shouldRenderBottomOverlayBox = floatBottomBarAsOverlay ||
+            (canShowMediaOverlay && buttonBarIndexInBottom >= 0)
+        if (shouldRenderBottomOverlayBox) {
             Box(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
@@ -988,11 +1034,14 @@ fun TrueSeekrBrowserScreen(viewModel: BrowserViewModel) {
                     .windowInsetsPadding(bottomZoneInsets),
                 contentAlignment = Alignment.BottomCenter,
             ) {
-                if (canShowMediaOverlay) {
+                if (floatBottomBarAsOverlay) {
+                    renderFloatingButtonBar(true, barDesign.bottomBars.lastIndex, barDesign.bottomBars.size, true)
+                }
+                if (canShowMediaOverlay && circleBarTopOffsetDp > 0) {
                     com.example.ui.components.FloatingMediaCircleAndCapsuleOverlay(
                         mediaState = mediaState,
                         displayState = floatingMedia.displayState,
-                        barHeightDp = buttonBarHeightDp + 12,
+                        barHeightDp = circleBarTopOffsetDp,
                         mediaSlotCenterXFraction = measuredMediaSlotCenterFraction ?: mediaSlotCenterFraction,
                         hapticsEnabled = state.settings.smartNavHapticsEnabled,
                         hasLongPressAction = mediaHasLongPress,
@@ -1020,7 +1069,6 @@ fun TrueSeekrBrowserScreen(viewModel: BrowserViewModel) {
                         },
                     )
                 }
-                renderFloatingButtonBar(true, barDesign.bottomBars.lastIndex, barDesign.bottomBars.size, true)
             }
         }
 

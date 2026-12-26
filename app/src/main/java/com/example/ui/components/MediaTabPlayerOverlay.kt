@@ -32,13 +32,21 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.CloudOff
 import androidx.compose.material.icons.rounded.MusicNote
+import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.SkipNext
+import androidx.compose.material.icons.rounded.SkipPrevious
+import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -546,6 +554,8 @@ fun MediaSnapshotCard(
 /**
  * Live TextureView-backed GeckoView hosting the media tab's exact existing GeckoSession.
  * Uses [GeckoView.BACKEND_TEXTURE_VIEW] so it can be clipped and animated smoothly.
+ * Detaches only the exact [GeckoView] instance owned by this composable so a disposed
+ * view never releases a newer view attached to the same session.
  */
 @Composable
 fun MediaTabGeckoPlayerView(
@@ -554,7 +564,7 @@ fun MediaTabGeckoPlayerView(
     showSnapshotOnly: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
-    val activeSessionRef = remember { mutableStateOf<BrowserEngineSession?>(null) }
+    val attachedViewRef = remember(session) { mutableStateOf<GeckoView?>(null) }
 
     Box(
         modifier = modifier
@@ -572,11 +582,19 @@ fun MediaTabGeckoPlayerView(
                 factory = { ctx ->
                     GeckoView(ctx).apply {
                         setViewBackend(GeckoView.BACKEND_TEXTURE_VIEW)
+                        attachedViewRef.value = this
+                        session.attachToPlayerView(this)
                     }
                 },
                 update = { geckoView ->
-                    activeSessionRef.value = session
+                    attachedViewRef.value = geckoView
                     session.attachToPlayerView(geckoView)
+                },
+                onRelease = { geckoView ->
+                    if (attachedViewRef.value === geckoView) {
+                        attachedViewRef.value = null
+                    }
+                    session.detachFromView(geckoView)
                 },
                 modifier = Modifier.fillMaxSize(),
             )
@@ -585,38 +603,59 @@ fun MediaTabGeckoPlayerView(
 
     DisposableEffect(session, showSnapshotOnly) {
         onDispose {
-            if (!showSnapshotOnly && activeSessionRef.value === session) {
-                session.detachFromView()
-                activeSessionRef.value = null
+            if (!showSnapshotOnly) {
+                val ownedView = attachedViewRef.value
+                attachedViewRef.value = null
+                if (ownedView != null) {
+                    session.detachFromView(ownedView)
+                }
             }
         }
     }
 }
 
 /**
- * Full-area YouTube browse mode overlay anchored below the tab strip so users can search,
- * scroll, and pick another video inside the exact same GeckoSession while audio continues.
+ * UI state for the separate temporary YouTube browse session.
+ */
+data class MediaBrowseUiState(
+    val isLoading: Boolean = true,
+    val hasLoadedFirstPaint: Boolean = false,
+    val errorMessage: String? = null,
+    val canGoBack: Boolean = false,
+    val url: String = YOUTUBE_BROWSE_HOME_URL,
+) {
+    companion object {
+        const val YOUTUBE_BROWSE_HOME_URL = "https://m.youtube.com/"
+    }
+}
+
+/**
+ * Full-height YouTube browse overlay positioned between the status bar and navbar.
+ * Hosts a separate temporary [GeckoSession] while the media session keeps playing uninterrupted.
  */
 @Composable
 fun MediaTabBrowseOverlay(
     session: BrowserEngineSession,
-    title: String,
-    host: String,
-    canGoBack: Boolean,
-    onDone: () -> Unit,
+    browseState: MediaBrowseUiState,
+    currentMediaTitle: String,
+    isPlaying: Boolean,
+    supportsPrevious: Boolean,
+    supportsNext: Boolean,
+    onBackToMedia: () -> Unit,
+    onRetry: () -> Unit,
+    onTogglePlayPause: () -> Unit,
+    onSkipPrevious: () -> Unit,
+    onSkipNext: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val colorScheme = MaterialTheme.colorScheme
-    val subtitle = stringResource(
-        R.string.media_tab_source_subtitle,
-        host.ifBlank { "youtube.com" },
-    )
+    val canNavigateBack = browseState.canGoBack || session.canGoBack
 
     BackHandler(enabled = true) {
-        if (canGoBack || session.canGoBack) {
+        if (canNavigateBack) {
             session.goBack()
         } else {
-            onDone()
+            onBackToMedia()
         }
     }
 
@@ -636,34 +675,30 @@ fun MediaTabBrowseOverlay(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(52.dp)
-                    .padding(start = 16.dp, end = 6.dp),
+                    .padding(horizontal = 8.dp),
             ) {
-                Column(modifier = Modifier.weight(1f)) {
+                TextButton(
+                    onClick = onBackToMedia,
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .testTag("media_tab_browse_done_button"),
+                ) {
                     Text(
-                        text = title.ifBlank { host.ifBlank { "YouTube" } },
-                        style = MaterialTheme.typography.titleSmall,
+                        text = stringResource(R.string.media_browse_back_to_media),
                         fontWeight = FontWeight.SemiBold,
                         maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    Text(
-                        text = subtitle,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
                     )
                 }
                 Spacer(modifier = Modifier.width(8.dp))
-                TextButton(
-                    onClick = onDone,
-                    modifier = Modifier.testTag("media_tab_browse_done_button"),
-                ) {
-                    Text(
-                        text = stringResource(R.string.media_tab_browse_done),
-                        fontWeight = FontWeight.Bold,
-                    )
-                }
+                Text(
+                    text = stringResource(R.string.media_browse_title_youtube),
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
             }
         }
 
@@ -671,7 +706,7 @@ fun MediaTabBrowseOverlay(
             modifier = Modifier
                 .weight(1f)
                 .fillMaxWidth()
-                .background(Color.Black),
+                .background(colorScheme.background),
         ) {
             MediaTabGeckoPlayerView(
                 session = session,
@@ -679,6 +714,144 @@ fun MediaTabBrowseOverlay(
                 showSnapshotOnly = false,
                 modifier = Modifier.fillMaxSize(),
             )
+
+            if (browseState.errorMessage != null) {
+                Surface(
+                    color = colorScheme.background,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .testTag("media_browse_error_state"),
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(24.dp),
+                        verticalArrangement = Arrangement.Center,
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.CloudOff,
+                            contentDescription = null,
+                            tint = colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(44.dp),
+                        )
+                        Spacer(modifier = Modifier.height(12.dp))
+                        Text(
+                            text = stringResource(R.string.media_browse_error_title),
+                            style = MaterialTheme.typography.titleMedium,
+                            color = colorScheme.onBackground,
+                        )
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Text(
+                            text = browseState.errorMessage,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = colorScheme.onSurfaceVariant,
+                        )
+                        Spacer(modifier = Modifier.height(16.dp))
+                        Button(
+                            onClick = onRetry,
+                            modifier = Modifier.testTag("media_browse_retry_button"),
+                        ) {
+                            Text(text = stringResource(R.string.media_browse_retry))
+                        }
+                    }
+                }
+            } else if (!browseState.hasLoadedFirstPaint) {
+                Surface(
+                    color = colorScheme.background,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .testTag("media_browse_loading_state"),
+                ) {
+                    Column(
+                        modifier = Modifier.fillMaxSize(),
+                        verticalArrangement = Arrangement.Center,
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        CircularProgressIndicator(
+                            color = colorScheme.primary,
+                            modifier = Modifier.size(36.dp),
+                        )
+                        Spacer(modifier = Modifier.height(12.dp))
+                        Text(
+                            text = stringResource(R.string.media_browse_loading),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+            }
+        }
+
+        // Mini playback bar keeping the background media tab controllable while browsing YouTube
+        Surface(
+            color = colorScheme.surfaceContainerHigh,
+            tonalElevation = 3.dp,
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("media_browse_mini_bar"),
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(56.dp)
+                    .padding(start = 14.dp, end = 4.dp),
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.MusicNote,
+                    contentDescription = null,
+                    tint = colorScheme.primary,
+                    modifier = Modifier.size(18.dp),
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(
+                    text = currentMediaTitle.ifBlank { stringResource(R.string.media_browse_title_youtube) },
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.Medium,
+                    color = colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+                IconButton(
+                    onClick = onSkipPrevious,
+                    enabled = supportsPrevious,
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .testTag("media_browse_prev_button"),
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.SkipPrevious,
+                        contentDescription = stringResource(R.string.media_player_prev),
+                    )
+                }
+                IconButton(
+                    onClick = onTogglePlayPause,
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .testTag("media_browse_play_pause_button"),
+                ) {
+                    Icon(
+                        imageVector = if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                        contentDescription = stringResource(
+                            if (isPlaying) R.string.media_player_pause else R.string.media_player_play,
+                        ),
+                    )
+                }
+                IconButton(
+                    onClick = onSkipNext,
+                    enabled = supportsNext,
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .testTag("media_browse_next_button"),
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.SkipNext,
+                        contentDescription = stringResource(R.string.media_player_next),
+                    )
+                }
+            }
         }
     }
 }

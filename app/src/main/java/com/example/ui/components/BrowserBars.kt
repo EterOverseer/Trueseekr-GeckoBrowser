@@ -699,10 +699,9 @@ fun PopupBlockedBanner(
     }
 }
 
-private fun isDestinationNavAction(actionId: String): Boolean = when (com.example.browser.BrowserActionId.fromId(actionId)) {
+internal fun isDestinationNavAction(actionId: String): Boolean = when (com.example.browser.BrowserActionId.fromId(actionId)) {
     com.example.browser.BrowserActionId.HOME,
     com.example.browser.BrowserActionId.TABS,
-    com.example.browser.BrowserActionId.MENU,
     com.example.browser.BrowserActionId.LIBRARY,
     com.example.browser.BrowserActionId.BOOKMARKS,
     com.example.browser.BrowserActionId.HISTORY,
@@ -724,14 +723,6 @@ private fun navPillLabelFor(
     cometRingState: com.example.browser.ProcessCometRingState,
 ): String {
     val actionEnum = com.example.browser.BrowserActionId.fromId(actionId)
-    if (actionEnum == com.example.browser.BrowserActionId.MENU) {
-        val pct = when (cometRingState) {
-            is com.example.browser.ProcessCometRingState.SingleRunning -> cometRingState.progressPercent
-            is com.example.browser.ProcessCometRingState.MultiRunning -> cometRingState.primaryPercent
-            else -> null
-        }
-        return if (pct != null) "$pct%" else stringResource(R.string.nav_pill_setting)
-    }
     return when (actionEnum) {
         com.example.browser.BrowserActionId.HOME -> stringResource(R.string.nav_pill_home)
         com.example.browser.BrowserActionId.TABS -> stringResource(R.string.nav_pill_tabs)

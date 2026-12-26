@@ -135,4 +135,34 @@ object UrlUtils {
             host.endsWith(".youtube.com") ||
             host == "youtu.be"
     }
+
+    /**
+     * Matches YouTube watch pages, Shorts, and youtu.be short links (not Home/Search/Channel).
+     * Used by Media Browse mode to intercept SPA or full-page video selections.
+     */
+    fun isYouTubeWatchOrShortsUrl(url: String?): Boolean {
+        if (!isHttpOrHttps(url)) return false
+        val trimmed = url?.trim().orEmpty()
+        val parsed = runCatching { java.net.URI(trimmed) }.getOrNull() ?: return false
+        val host = parsed.host?.lowercase()?.removeSuffix(".") ?: return false
+        val path = parsed.rawPath.orEmpty()
+        val query = parsed.rawQuery.orEmpty()
+
+        if (host == "youtu.be") {
+            return path.trim('/').isNotEmpty()
+        }
+        val isYtHost = host == "youtube.com" || host.endsWith(".youtube.com")
+        if (!isYtHost) return false
+
+        if (path.startsWith("/shorts/")) {
+            return path.removePrefix("/shorts/").trim('/').isNotEmpty()
+        }
+        if (path == "/watch" || path.startsWith("/watch/")) {
+            val hasVideoParam = query.split('&').any { part ->
+                part.startsWith("v=") && part.length > 2
+            }
+            return hasVideoParam || path.removePrefix("/watch").trim('/').isNotEmpty()
+        }
+        return false
+    }
 }

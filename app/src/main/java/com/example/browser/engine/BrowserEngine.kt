@@ -85,6 +85,7 @@ interface BrowserEngineSession {
     fun attachToView(view: View)
     fun attachToPlayerView(view: View) { attachToView(view) }
     fun detachFromView()
+    fun detachFromView(view: View) { detachFromView() }
     fun captureSnapshotBitmap(callback: (Bitmap?) -> Unit) { callback(null) }
     fun setCompactVideoMode(enabled: Boolean) {}
     fun loadUrl(url: String, headers: Map<String, String> = emptyMap())
@@ -135,6 +136,7 @@ interface BrowserEngineNavigationDelegate {
     fun onApplyPageCustomHideRules(tabId: Long, session: BrowserEngineSession, pageUrl: String)
     fun onSessionTouched()
     fun onSessionStateUpdated(tabId: Long, savedStateBlob: ByteArray?)
+    fun onFirstComposite(tabId: Long) {}
 }
 
 interface BrowserEngineDownloadDelegate {

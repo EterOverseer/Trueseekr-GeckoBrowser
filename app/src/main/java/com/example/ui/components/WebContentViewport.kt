@@ -91,9 +91,13 @@ fun WebContentViewport(
             )
         } else {
             key(activeTab.id) {
+                val attachedSession = androidx.compose.runtime.remember(activeTab.id) {
+                    androidx.compose.runtime.mutableStateOf<BrowserEngineSession?>(null)
+                }
                 AndroidView(
                     factory = { ctx ->
                         val session = sessionProvider(activeTab)
+                        attachedSession.value = session
                         GeckoView(ctx).apply {
                             layoutParams = ViewGroup.LayoutParams(
                                 ViewGroup.LayoutParams.MATCH_PARENT,
@@ -104,10 +108,17 @@ fun WebContentViewport(
                     },
                     update = { geckoView ->
                         val session = sessionProvider(activeTab)
+                        attachedSession.value = session
                         session.attachToView(geckoView)
                     },
                     onRelease = { geckoView ->
-                        geckoView.releaseSession()
+                        val prev = attachedSession.value
+                        if (prev != null) {
+                            prev.detachFromView(geckoView)
+                            attachedSession.value = null
+                        } else if (geckoView.session != null) {
+                            runCatching { geckoView.releaseSession() }
+                        }
                     },
                     modifier = Modifier
                         .fillMaxSize()

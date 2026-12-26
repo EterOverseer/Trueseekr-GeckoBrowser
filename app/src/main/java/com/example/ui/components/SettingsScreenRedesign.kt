@@ -40,6 +40,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Backup
+import androidx.compose.material.icons.rounded.BugReport
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.CleaningServices
 import androidx.compose.material.icons.rounded.Close
@@ -2295,6 +2296,32 @@ private fun SettingsDataSection(
             label = stringResource(R.string.settings_clear_cookies),
             testTag = "settings_clear_cookies_button",
             onClick = onClearCookies,
+        )
+    }
+
+    var showLastCrashDialog by remember { mutableStateOf(false) }
+    var lastCrashTrace by remember { mutableStateOf<String?>(null) }
+    if (showLastCrashDialog) {
+        com.example.crash.CrashReportDialog(
+            traceText = lastCrashTrace,
+            onDismiss = { showLastCrashDialog = false },
+        )
+    }
+    SettingsCardContainer(palette) {
+        CleanupRowButton(
+            palette = palette,
+            icon = Icons.Rounded.BugReport,
+            label = stringResource(R.string.settings_last_crash_log),
+            testTag = "settings_last_crash_log_button",
+            onClick = {
+                lastCrashTrace = com.example.crash.CrashRecorder.readLastCrash(context)
+                showLastCrashDialog = true
+            },
+        )
+        Text(
+            text = stringResource(R.string.settings_last_crash_log_desc),
+            style = MaterialTheme.typography.bodySmall,
+            color = palette.textSecondary,
         )
     }
 

@@ -437,6 +437,10 @@ class GeckoBrowserSession(
                     ),
                 )
             }
+
+            override fun onFirstComposite(session: GeckoSession) {
+                navigationDelegate.onFirstComposite(tabId)
+            }
         }
 
         geckoSession.mediaSessionDelegate = object : MediaSession.Delegate {
@@ -601,7 +605,12 @@ class GeckoBrowserSession(
     }
 
     override fun attachToView(view: View) {
+        if (isClosed) return
         val geckoView = view as? GeckoView ?: return
+        if (attachedView === geckoView && geckoView.session === geckoSession) {
+            GeckoRuntimeProvider.setActiveTabSession(geckoSession)
+            return
+        }
         geckoView.setOnTouchListener { _, _ ->
             lastUserTouchElapsedMs = SystemClock.uptimeMillis()
             navigationDelegate.onSessionTouched()
@@ -609,10 +618,12 @@ class GeckoBrowserSession(
         }
         val previous = attachedView
         if (previous != null && previous !== geckoView && previous.session === geckoSession) {
-            previous.releaseSession()
+            runCatching { previous.releaseSession() }
         }
         if (geckoView.session !== geckoSession) {
-            geckoView.releaseSession()
+            if (geckoView.session != null) {
+                runCatching { geckoView.releaseSession() }
+            }
             geckoView.setSession(geckoSession)
         }
         attachedView = geckoView
@@ -620,7 +631,11 @@ class GeckoBrowserSession(
     }
 
     override fun attachToPlayerView(view: View) {
+        if (isClosed) return
         val geckoView = view as? GeckoView ?: return
+        if (attachedView === geckoView && geckoView.session === geckoSession) {
+            return
+        }
         geckoView.setOnTouchListener { _, _ ->
             lastUserTouchElapsedMs = SystemClock.uptimeMillis()
             navigationDelegate.onSessionTouched()
@@ -628,10 +643,12 @@ class GeckoBrowserSession(
         }
         val previous = attachedView
         if (previous != null && previous !== geckoView && previous.session === geckoSession) {
-            previous.releaseSession()
+            runCatching { previous.releaseSession() }
         }
         if (geckoView.session !== geckoSession) {
-            geckoView.releaseSession()
+            if (geckoView.session != null) {
+                runCatching { geckoView.releaseSession() }
+            }
             geckoView.setSession(geckoSession)
         }
         attachedView = geckoView
@@ -641,9 +658,23 @@ class GeckoBrowserSession(
     override fun detachFromView() {
         val gv = attachedView
         if (gv != null && gv.session === geckoSession) {
-            gv.releaseSession()
+            runCatching { gv.releaseSession() }
         }
         attachedView = null
+    }
+
+    override fun detachFromView(view: View) {
+        val geckoView = view as? GeckoView ?: return
+        if (attachedView === geckoView) {
+            if (geckoView.session === geckoSession) {
+                runCatching { geckoView.releaseSession() }
+            }
+            attachedView = null
+        } else if (geckoView.session === geckoSession) {
+            // Defensive: if the view still holds our session despite attachedView moving,
+            // release it only on that stale view without clearing attachedView.
+            runCatching { geckoView.releaseSession() }
+        }
     }
 
     override fun captureSnapshotBitmap(callback: (Bitmap?) -> Unit) {

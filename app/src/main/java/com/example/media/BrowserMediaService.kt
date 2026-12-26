@@ -103,6 +103,7 @@ class BrowserMediaService : Service() {
             ACTION_NEXT -> controller.skipNext()
             ACTION_STOP -> {
                 controller.stop()
+                promoteToForegroundSafely(buildNotification(controller.state.value))
                 releasePlaybackLocks()
                 stopForeground(STOP_FOREGROUND_REMOVE)
                 stopSelf()
@@ -112,6 +113,7 @@ class BrowserMediaService : Service() {
 
         val state = controller.state.value
         if (!state.isActive) {
+            promoteToForegroundSafely(buildNotification(state))
             releasePlaybackLocks()
             stopForeground(STOP_FOREGROUND_REMOVE)
             stopSelf()
@@ -121,23 +123,29 @@ class BrowserMediaService : Service() {
         syncPlaybackLocks(keepAwake = state.isPlaying)
         updateSession(state)
         val notification = buildNotification(state)
-        return try {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                startForeground(
-                    NOTIFICATION_ID,
-                    notification,
-                    ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK,
-                )
-            } else {
-                startForeground(NOTIFICATION_ID, notification)
-            }
+        return if (promoteToForegroundSafely(notification)) {
             START_STICKY
-        } catch (err: Throwable) {
-            Log.w(TAG, "Unable to start media foreground service", err)
+        } else {
             releasePlaybackLocks()
             stopSelf()
             START_NOT_STICKY
         }
+    }
+
+    private fun promoteToForegroundSafely(notification: Notification): Boolean = try {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            startForeground(
+                NOTIFICATION_ID,
+                notification,
+                ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK,
+            )
+        } else {
+            startForeground(NOTIFICATION_ID, notification)
+        }
+        true
+    } catch (err: Throwable) {
+        Log.w(TAG, "Unable to start media foreground service", err)
+        false
     }
 
     override fun onBind(intent: Intent?): IBinder? = null

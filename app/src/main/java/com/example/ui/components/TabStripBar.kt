@@ -4,6 +4,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.layout.Arrangement
@@ -80,6 +81,7 @@ import com.example.browser.TabStripEntry
 import com.example.browser.UrlUtils
 import com.example.data.db.TabEntity
 import com.example.data.db.TabGroupEntity
+import com.example.ui.design.LocalReducedMotion
 import com.example.ui.design.TsRadius
 import kotlinx.coroutines.delay
 import kotlin.math.min
@@ -123,6 +125,7 @@ fun TabStripBar(
 ) {
     val clampedHeightDp = BarHeightRegistry.clamp(BrowserBarBlock.TAB_STRIP, heightDp)
     val haptics = LocalHapticFeedback.current
+    val reducedMotion = LocalReducedMotion.current
     val listState = rememberLazyListState()
     val itemBounds = remember { mutableStateMapOf<String, Rect>() }
     var rowBoundsInWindow by remember { mutableStateOf(Rect.Zero) }
@@ -302,6 +305,65 @@ fun TabStripBar(
                 }
             }
             delay(16L)
+        }
+    }
+
+    // Auto-scroll strip so active tab is fully visible (centered when possible).
+    // Never scrolls while dragging a tab or when the tab is already fully visible.
+    LaunchedEffect(activeTabId, entries, draggedTabId, reducedMotion) {
+        if (draggedTabId != null) return@LaunchedEffect
+        val targetIndex = entries.indexOfFirst { entry ->
+            when (entry) {
+                is TabStripEntry.StandaloneTab -> entry.tab.id == activeTabId
+                is TabStripEntry.GroupedChildTab -> entry.tab.id == activeTabId
+                is TabStripEntry.GroupChip -> entry.tabs.any { it.id == activeTabId }
+            }
+        }
+        if (targetIndex < 0) return@LaunchedEffect
+
+        val layoutInfo = listState.layoutInfo
+        val viewportStart = layoutInfo.viewportStartOffset
+        val viewportEnd = layoutInfo.viewportEndOffset
+        val viewportWidth = viewportEnd - viewportStart
+        if (viewportWidth <= 0) return@LaunchedEffect
+
+        val existingItem = layoutInfo.visibleItemsInfo.firstOrNull { it.index == targetIndex }
+        if (existingItem != null &&
+            existingItem.offset >= viewportStart &&
+            existingItem.offset + existingItem.size <= viewportEnd
+        ) {
+            return@LaunchedEffect
+        }
+
+        if (existingItem != null) {
+            val itemCenter = existingItem.offset + existingItem.size / 2f
+            val viewportCenter = viewportStart + viewportWidth / 2f
+            val delta = itemCenter - viewportCenter
+            if (reducedMotion) {
+                listState.scrollBy(delta)
+            } else {
+                listState.animateScrollBy(delta)
+            }
+        } else {
+            if (reducedMotion) {
+                listState.scrollToItem(targetIndex)
+            } else {
+                listState.animateScrollToItem(targetIndex)
+            }
+            val settledInfo = listState.layoutInfo
+            val settledItem = settledInfo.visibleItemsInfo.firstOrNull { it.index == targetIndex }
+            if (settledItem != null) {
+                val settledStart = settledInfo.viewportStartOffset
+                val settledWidth = settledInfo.viewportEndOffset - settledStart
+                val delta = (settledItem.offset + settledItem.size / 2f) - (settledStart + settledWidth / 2f)
+                if (delta != 0f) {
+                    if (reducedMotion) {
+                        listState.scrollBy(delta)
+                    } else {
+                        listState.animateScrollBy(delta)
+                    }
+                }
+            }
         }
     }
 

@@ -2,8 +2,11 @@ package com.example.ui.components
 
 import androidx.activity.compose.BackHandler
 import com.example.ui.design.TsAnimatedVisibility as AnimatedVisibility
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.MutableTransitionState
+import androidx.compose.animation.core.VectorConverter
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -12,6 +15,7 @@ import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -23,6 +27,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -43,6 +48,7 @@ import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.FolderCopy
 import androidx.compose.material.icons.rounded.LinkOff
 import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material.icons.rounded.Security
 import androidx.compose.material.icons.rounded.Shield
@@ -73,18 +79,33 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.zIndex
+import com.example.ui.design.LocalReducedMotion
+import kotlinx.coroutines.launch
+import kotlin.math.roundToInt
 import com.example.R
 import com.example.browser.AdBlockEngine
 import com.example.browser.BrowserActionId
@@ -327,185 +348,306 @@ fun TabsBottomSheet(
                 onCloseX = { requestExitGroupOrganizer() },
             )
         } else {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .navigationBarsPadding()
-                    .padding(horizontal = 16.dp, vertical = 8.dp),
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        text = stringResource(R.string.tabs_title, tabs.size),
-                        style = MaterialTheme.typography.titleLarge,
+            val haptics = LocalHapticFeedback.current
+            val reducedMotion = LocalReducedMotion.current
+            val scope = rememberCoroutineScope()
+            var containerBoundsInWindow by remember { mutableStateOf(Rect.Zero) }
+            var dropZoneBoundsInWindow by remember { mutableStateOf(Rect.Zero) }
+            var draggedTab by remember { mutableStateOf<TabEntity?>(null) }
+            var draggedCardWidthPx by remember { mutableStateOf(0f) }
+            var isReturningDrag by remember { mutableStateOf(false) }
+            var dragStartCenterInWindow by remember { mutableStateOf(Offset.Zero) }
+            val dragOverlayOffset = remember { Animatable(Offset.Zero, Offset.VectorConverter) }
+            val currentOnPlayInMediaPlayer by rememberUpdatedState(onPlayInMediaPlayer)
+            val currentOnDismiss by rememberUpdatedState(onDismiss)
+
+            val isOverDropZone = draggedTab != null &&
+                !isReturningDrag &&
+                dropZoneBoundsInWindow != Rect.Zero &&
+                dragOverlayOffset.value.let { rel ->
+                    val ptrWindow = Offset(
+                        x = containerBoundsInWindow.left + rel.x,
+                        y = containerBoundsInWindow.top + rel.y,
                     )
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        FilledTonalButton(
-                            onClick = {
-                                organizerDraft = TabGroupManager.startOrganizerDraft(
-                                    TabWorkspaceState(tabs, tabGroups),
-                                )
-                                openedDirectlyToOrganizer = false
-                                isOrganizingGroups = true
-                            },
-                            shape = RoundedCornerShape(TsRadius.chip),
-                            modifier = Modifier.testTag("tabs_open_group_management_button"),
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Workspaces,
-                                contentDescription = null,
-                                modifier = Modifier.size(18.dp),
+                    dropZoneBoundsInWindow.contains(ptrWindow) ||
+                        ptrWindow.y >= dropZoneBoundsInWindow.top - 16f
+                }
+
+            fun beginSheetDrag(tab: TabEntity, cardBounds: Rect, localOffset: Offset) {
+                if (isReturningDrag || !canPlayInMediaPlayer || !UrlUtils.isYouTubeUrl(tab.url) || currentOnPlayInMediaPlayer == null) {
+                    return
+                }
+                haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                draggedTab = tab
+                draggedCardWidthPx = cardBounds.width
+                val startWindow = Offset(cardBounds.left + localOffset.x, cardBounds.top + localOffset.y)
+                dragStartCenterInWindow = startWindow
+                val relStart = Offset(
+                    x = startWindow.x - containerBoundsInWindow.left,
+                    y = startWindow.y - containerBoundsInWindow.top,
+                )
+                scope.launch {
+                    dragOverlayOffset.snapTo(relStart)
+                }
+            }
+
+            fun moveSheetDrag(dragAmount: Offset) {
+                if (draggedTab == null || isReturningDrag) return
+                val next = dragOverlayOffset.value + dragAmount
+                scope.launch {
+                    dragOverlayOffset.snapTo(next)
+                }
+            }
+
+            fun finishSheetDrag(cancelled: Boolean) {
+                val tab = draggedTab ?: return
+                val callback = currentOnPlayInMediaPlayer
+                val ptrWindow = Offset(
+                    x = containerBoundsInWindow.left + dragOverlayOffset.value.x,
+                    y = containerBoundsInWindow.top + dragOverlayOffset.value.y,
+                )
+                val hitDrop = !cancelled &&
+                    callback != null &&
+                    dropZoneBoundsInWindow != Rect.Zero &&
+                    (dropZoneBoundsInWindow.contains(ptrWindow) || ptrWindow.y >= dropZoneBoundsInWindow.top - 16f)
+
+                if (hitDrop) {
+                    draggedTab = null
+                    isReturningDrag = false
+                    dropZoneBoundsInWindow = Rect.Zero
+                    currentOnDismiss()
+                    callback?.invoke(tab.id)
+                } else {
+                    val relStart = Offset(
+                        x = dragStartCenterInWindow.x - containerBoundsInWindow.left,
+                        y = dragStartCenterInWindow.y - containerBoundsInWindow.top,
+                    )
+                    if (reducedMotion) {
+                        draggedTab = null
+                        isReturningDrag = false
+                        dropZoneBoundsInWindow = Rect.Zero
+                    } else {
+                        isReturningDrag = true
+                        scope.launch {
+                            dragOverlayOffset.animateTo(
+                                targetValue = relStart,
+                                animationSpec = spring(dampingRatio = 0.72f, stiffness = 420f),
                             )
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text(text = stringResource(R.string.group_management_open))
-                        }
-                        Button(
-                            onClick = onNewTab,
-                            shape = RoundedCornerShape(TsRadius.chip),
-                            modifier = Modifier.testTag("new_tab_button"),
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Add,
-                                contentDescription = null,
-                                modifier = Modifier.size(18.dp),
-                            )
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text(text = stringResource(R.string.tabs_new))
+                            draggedTab = null
+                            isReturningDrag = false
+                            dropZoneBoundsInWindow = Rect.Zero
                         }
                     }
                 }
+            }
 
-                Spacer(modifier = Modifier.height(12.dp))
-
-                LazyColumn(
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .navigationBarsPadding()
+                    .onGloballyPositioned { coords ->
+                        containerBoundsInWindow = coords.boundsInWindow()
+                    },
+            ) {
+                Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .heightIn(max = 440.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                        .padding(horizontal = 16.dp, vertical = 8.dp),
                 ) {
-                    items(tabSheetEntries, key = { it.stableKey }) { entry ->
-                        when (entry) {
-                            is TabSheetEntry.StandaloneTab -> {
-                                TabSheetRowCard(
-                                    tab = entry.tab,
-                                    isActive = entry.tab.id == activeTabId,
-                                    onSelectTab = onSelectTab,
-                                    onCloseTab = onCloseTab,
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = stringResource(R.string.tabs_title, tabs.size),
+                            style = MaterialTheme.typography.titleLarge,
+                        )
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            FilledTonalButton(
+                                onClick = {
+                                    organizerDraft = TabGroupManager.startOrganizerDraft(
+                                        TabWorkspaceState(tabs, tabGroups),
+                                    )
+                                    openedDirectlyToOrganizer = false
+                                    isOrganizingGroups = true
+                                },
+                                shape = RoundedCornerShape(TsRadius.chip),
+                                modifier = Modifier.testTag("tabs_open_group_management_button"),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Workspaces,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(18.dp),
                                 )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(text = stringResource(R.string.group_management_open))
                             }
+                            Button(
+                                onClick = onNewTab,
+                                shape = RoundedCornerShape(TsRadius.chip),
+                                modifier = Modifier.testTag("new_tab_button"),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Add,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(text = stringResource(R.string.tabs_new))
+                            }
+                        }
+                    }
 
-                            is TabSheetEntry.GroupSection -> {
-                                Surface(
-                                    shape = RoundedCornerShape(TsRadius.card),
-                                    color = if (entry.containsActiveTab) {
-                                        MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.45f)
-                                    } else {
-                                        MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f)
-                                    },
-                                    border = BorderStroke(
-                                        width = if (entry.containsActiveTab) 1.5.dp else 1.dp,
-                                        color = if (entry.containsActiveTab) {
-                                            MaterialTheme.colorScheme.secondary
-                                        } else {
-                                            MaterialTheme.colorScheme.outline.copy(alpha = 0.55f)
+                    Spacer(modifier = Modifier.height(12.dp))
+
+                    LazyColumn(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(max = 440.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        items(tabSheetEntries, key = { it.stableKey }) { entry ->
+                            when (entry) {
+                                is TabSheetEntry.StandaloneTab -> {
+                                    TabSheetRowCard(
+                                        tab = entry.tab,
+                                        isActive = entry.tab.id == activeTabId,
+                                        isBeingDragged = draggedTab?.id == entry.tab.id,
+                                        canDragToMediaPlayer = canPlayInMediaPlayer &&
+                                            UrlUtils.isYouTubeUrl(entry.tab.url) &&
+                                            onPlayInMediaPlayer != null,
+                                        onSelectTab = onSelectTab,
+                                        onCloseTab = onCloseTab,
+                                        onDragStart = { cardBounds, localOffset ->
+                                            beginSheetDrag(entry.tab, cardBounds, localOffset)
                                         },
-                                    ),
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .testTag("tabs_sheet_group_${entry.group.id}"),
-                                ) {
-                                    Column(
+                                        onDragMove = { dragAmount -> moveSheetDrag(dragAmount) },
+                                        onDragEnd = { finishSheetDrag(cancelled = false) },
+                                        onDragCancel = { finishSheetDrag(cancelled = true) },
+                                    )
+                                }
+
+                                is TabSheetEntry.GroupSection -> {
+                                    Surface(
+                                        shape = RoundedCornerShape(TsRadius.card),
+                                        color = if (entry.containsActiveTab) {
+                                            MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.45f)
+                                        } else {
+                                            MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f)
+                                        },
+                                        border = BorderStroke(
+                                            width = if (entry.containsActiveTab) 1.5.dp else 1.dp,
+                                            color = if (entry.containsActiveTab) {
+                                                MaterialTheme.colorScheme.secondary
+                                            } else {
+                                                MaterialTheme.colorScheme.outline.copy(alpha = 0.55f)
+                                            },
+                                        ),
                                         modifier = Modifier
                                             .fillMaxWidth()
-                                            .padding(10.dp),
-                                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                                            .testTag("tabs_sheet_group_${entry.group.id}"),
                                     ) {
-                                        Row(
+                                        Column(
                                             modifier = Modifier
                                                 .fillMaxWidth()
-                                                .minimumInteractiveComponentSize()
-                                                .clickable { onToggleGroupExpanded(entry.group.id) },
-                                            verticalAlignment = Alignment.CenterVertically,
+                                                .padding(10.dp),
+                                            verticalArrangement = Arrangement.spacedBy(8.dp),
                                         ) {
-                                            Icon(
-                                                imageVector = Icons.Rounded.FolderCopy,
-                                                contentDescription = null,
-                                                tint = MaterialTheme.colorScheme.secondary,
-                                                modifier = Modifier.size(20.dp),
-                                            )
-                                            Spacer(modifier = Modifier.width(8.dp))
-                                            Text(
-                                                text = stringResource(
-                                                    R.string.tab_group_chip_label,
-                                                    entry.group.title,
-                                                    entry.tabs.size,
-                                                ),
-                                                style = MaterialTheme.typography.titleMedium,
-                                                fontWeight = FontWeight.SemiBold,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis,
-                                                modifier = Modifier.weight(1f),
-                                            )
-                                            IconButton(
-                                                onClick = {
-                                                    renameDraft = entry.group.title
-                                                    renameTarget = entry.group
-                                                },
-                                                modifier = Modifier.minimumInteractiveComponentSize(),
+                                            Row(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .minimumInteractiveComponentSize()
+                                                    .clickable { onToggleGroupExpanded(entry.group.id) },
+                                                verticalAlignment = Alignment.CenterVertically,
                                             ) {
                                                 Icon(
-                                                    imageVector = Icons.Rounded.DriveFileRenameOutline,
-                                                    contentDescription = stringResource(R.string.tab_group_rename),
-                                                    modifier = Modifier.size(18.dp),
+                                                    imageVector = Icons.Rounded.FolderCopy,
+                                                    contentDescription = null,
+                                                    tint = MaterialTheme.colorScheme.secondary,
+                                                    modifier = Modifier.size(20.dp),
                                                 )
-                                            }
-                                            IconButton(
-                                                onClick = { onUngroup(entry.group.id) },
-                                                modifier = Modifier.minimumInteractiveComponentSize(),
-                                            ) {
-                                                Icon(
-                                                    imageVector = Icons.Rounded.LinkOff,
-                                                    contentDescription = stringResource(R.string.tab_group_ungroup),
-                                                    modifier = Modifier.size(18.dp),
+                                                Spacer(modifier = Modifier.width(8.dp))
+                                                Text(
+                                                    text = stringResource(
+                                                        R.string.tab_group_chip_label,
+                                                        entry.group.title,
+                                                        entry.tabs.size,
+                                                    ),
+                                                    style = MaterialTheme.typography.titleMedium,
+                                                    fontWeight = FontWeight.SemiBold,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis,
+                                                    modifier = Modifier.weight(1f),
                                                 )
-                                            }
-                                            IconButton(
-                                                onClick = { onCloseGroup(entry.group.id) },
-                                                modifier = Modifier.minimumInteractiveComponentSize(),
-                                            ) {
-                                                Icon(
-                                                    imageVector = Icons.Rounded.Close,
-                                                    contentDescription = stringResource(R.string.tab_group_close),
-                                                    tint = MaterialTheme.colorScheme.error,
-                                                    modifier = Modifier.size(18.dp),
-                                                )
-                                            }
-                                            Icon(
-                                                imageVector = if (entry.group.isExpanded) {
-                                                    Icons.Rounded.ExpandLess
-                                                } else {
-                                                    Icons.Rounded.ExpandMore
-                                                },
-                                                contentDescription = null,
-                                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            )
-                                        }
-
-                                        AnimatedVisibility(visible = entry.group.isExpanded) {
-                                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                                entry.tabs.forEach { member ->
-                                                    TabSheetRowCard(
-                                                        tab = member,
-                                                        isActive = member.id == activeTabId,
-                                                        onSelectTab = onSelectTab,
-                                                        onCloseTab = onCloseTab,
+                                                IconButton(
+                                                    onClick = {
+                                                        renameDraft = entry.group.title
+                                                        renameTarget = entry.group
+                                                    },
+                                                    modifier = Modifier.minimumInteractiveComponentSize(),
+                                                ) {
+                                                    Icon(
+                                                        imageVector = Icons.Rounded.DriveFileRenameOutline,
+                                                        contentDescription = stringResource(R.string.tab_group_rename),
+                                                        modifier = Modifier.size(18.dp),
                                                     )
+                                                }
+                                                IconButton(
+                                                    onClick = { onUngroup(entry.group.id) },
+                                                    modifier = Modifier.minimumInteractiveComponentSize(),
+                                                ) {
+                                                    Icon(
+                                                        imageVector = Icons.Rounded.LinkOff,
+                                                        contentDescription = stringResource(R.string.tab_group_ungroup),
+                                                        modifier = Modifier.size(18.dp),
+                                                    )
+                                                }
+                                                IconButton(
+                                                    onClick = { onCloseGroup(entry.group.id) },
+                                                    modifier = Modifier.minimumInteractiveComponentSize(),
+                                                ) {
+                                                    Icon(
+                                                        imageVector = Icons.Rounded.Close,
+                                                        contentDescription = stringResource(R.string.tab_group_close),
+                                                        tint = MaterialTheme.colorScheme.error,
+                                                        modifier = Modifier.size(18.dp),
+                                                    )
+                                                }
+                                                Icon(
+                                                    imageVector = if (entry.group.isExpanded) {
+                                                        Icons.Rounded.ExpandLess
+                                                    } else {
+                                                        Icons.Rounded.ExpandMore
+                                                    },
+                                                    contentDescription = null,
+                                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                )
+                                            }
+
+                                            AnimatedVisibility(visible = entry.group.isExpanded) {
+                                                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                                    entry.tabs.forEach { member ->
+                                                        TabSheetRowCard(
+                                                            tab = member,
+                                                            isActive = member.id == activeTabId,
+                                                            isBeingDragged = draggedTab?.id == member.id,
+                                                            canDragToMediaPlayer = canPlayInMediaPlayer &&
+                                                                UrlUtils.isYouTubeUrl(member.url) &&
+                                                                onPlayInMediaPlayer != null,
+                                                            onSelectTab = onSelectTab,
+                                                            onCloseTab = onCloseTab,
+                                                            onDragStart = { cardBounds, localOffset ->
+                                                                beginSheetDrag(member, cardBounds, localOffset)
+                                                            },
+                                                            onDragMove = { dragAmount -> moveSheetDrag(dragAmount) },
+                                                            onDragEnd = { finishSheetDrag(cancelled = false) },
+                                                            onDragCancel = { finishSheetDrag(cancelled = true) },
+                                                        )
+                                                    }
                                                 }
                                             }
                                         }
@@ -514,8 +656,123 @@ fun TabsBottomSheet(
                             }
                         }
                     }
+
+                    // Pinned bottom drop zone shown strictly while dragging a YouTube tab card
+                    AnimatedVisibility(visible = draggedTab != null) {
+                        Surface(
+                            shape = RoundedCornerShape(TsRadius.card),
+                            color = if (isOverDropZone) {
+                                MaterialTheme.colorScheme.primaryContainer
+                            } else {
+                                MaterialTheme.colorScheme.surfaceContainerHigh
+                            },
+                            border = BorderStroke(
+                                width = if (isOverDropZone) 2.dp else 1.5.dp,
+                                color = if (isOverDropZone) {
+                                    MaterialTheme.colorScheme.primary
+                                } else {
+                                    MaterialTheme.colorScheme.outline
+                                },
+                            ),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(top = 12.dp)
+                                .height(64.dp)
+                                .onGloballyPositioned { coords ->
+                                    dropZoneBoundsInWindow = coords.boundsInWindow()
+                                }
+                                .testTag("tabs_sheet_media_drop_zone"),
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .padding(horizontal = 16.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.Center,
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.MusicNote,
+                                    contentDescription = null,
+                                    tint = if (isOverDropZone) {
+                                        MaterialTheme.colorScheme.onPrimaryContainer
+                                    } else {
+                                        MaterialTheme.colorScheme.primary
+                                    },
+                                    modifier = Modifier.size(22.dp),
+                                )
+                                Spacer(modifier = Modifier.width(10.dp))
+                                Text(
+                                    text = stringResource(R.string.media_tab_sheet_drop_zone),
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = if (isOverDropZone) {
+                                        MaterialTheme.colorScheme.onPrimaryContainer
+                                    } else {
+                                        MaterialTheme.colorScheme.onSurface
+                                    },
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(12.dp))
                 }
-                Spacer(modifier = Modifier.height(12.dp))
+
+                // Floating lifted copy following the user's finger while dragging
+                draggedTab?.let { activeDrag ->
+                    val title = activeDrag.title.ifBlank { UrlUtils.displayHostOrUrl(activeDrag.url) }
+                    val density = androidx.compose.ui.platform.LocalDensity.current
+                    val widthModifier = if (draggedCardWidthPx > 0f) {
+                        Modifier.width(with(density) { draggedCardWidthPx.toDp() })
+                    } else {
+                        Modifier.fillMaxWidth().padding(horizontal = 16.dp)
+                    }
+                    Surface(
+                        shape = RoundedCornerShape(TsRadius.button),
+                        color = MaterialTheme.colorScheme.primaryContainer,
+                        border = BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary),
+                        shadowElevation = 10.dp,
+                        modifier = widthModifier
+                            .zIndex(20f)
+                            .offset {
+                                val halfW = (draggedCardWidthPx / 2f).roundToInt()
+                                val halfH = with(density) { 28.dp.roundToPx() }
+                                IntOffset(
+                                    x = (dragOverlayOffset.value.x.roundToInt() - halfW).coerceAtLeast(0),
+                                    y = dragOverlayOffset.value.y.roundToInt() - halfH,
+                                )
+                            }
+                            .graphicsLayer {
+                                scaleX = 1.03f
+                                scaleY = 1.03f
+                            }
+                            .testTag("tabs_sheet_dragged_card_ghost"),
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 14.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.MusicNote,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(20.dp),
+                            )
+                            Spacer(modifier = Modifier.width(12.dp))
+                            Text(
+                                text = title,
+                                style = MaterialTheme.typography.titleMedium,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                }
             }
         }
     }
@@ -835,8 +1092,14 @@ private fun OrganizerTabRow(
 private fun TabSheetRowCard(
     tab: TabEntity,
     isActive: Boolean,
+    isBeingDragged: Boolean = false,
+    canDragToMediaPlayer: Boolean = false,
     onSelectTab: (Long) -> Unit,
     onCloseTab: (Long) -> Unit,
+    onDragStart: ((cardBounds: Rect, localOffset: Offset) -> Unit)? = null,
+    onDragMove: ((dragAmount: Offset) -> Unit)? = null,
+    onDragEnd: (() -> Unit)? = null,
+    onDragCancel: (() -> Unit)? = null,
 ) {
     val isHome = UrlUtils.isHomeUrl(tab.url)
     val title = when {
@@ -849,6 +1112,12 @@ private fun TabSheetRowCard(
     } else {
         UrlUtils.displayHostOrUrl(tab.url)
     }
+    var cardBounds by remember { mutableStateOf(Rect.Zero) }
+    val currentCanDrag by rememberUpdatedState(canDragToMediaPlayer)
+    val currentOnDragStart by rememberUpdatedState(onDragStart)
+    val currentOnDragMove by rememberUpdatedState(onDragMove)
+    val currentOnDragEnd by rememberUpdatedState(onDragEnd)
+    val currentOnDragCancel by rememberUpdatedState(onDragCancel)
 
     Surface(
         shape = RoundedCornerShape(TsRadius.button),
@@ -867,6 +1136,33 @@ private fun TabSheetRowCard(
         ),
         modifier = Modifier
             .fillMaxWidth()
+            .onGloballyPositioned { coords ->
+                cardBounds = coords.boundsInWindow()
+            }
+            .graphicsLayer {
+                alpha = if (isBeingDragged) 0.25f else 1f
+            }
+            .then(
+                if (canDragToMediaPlayer) {
+                    Modifier.pointerInput(tab.id) {
+                        detectDragGesturesAfterLongPress(
+                            onDragStart = { localOffset ->
+                                if (currentCanDrag) {
+                                    currentOnDragStart?.invoke(cardBounds, localOffset)
+                                }
+                            },
+                            onDrag = { change, dragAmount ->
+                                change.consume()
+                                currentOnDragMove?.invoke(dragAmount)
+                            },
+                            onDragEnd = { currentOnDragEnd?.invoke() },
+                            onDragCancel = { currentOnDragCancel?.invoke() },
+                        )
+                    }
+                } else {
+                    Modifier
+                },
+            )
             .clickable { onSelectTab(tab.id) }
             .testTag("tab_item_${tab.id}"),
     ) {
