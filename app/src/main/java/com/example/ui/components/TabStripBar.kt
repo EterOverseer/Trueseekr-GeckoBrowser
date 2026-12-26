@@ -76,6 +76,7 @@ import androidx.compose.ui.zIndex
 import com.example.R
 import com.example.browser.BarHeightRegistry
 import com.example.browser.BrowserBarBlock
+import com.example.browser.MediaTabManager
 import com.example.browser.TabStripDropAction
 import com.example.browser.TabStripEntry
 import com.example.browser.UrlUtils
@@ -628,7 +629,9 @@ fun TabStripBar(
                                 }
 
                                 val playInPlayerLabel = stringResource(R.string.media_tab_action_play_in_player)
-                                val isYouTubeTab = UrlUtils.isYouTubeUrl(tab.url)
+                                val currentTab by rememberUpdatedState(tab)
+                                val currentEntryKey by rememberUpdatedState(entry.stableKey)
+                                val isMovableWebTab = MediaTabManager.isMovableWebUrl(tab.url)
                                 Surface(
                                     shape = RoundedCornerShape(TsRadius.chip),
                                     shadowElevation = if (isDragged) 6.dp else 0.dp,
@@ -668,10 +671,10 @@ fun TabStripBar(
                                             itemBounds[entry.stableKey] = coords.boundsInWindow()
                                         }
                                         .semantics {
-                                            if (canDragToMediaPlayer && isYouTubeTab && onPlayInMediaPlayer != null) {
+                                            if (canDragToMediaPlayer && isMovableWebTab && onPlayInMediaPlayer != null) {
                                                 customActions = listOf(
                                                     CustomAccessibilityAction(label = playInPlayerLabel) {
-                                                        onPlayInMediaPlayer(tab.id)
+                                                        onPlayInMediaPlayer(currentTab.id)
                                                         true
                                                     },
                                                 )
@@ -699,9 +702,10 @@ fun TabStripBar(
                                         .pointerInput(tab.id) {
                                             detectDragGesturesAfterLongPress(
                                                 onDragStart = { localOffset ->
+                                                    val latestTab = currentTab
                                                     haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                                                    val selfRect = itemBounds[entry.stableKey] ?: Rect.Zero
-                                                    draggedTabId = tab.id
+                                                    val selfRect = itemBounds[currentEntryKey] ?: Rect.Zero
+                                                    draggedTabId = latestTab.id
                                                     draggingToMediaPlayer = false
                                                     val startWindow = Offset(
                                                         selfRect.left + localOffset.x,
@@ -709,10 +713,11 @@ fun TabStripBar(
                                                     )
                                                     dragPointerInWindow = startWindow
                                                     activeDropCandidate =
-                                                        resolveDropCandidate(startWindow.x, tab.id)
+                                                        resolveDropCandidate(startWindow.x, latestTab.id)
                                                 },
                                                 onDrag = { change, dragAmount ->
                                                     change.consume()
+                                                    val latestTab = currentTab
                                                     val next = (dragPointerInWindow ?: Offset.Zero) + dragAmount
                                                     dragPointerInWindow = next
                                                     val stripBottom = rowBoundsInWindow.bottom
@@ -720,18 +725,19 @@ fun TabStripBar(
                                                         if (!draggingToMediaPlayer) {
                                                             draggingToMediaPlayer = true
                                                             activeDropCandidate = null
-                                                            currentOnMediaDragStart?.invoke(tab, next)
+                                                            currentOnMediaDragStart?.invoke(latestTab, next)
                                                         } else {
                                                             currentOnMediaDragMove?.invoke(next, dragAmount.x)
                                                         }
                                                     } else if (!draggingToMediaPlayer) {
                                                         activeDropCandidate =
-                                                            resolveDropCandidate(next.x, tab.id)
+                                                            resolveDropCandidate(next.x, latestTab.id)
                                                     } else {
                                                         currentOnMediaDragMove?.invoke(next, dragAmount.x)
                                                     }
                                                 },
                                                 onDragEnd = {
+                                                    val latestTab = currentTab
                                                     val candidate = activeDropCandidate
                                                     val sourceId = draggedTabId
                                                     val wasMediaDrag = draggingToMediaPlayer
@@ -741,7 +747,7 @@ fun TabStripBar(
                                                     dragPointerInWindow = null
                                                     activeDropCandidate = null
                                                     if (wasMediaDrag) {
-                                                        currentOnMediaDragEnd?.invoke(tab, lastPtr)
+                                                        currentOnMediaDragEnd?.invoke(latestTab, lastPtr)
                                                     } else if (sourceId != null && candidate != null) {
                                                         currentOnApplyDrop(sourceId, candidate.action)
                                                     }

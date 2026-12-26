@@ -136,20 +136,6 @@ class MediaAndNavFixesRobolectricTest {
     }
 
     @Test
-    fun isYouTubeWatchOrShortsUrl_filtersCorrectly() {
-        assertTrue(UrlUtils.isYouTubeWatchOrShortsUrl("https://m.youtube.com/watch?v=dQw4w9WgXcQ"))
-        assertTrue(UrlUtils.isYouTubeWatchOrShortsUrl("https://www.youtube.com/watch?list=PL123&v=abcDEF"))
-        assertTrue(UrlUtils.isYouTubeWatchOrShortsUrl("https://m.youtube.com/shorts/xyz123"))
-        assertTrue(UrlUtils.isYouTubeWatchOrShortsUrl("https://youtu.be/dQw4w9WgXcQ"))
-
-        assertFalse(UrlUtils.isYouTubeWatchOrShortsUrl("https://m.youtube.com/"))
-        assertFalse(UrlUtils.isYouTubeWatchOrShortsUrl("https://m.youtube.com/results?search_query=lofi"))
-        assertFalse(UrlUtils.isYouTubeWatchOrShortsUrl("https://m.youtube.com/@SomeChannel"))
-        assertFalse(UrlUtils.isYouTubeWatchOrShortsUrl("https://www.youtube.com/watch"))
-        assertFalse(UrlUtils.isYouTubeWatchOrShortsUrl("https://example.com/watch?v=123"))
-    }
-
-    @Test
     fun browserMediaService_actionStopAndInactive_callStartForegroundBeforeStopping() {
         val stopController = Robolectric.buildService(BrowserMediaService::class.java).create()
         val stopService = stopController.get()

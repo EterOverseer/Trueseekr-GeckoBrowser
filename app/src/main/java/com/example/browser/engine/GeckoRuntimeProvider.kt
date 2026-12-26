@@ -253,29 +253,6 @@ object GeckoRuntimeProvider {
         }
     }
 
-    fun setCompactVideoModeForTab(
-        appTabId: Long,
-        pageUrl: String,
-        enabled: Boolean,
-    ) {
-        val payload = JSONObject()
-            .put("type", "setCompactVideo")
-            .put("appTabId", appTabId)
-            .put("pageUrl", pageUrl)
-            .put("enabled", enabled)
-        val port = bridgePort
-        if (port == null) {
-            dispatchBuffer.enqueue("compactVideo", payload)
-            return
-        }
-        try {
-            port.postMessage(payload)
-        } catch (t: Throwable) {
-            dispatchBuffer.enqueue("compactVideo", payload)
-            Log.w(TAG, "Queued compactVideo message after bridge post failure", t)
-        }
-    }
-
     fun evaluateScriptViaBridge(
         script: String,
         callback: ((String?) -> Unit)? = null,

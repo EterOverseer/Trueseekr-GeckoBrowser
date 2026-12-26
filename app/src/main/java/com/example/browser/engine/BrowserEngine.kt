@@ -83,11 +83,9 @@ interface BrowserEngineSession {
     val isPrivate: Boolean
 
     fun attachToView(view: View)
-    fun attachToPlayerView(view: View) { attachToView(view) }
     fun detachFromView()
     fun detachFromView(view: View) { detachFromView() }
     fun captureSnapshotBitmap(callback: (Bitmap?) -> Unit) { callback(null) }
-    fun setCompactVideoMode(enabled: Boolean) {}
     fun loadUrl(url: String, headers: Map<String, String> = emptyMap())
     fun goBack()
     fun goForward()
@@ -102,6 +100,7 @@ interface BrowserEngineSession {
     fun evaluateScript(script: String, callback: ((String?) -> Unit)? = null)
     fun injectCss(css: String)
     fun playMedia()
+    fun playMedia(onNoMediaFound: (() -> Unit)?) { playMedia() }
     fun pauseMedia()
     fun stopMedia()
     fun seekMediaTo(positionMs: Long)

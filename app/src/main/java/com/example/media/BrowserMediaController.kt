@@ -38,6 +38,15 @@ data class MediaQueueItem(
     val durationMs: Long = 0L,
 )
 
+data class SoundSourceItem(
+    val tabId: Long,
+    val host: String,
+    val title: String,
+    val isMediaTab: Boolean,
+    val isPlaying: Boolean,
+    val isMuted: Boolean = false,
+)
+
 data class BrowserMediaUiState(
     val status: MediaPlaybackStatus = MediaPlaybackStatus.IDLE,
     val title: String = "",
@@ -62,6 +71,7 @@ data class BrowserMediaUiState(
     val backgroundPlaybackEnabled: Boolean = true,
     val showMiniControls: Boolean = true,
     val isExpandedSheetOpen: Boolean = false,
+    val soundSources: List<SoundSourceItem> = emptyList(),
 ) {
     val hasDedicatedMediaTab: Boolean
         get() = dedicatedMediaTabId != null
@@ -99,6 +109,9 @@ class BrowserMediaController(
     private var focusRequest: AudioFocusRequest? = null
     private var sessionProvider: ((Long) -> BrowserEngineSession?)? = null
     private var keepAliveListener: ((Long, Boolean) -> Unit)? = null
+    private var noPlayableMediaListener: ((Long) -> Unit)? = null
+    private val sourcesLock = Any()
+    private val trackedSources = LinkedHashMap<Long, SoundSourceItem>()
     private val mainHandler by lazy(LazyThreadSafetyMode.NONE) {
         runCatching { Handler(Looper.getMainLooper()) }.getOrNull()
     }
@@ -208,6 +221,135 @@ class BrowserMediaController(
     fun attachKeepAliveListener(listener: (Long, Boolean) -> Unit) {
         keepAliveListener = listener
         syncKeepAlive()
+    }
+
+    fun attachNoPlayableMediaListener(listener: (Long) -> Unit) {
+        noPlayableMediaListener = listener
+    }
+
+    private fun snapshotSoundSourcesLocked(dedicatedId: Long?): List<SoundSourceItem> =
+        trackedSources.values
+            .map { item -> item.copy(isMediaTab = item.tabId == dedicatedId) }
+            .sortedWith(compareByDescending<SoundSourceItem> { it.isMediaTab }.thenByDescending { it.isPlaying })
+
+    private fun updateSoundSource(
+        tabId: Long,
+        host: String? = null,
+        title: String? = null,
+        isPlaying: Boolean? = null,
+        isMuted: Boolean? = null,
+        isMediaTab: Boolean? = null,
+    ) {
+        val dedicatedId = _state.value.dedicatedMediaTabId
+        val nextList = synchronized(sourcesLock) {
+            val prev = trackedSources[tabId]
+            val resolvedHost = host?.takeIf { it.isNotBlank() } ?: prev?.host.orEmpty()
+            val resolvedTitle = title?.takeIf { it.isNotBlank() } ?: prev?.title.orEmpty().ifBlank { resolvedHost }
+            val resolvedMediaTab = isMediaTab ?: (tabId == dedicatedId)
+            trackedSources[tabId] = SoundSourceItem(
+                tabId = tabId,
+                host = resolvedHost,
+                title = resolvedTitle,
+                isMediaTab = resolvedMediaTab,
+                isPlaying = isPlaying ?: prev?.isPlaying ?: false,
+                isMuted = isMuted ?: prev?.isMuted ?: false,
+            )
+            snapshotSoundSourcesLocked(dedicatedId)
+        }
+        _state.update { it.copy(soundSources = nextList) }
+    }
+
+    private fun removeSoundSource(tabId: Long) {
+        val dedicatedId = _state.value.dedicatedMediaTabId
+        val nextList = synchronized(sourcesLock) {
+            if (trackedSources.remove(tabId) == null) return@synchronized null
+            snapshotSoundSourcesLocked(dedicatedId)
+        } ?: return
+        _state.update { it.copy(soundSources = nextList) }
+    }
+
+    fun onNativeMediaActivated(tabId: Long, pageUrl: String, pageTitle: String) {
+        val host = com.example.browser.UrlUtils.displayHostOrUrl(pageUrl)
+        val cleanTitle = pageTitle.trim().ifBlank { host }
+        updateSoundSource(
+            tabId = tabId,
+            host = host,
+            title = cleanTitle,
+        )
+        val dedicatedId = _state.value.dedicatedMediaTabId
+        if ((dedicatedId == null || dedicatedId == tabId) && _state.value.autoDetectEnabled) {
+            onNativeMediaMetadata(tabId, pageTitle, pageUrl, pageTitle)
+        }
+    }
+
+    fun syncDedicatedTabNavigation(tabId: Long, pageUrl: String, pageTitle: String) {
+        val host = com.example.browser.UrlUtils.displayHostOrUrl(pageUrl)
+        val cleanTitle = pageTitle.trim().ifBlank { host }
+        updateSoundSource(
+            tabId = tabId,
+            host = host,
+            title = cleanTitle,
+            isMediaTab = tabId == _state.value.dedicatedMediaTabId,
+        )
+        if (_state.value.sourceTabId == tabId) {
+            _state.update {
+                it.copy(
+                    sourceUrl = pageUrl.ifBlank { it.sourceUrl },
+                    sourceHost = host.ifBlank { it.sourceHost },
+                    title = cleanTitle.ifBlank { it.title },
+                )
+            }
+            syncService()
+        }
+    }
+
+    fun toggleMuteForTab(tabId: Long) {
+        val dedicatedId = _state.value.dedicatedMediaTabId
+        val result = synchronized(sourcesLock) {
+            val prev = trackedSources[tabId] ?: return@synchronized null
+            val nextMuted = !prev.isMuted
+            trackedSources[tabId] = prev.copy(isMuted = nextMuted)
+            nextMuted to snapshotSoundSourcesLocked(dedicatedId)
+        } ?: return
+        val (nextMuted, nextList) = result
+        _state.update { it.copy(soundSources = nextList) }
+        runOnMain {
+            runCatching { sessionProvider?.invoke(tabId)?.setMediaMuted(nextMuted) }
+        }
+        MediaEventLog.record("SOURCE", "toggleMute tab=$tabId muted=$nextMuted")
+    }
+
+    fun stopMediaForTab(tabId: Long) {
+        val current = _state.value
+        val isDedicated = current.dedicatedMediaTabId == tabId
+        runOnMain {
+            runCatching { sessionProvider?.invoke(tabId)?.stopMedia() }
+        }
+        if (isDedicated) {
+            updateSoundSource(tabId = tabId, isPlaying = false, isMediaTab = true)
+            if (current.sourceTabId == tabId) {
+                playRequestSeq.incrementAndGet()
+                resumeOnAudioFocusGain = false
+                manuallyPaused = true
+                abandonAudioFocus()
+                _state.update {
+                    it.copy(
+                        status = MediaPlaybackStatus.PAUSED,
+                        positionMs = 0L,
+                        supportsPrevious = false,
+                        supportsNext = false,
+                    )
+                }
+                syncKeepAlive()
+                syncService()
+            }
+        } else {
+            removeSoundSource(tabId)
+            if (current.sourceTabId == tabId) {
+                stop(caller = "sound_source_stop")
+            }
+        }
+        MediaEventLog.record("SOURCE", "stopMedia tab=$tabId dedicated=$isDedicated")
     }
 
     fun openExpandedSheet() {
@@ -413,7 +555,14 @@ class BrowserMediaController(
                 if (cur.backgroundPlaybackEnabled || cur.dedicatedMediaTabId == tabId) {
                     targetSession.setKeepAwakeForBackgroundMedia(true)
                 }
-                targetSession.playMedia()
+                targetSession.playMedia(
+                    onNoMediaFound = {
+                        MediaEventLog.record("CTRL", "noPlayableMedia tab=$tabId caller=$caller")
+                        if (playRequestSeq.get() == token) {
+                            noPlayableMediaListener?.invoke(tabId)
+                        }
+                    },
+                )
             } catch (err: Throwable) {
                 logWarning("Failed to invoke media play() on GeckoView session", err)
                 MediaEventLog.record("CTRL", "play threw caller=$caller tab=$tabId err=${err.javaClass.simpleName}")
@@ -427,7 +576,12 @@ class BrowserMediaController(
     fun onNativeMediaPlay(tabId: Long) {
         val prev = _state.value
         val prevTabId = prev.sourceTabId
-        MediaEventLog.record("NATIVE", "onPlay tab=$tabId prev=${prev.status} ded=${prev.dedicatedMediaTabId}")
+        val dedicatedId = prev.dedicatedMediaTabId
+        MediaEventLog.record("NATIVE", "onPlay tab=$tabId prev=${prev.status} ded=$dedicatedId")
+        updateSoundSource(tabId = tabId, isPlaying = true, isMediaTab = tabId == dedicatedId)
+        if (dedicatedId != null && tabId != dedicatedId) {
+            return
+        }
         if (prevTabId != null && prevTabId != tabId && prev.isPlaying) {
             // Pause competing tab so only one authoritative MediaSession holds audio output.
             runOnMain {
@@ -435,7 +589,7 @@ class BrowserMediaController(
             }
         }
         manuallyPaused = false
-        if (prev.dedicatedMediaTabId != tabId && !hasAudioFocus && !isHandlingFocusChange) {
+        if (dedicatedId != tabId && !hasAudioFocus && !isHandlingFocusChange) {
             requestAudioFocus()
         }
         _state.update {
@@ -452,6 +606,9 @@ class BrowserMediaController(
     fun onNativeMediaPause(tabId: Long) {
         val prev = _state.value
         MediaEventLog.record("NATIVE", "onPause tab=$tabId prev=${prev.status} src=${prev.sourceTabId}")
+        if (synchronized(sourcesLock) { trackedSources.containsKey(tabId) }) {
+            updateSoundSource(tabId = tabId, isPlaying = false)
+        }
         if (prev.sourceTabId == tabId && prev.status != MediaPlaybackStatus.PAUSED && prev.status != MediaPlaybackStatus.IDLE) {
             _state.update { it.copy(status = MediaPlaybackStatus.PAUSED) }
             syncKeepAlive()
@@ -471,6 +628,11 @@ class BrowserMediaController(
             "NATIVE",
             "onDeactivated tab=$tabId status=${current.status} ded=${current.dedicatedMediaTabId} bg=$backgroundPlaybackRequested",
         )
+        if (current.dedicatedMediaTabId != tabId &&
+            !(backgroundPlaybackRequested && current.backgroundPlaybackEnabled && current.sourceTabId == tabId && current.isPlaying)
+        ) {
+            removeSoundSource(tabId)
+        }
         if (current.sourceTabId != tabId) return
         if ((backgroundPlaybackRequested && current.backgroundPlaybackEnabled && current.isPlaying) ||
             (current.dedicatedMediaTabId == tabId && current.isPlaying)
@@ -488,6 +650,7 @@ class BrowserMediaController(
 
     /** Safely stops playback and releases locks/service when the source media tab is closed. */
     fun onTabClosed(tabId: Long) {
+        removeSoundSource(tabId)
         if (_state.value.sourceTabId == tabId || _state.value.dedicatedMediaTabId == tabId) {
             stop(caller = "tab_closed")
         }
@@ -499,9 +662,14 @@ class BrowserMediaController(
             "NATIVE",
             "onStop tab=$tabId status=${cur.status} ded=${cur.dedicatedMediaTabId}",
         )
+        val keepDedicated = cur.dedicatedMediaTabId == tabId
+        if (keepDedicated) {
+            updateSoundSource(tabId = tabId, isPlaying = false, isMediaTab = true)
+        } else {
+            removeSoundSource(tabId)
+        }
         if (cur.sourceTabId == tabId) {
             abandonAudioFocus()
-            val keepDedicated = cur.dedicatedMediaTabId == tabId
             _state.update {
                 it.copy(
                     status = if (keepDedicated) MediaPlaybackStatus.PAUSED else MediaPlaybackStatus.IDLE,
@@ -575,7 +743,18 @@ class BrowserMediaController(
         artist: String = "",
         artworkBitmap: Bitmap? = null,
     ) {
-        val cleanTitle = title.ifBlank { pageTitle }.ifBlank { "Browser Media" }
+        val host = com.example.browser.UrlUtils.displayHostOrUrl(pageUrl)
+        val cleanTitle = title.ifBlank { pageTitle }.ifBlank { host.ifBlank { "Browser Media" } }
+        val dedicatedId = _state.value.dedicatedMediaTabId
+        updateSoundSource(
+            tabId = tabId,
+            host = host,
+            title = cleanTitle,
+            isMediaTab = tabId == dedicatedId,
+        )
+        if (dedicatedId != null && tabId != dedicatedId) {
+            return
+        }
         _state.update {
             it.copy(
                 sourceTabId = tabId,
@@ -583,7 +762,7 @@ class BrowserMediaController(
                 artist = artist.ifBlank { if (it.sourceTabId == tabId) it.artist else "" },
                 artworkBitmap = artworkBitmap ?: if (it.sourceTabId == tabId) it.artworkBitmap else null,
                 sourceUrl = pageUrl.ifBlank { it.sourceUrl },
-                sourceHost = com.example.browser.UrlUtils.displayHostOrUrl(pageUrl).ifBlank { it.sourceHost },
+                sourceHost = host.ifBlank { it.sourceHost },
             )
         }
         syncService()
@@ -759,6 +938,12 @@ class BrowserMediaController(
                 runCatching { sessionProvider?.invoke(tabId)?.stopMedia() }
             }
         }
+        val nextSources = synchronized(sourcesLock) {
+            if (tabId != null) trackedSources.remove(tabId)
+            val ded = _state.value.dedicatedMediaTabId
+            if (ded != null) trackedSources.remove(ded)
+            snapshotSoundSourcesLocked(null)
+        }
         abandonAudioFocus()
         _state.update {
             it.copy(
@@ -776,6 +961,7 @@ class BrowserMediaController(
                 supportsNext = false,
                 errorMessage = "",
                 isExpandedSheetOpen = false,
+                soundSources = nextSources,
             )
         }
         syncKeepAlive()
@@ -783,7 +969,7 @@ class BrowserMediaController(
     }
 
     /**
-     * Associates a YouTube tab moved into the Media Player with this controller without
+     * Associates a web tab moved into the Media Player with this controller without
      * reloading or losing playback position. When [startPaused] is true (e.g. app restart),
      * publishes the tab in PAUSED state so it never auto-plays unexpectedly.
      */
@@ -795,6 +981,7 @@ class BrowserMediaController(
         preserveIfAlreadyPlaying: Boolean = true,
     ) {
         val current = _state.value
+        val previousDedicatedId = current.dedicatedMediaTabId
         val alreadySamePlaying = preserveIfAlreadyPlaying && current.sourceTabId == tabId && current.isPlaying
         val nextStatus = when {
             startPaused -> MediaPlaybackStatus.PAUSED
@@ -806,8 +993,30 @@ class BrowserMediaController(
             resumeOnAudioFocusGain = false
             manuallyPaused = true
         }
-        val host = com.example.browser.UrlUtils.displayHostOrUrl(url).ifBlank { "youtube.com" }
+        val host = com.example.browser.UrlUtils.displayHostOrUrl(url)
         val cleanTitle = title.trim().ifBlank { host }
+        val nextSources = synchronized(sourcesLock) {
+            if (previousDedicatedId != null && previousDedicatedId != tabId) {
+                val prev = trackedSources[previousDedicatedId]
+                if (prev != null) {
+                    if (prev.isPlaying) {
+                        trackedSources[previousDedicatedId] = prev.copy(isMediaTab = false, isPlaying = false)
+                    } else {
+                        trackedSources.remove(previousDedicatedId)
+                    }
+                }
+            }
+            val existing = trackedSources[tabId]
+            trackedSources[tabId] = SoundSourceItem(
+                tabId = tabId,
+                host = host.ifBlank { existing?.host.orEmpty() },
+                title = cleanTitle.ifBlank { existing?.title.orEmpty() },
+                isMediaTab = true,
+                isPlaying = nextStatus == MediaPlaybackStatus.PLAYING,
+                isMuted = existing?.isMuted ?: false,
+            )
+            snapshotSoundSourcesLocked(tabId)
+        }
         _state.update {
             it.copy(
                 sourceTabId = tabId,
@@ -820,6 +1029,7 @@ class BrowserMediaController(
                 positionMs = if (it.sourceTabId == tabId) it.positionMs else 0L,
                 durationMs = if (it.sourceTabId == tabId) it.durationMs else 0L,
                 errorMessage = "",
+                soundSources = nextSources,
             )
         }
         MediaEventLog.record(
@@ -841,6 +1051,19 @@ class BrowserMediaController(
             runOnMain {
                 runCatching { sessionProvider?.invoke(tabId)?.pauseMedia() }
             }
+        }
+        val nextSources = synchronized(sourcesLock) {
+            val prev = trackedSources[tabId]
+            if (prev != null) {
+                if (pausePlayback || !prev.isPlaying) {
+                    trackedSources.remove(tabId)
+                } else {
+                    trackedSources[tabId] = prev.copy(isMediaTab = false)
+                }
+            }
+            snapshotSoundSourcesLocked(
+                current.dedicatedMediaTabId?.takeIf { it != tabId },
+            )
         }
         if (current.sourceTabId == tabId || current.dedicatedMediaTabId == tabId) {
             playRequestSeq.incrementAndGet()
@@ -864,10 +1087,13 @@ class BrowserMediaController(
                     supportsNext = false,
                     errorMessage = "",
                     isExpandedSheetOpen = false,
+                    soundSources = nextSources,
                 )
             }
             syncKeepAlive()
             syncService()
+        } else {
+            _state.update { it.copy(soundSources = nextSources) }
         }
     }
 

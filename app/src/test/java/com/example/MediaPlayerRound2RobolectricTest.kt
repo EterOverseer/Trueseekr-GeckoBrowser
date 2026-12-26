@@ -283,22 +283,26 @@ class MediaPlayerRound2RobolectricTest {
         )
         composeRule.setContent {
             TrueSeekrBrowserTheme {
-                Box(modifier = Modifier.width(360.dp)) {
-                    com.example.ui.components.FloatingMediaDeckSection(
-                        mediaState = activeMedia,
-                        visible = true,
-                        hasMediaTab = true,
-                        mediaTabHost = "m.youtube.com",
-                        onCollapseToCapsule = {},
-                        onStopMedia = {},
-                        onOpenFullSheet = {},
-                        onTogglePlayPause = {},
-                        onSkipPrevious = {},
-                        onSkipNext = {},
-                        onSeekTo = {},
-                        onBrowseMediaTab = { browseTapped = true },
-                        onReturnMediaTab = {},
-                    )
+                androidx.compose.runtime.CompositionLocalProvider(
+                    com.example.ui.design.LocalReducedMotion provides true,
+                ) {
+                    Box(modifier = Modifier.width(360.dp)) {
+                        com.example.ui.components.FloatingMediaDeckSection(
+                            mediaState = activeMedia,
+                            visible = true,
+                            hasMediaTab = true,
+                            mediaTabHost = "m.youtube.com",
+                            onCollapseToCapsule = {},
+                            onStopMedia = {},
+                            onOpenFullSheet = {},
+                            onTogglePlayPause = {},
+                            onSkipPrevious = {},
+                            onSkipNext = {},
+                            onSeekTo = {},
+                            onBrowseMediaTab = { browseTapped = true },
+                            onReturnMediaTab = {},
+                        )
+                    }
                 }
             }
         }

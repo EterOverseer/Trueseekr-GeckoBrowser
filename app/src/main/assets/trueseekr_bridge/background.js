@@ -8,8 +8,6 @@ let nativePort = null;
 // and normalized page URL fallback so Gecko tabIds stay synced across navigations.
 const keepAliveByAppTab = new Map(); // appTabId -> { url, enabled, geckoTabId }
 const keepAliveByGeckoTab = new Map(); // geckoTabId -> boolean
-const compactVideoByAppTab = new Map(); // appTabId -> { urlKey, enabled, geckoTabId }
-const compactVideoByGeckoTab = new Map(); // geckoTabId -> boolean
 
 function normalizeUrlKey(raw) {
   if (!raw || typeof raw !== "string") return "";
@@ -106,57 +104,8 @@ async function pushKeepAliveToGeckoTab(geckoTabId, enabled) {
   }
 }
 
-async function pushCompactVideoToGeckoTab(geckoTabId, enabled) {
-  if (geckoTabId === undefined) return false;
-  if (enabled) {
-    compactVideoByGeckoTab.set(geckoTabId, true);
-  } else {
-    compactVideoByGeckoTab.delete(geckoTabId);
-  }
-  try {
-    await browser.tabs.sendMessage(geckoTabId, {
-      type: "setCompactVideoMode",
-      enabled: !!enabled,
-    });
-    return true;
-  } catch (e) {
-    return false;
-  }
-}
-
 async function handleNativeMessage(message) {
   if (!message || typeof message !== "object") return;
-
-  if (message.type === "setCompactVideo") {
-    const appTabId = message.appTabId;
-    const pageUrl = typeof message.pageUrl === "string" ? message.pageUrl : "";
-    const enabled = !!message.enabled;
-    const resolvedId = await resolveGeckoTabId(message);
-
-    if (enabled) {
-      if (appTabId !== undefined) {
-        compactVideoByAppTab.set(appTabId, {
-          urlKey: normalizeUrlKey(pageUrl),
-          enabled: true,
-          geckoTabId: resolvedId,
-        });
-      }
-      if (resolvedId !== undefined) {
-        await pushCompactVideoToGeckoTab(resolvedId, true);
-      }
-    } else {
-      const prev = appTabId !== undefined ? compactVideoByAppTab.get(appTabId) : null;
-      if (appTabId !== undefined) {
-        compactVideoByAppTab.delete(appTabId);
-      }
-      const targetId = prev && typeof prev.geckoTabId === "number" ? prev.geckoTabId : resolvedId;
-      if (targetId !== undefined) {
-        compactVideoByGeckoTab.delete(targetId);
-        await pushCompactVideoToGeckoTab(targetId, false);
-      }
-    }
-    return;
-  }
 
   if (message.type === "setKeepAlive") {
     const appTabId = message.appTabId;
@@ -238,7 +187,6 @@ if (browser.runtime && browser.runtime.onMessage) {
     const senderTabId = sender && sender.tab ? sender.tab.id : undefined;
     const senderUrlKey = normalizeUrlKey(msg.url || (sender && sender.tab ? sender.tab.url : ""));
     let keepAlive = false;
-    let compactVideo = false;
     if (senderTabId !== undefined && keepAliveByGeckoTab.get(senderTabId) === true) {
       keepAlive = true;
     } else {
@@ -256,39 +204,16 @@ if (browser.runtime && browser.runtime.onMessage) {
         }
       }
     }
-    if (senderTabId !== undefined && compactVideoByGeckoTab.get(senderTabId) === true) {
-      compactVideo = true;
-    } else {
-      for (const entry of compactVideoByAppTab.values()) {
-        if (!entry.enabled) continue;
-        if (senderTabId !== undefined && entry.geckoTabId === senderTabId) {
-          compactVideo = true;
-          break;
-        }
-        if (senderUrlKey && entry.urlKey && senderUrlKey === entry.urlKey) {
-          if (senderTabId !== undefined) entry.geckoTabId = senderTabId;
-          compactVideoByGeckoTab.set(senderTabId, true);
-          compactVideo = true;
-          break;
-        }
-      }
-    }
-    return Promise.resolve({ enabled: keepAlive, compactVideo: compactVideo });
+    return Promise.resolve({ enabled: keepAlive });
   });
 }
 
 if (browser.tabs && browser.tabs.onRemoved) {
   browser.tabs.onRemoved.addListener((removedTabId) => {
     keepAliveByGeckoTab.delete(removedTabId);
-    compactVideoByGeckoTab.delete(removedTabId);
     for (const [appTabId, entry] of keepAliveByAppTab.entries()) {
       if (entry.geckoTabId === removedTabId) {
         keepAliveByAppTab.delete(appTabId);
-      }
-    }
-    for (const [appTabId, entry] of compactVideoByAppTab.entries()) {
-      if (entry.geckoTabId === removedTabId) {
-        compactVideoByAppTab.delete(appTabId);
       }
     }
   });
@@ -299,9 +224,6 @@ if (browser.tabs && browser.tabs.onUpdated) {
     if (changeInfo.status === "loading" || changeInfo.status === "complete") {
       if (keepAliveByGeckoTab.get(tabId) === true) {
         pushKeepAliveToGeckoTab(tabId, true);
-      }
-      if (compactVideoByGeckoTab.get(tabId) === true) {
-        pushCompactVideoToGeckoTab(tabId, true);
       }
     }
   });

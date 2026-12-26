@@ -94,9 +94,8 @@ import com.example.ui.components.WebLongPressSheet
 import com.example.ui.components.MEDIA_DROP_MAGNET_RADIUS_DP
 import com.example.ui.components.MEDIA_DROP_TARGET_SIZE_DP
 import com.example.ui.components.MediaCardFlightState
-import com.example.ui.components.MediaTabBrowseOverlay
 import com.example.ui.components.MediaTabDragOverlay
-import com.example.ui.components.MediaTabGeckoPlayerView
+import com.example.ui.components.MediaTabViewingBanner
 import com.example.ui.components.TabMediaDragState
 import com.example.ui.components.isWithinMediaDropZone
 import com.example.ui.design.LocalReducedMotion
@@ -437,7 +436,23 @@ fun TrueSeekrBrowserScreen(viewModel: BrowserViewModel) {
         }
     }
 
-    // System back: close sheet -> exit address edit -> go back in WebView
+    val isViewingMediaTab by viewModel.isViewingMediaTab.collectAsStateWithLifecycle()
+    val activeMediaTab = state.mediaTab
+    val isShowingMediaTabInViewport = isViewingMediaTab && activeMediaTab != null
+    val displayedTab = if (isShowingMediaTabInViewport) activeMediaTab else state.activeTab
+    val displayedLiveState = if (isShowingMediaTabInViewport) state.mediaTabLiveState else state.activeLiveState
+    val activeTab = displayedTab
+    val activeUrl = activeTab?.url ?: UrlUtils.HOME_URL
+    val isHomePage = UrlUtils.isHomeUrl(activeUrl)
+    val displayedIsBookmarked = if (isShowingMediaTabInViewport && activeMediaTab != null) {
+        UrlUtils.isHttpOrHttps(activeMediaTab.url) && state.bookmarks.any { it.url == activeMediaTab.url }
+    } else {
+        state.isCurrentPageBookmarked
+    }
+    val barDesign = state.settings.barDesignConfig
+    val customLayout = state.settings.customLayoutConfig
+
+    // System back: close sheet -> exit address edit -> go back in WebView -> leave media tab view
     BackHandler(enabled = state.activeSheet != BrowserSheet.NONE) {
         if (state.activeSheet == BrowserSheet.CUSTOM_LAYOUT ||
             state.activeSheet == BrowserSheet.CUSTOM_DESIGN
@@ -455,10 +470,18 @@ fun TrueSeekrBrowserScreen(viewModel: BrowserViewModel) {
     BackHandler(
         enabled = state.activeSheet == BrowserSheet.NONE &&
             !isEditingAddress &&
-            state.activeLiveState.canGoBack &&
-            !UrlUtils.isHomeUrl(state.activeTab?.url),
+            displayedLiveState.canGoBack &&
+            !UrlUtils.isHomeUrl(displayedTab?.url),
     ) {
         viewModel.goBack()
+    }
+    BackHandler(
+        enabled = state.activeSheet == BrowserSheet.NONE &&
+            !isEditingAddress &&
+            isShowingMediaTabInViewport &&
+            (!displayedLiveState.canGoBack || UrlUtils.isHomeUrl(displayedTab?.url)),
+    ) {
+        viewModel.closeMediaTabView()
     }
     // At the browser root, Back should background (not destroy) a playing WebView session.
     BackHandler(
@@ -466,17 +489,12 @@ fun TrueSeekrBrowserScreen(viewModel: BrowserViewModel) {
             mediaState.backgroundPlaybackEnabled &&
             state.activeSheet == BrowserSheet.NONE &&
             !isEditingAddress &&
-            (!state.activeLiveState.canGoBack || UrlUtils.isHomeUrl(state.activeTab?.url)),
+            !isShowingMediaTabInViewport &&
+            (!displayedLiveState.canGoBack || UrlUtils.isHomeUrl(displayedTab?.url)),
     ) {
         viewModel.prepareForBackgroundPlayback()
         context.findActivity()?.moveTaskToBack(true)
     }
-
-    val activeTab = state.activeTab
-    val activeUrl = activeTab?.url ?: UrlUtils.HOME_URL
-    val isHomePage = UrlUtils.isHomeUrl(activeUrl)
-    val barDesign = state.settings.barDesignConfig
-    val customLayout = state.settings.customLayoutConfig
 
     val executeBrowserAction: (String) -> Unit = { actionId ->
         val wasMenuOpen = state.activeSheet == BrowserSheet.MENU
@@ -539,18 +557,12 @@ fun TrueSeekrBrowserScreen(viewModel: BrowserViewModel) {
     val density = androidx.compose.ui.platform.LocalDensity.current
     val reducedMotion = LocalReducedMotion.current
     val isImeOpen = WindowInsets.ime.getBottom(density) > 0
-    val isFullscreenVideo = state.activeLiveState.isFullscreen
+    val isFullscreenVideo = displayedLiveState.isFullscreen
     val hasMediaButtonOnBar = BrowserActionId.MEDIA_PLAYER.id in customLayout.bottomBarIds
     val mediaTabSnapshot by viewModel.mediaTabSnapshot.collectAsStateWithLifecycle()
-    val isMediaBrowseMode by viewModel.isMediaBrowseMode.collectAsStateWithLifecycle()
-    val browseMediaSession by viewModel.browseMediaSession.collectAsStateWithLifecycle()
-    val browseMediaUiState by viewModel.browseMediaUiState.collectAsStateWithLifecycle()
-    val activeMediaTab = state.mediaTab
-    val isBrowsingMediaTab = isMediaBrowseMode && activeMediaTab != null
 
     var mediaButtonBounds by remember { mutableStateOf(Rect.Zero) }
     var stripBounds by remember { mutableStateOf(Rect.Zero) }
-    var mediaVideoBounds by remember { mutableStateOf(Rect.Zero) }
     var tabMediaDragState by remember { mutableStateOf<TabMediaDragState?>(null) }
     var mediaCardFlightState by remember { mutableStateOf<MediaCardFlightState?>(null) }
     var dropShakeKey by remember { mutableIntStateOf(0) }
@@ -561,7 +573,7 @@ fun TrueSeekrBrowserScreen(viewModel: BrowserViewModel) {
         hasMediaButtonOnBar &&
         !isFullscreenVideo &&
         !isImeOpen &&
-        !isBrowsingMediaTab
+        !isShowingMediaTabInViewport
 
     var floatingMedia by remember {
         mutableStateOf(com.example.ui.components.FloatingMediaControllerState())
@@ -612,7 +624,7 @@ fun TrueSeekrBrowserScreen(viewModel: BrowserViewModel) {
 
     val startMoveTabToMediaPlayer: (Long) -> Unit = { targetTabId ->
         val tab = state.tabs.firstOrNull { it.id == targetTabId }
-        if (tab != null && UrlUtils.isYouTubeUrl(tab.url)) {
+        if (tab != null && com.example.browser.MediaTabManager.isMovableWebUrl(tab.url)) {
             if (reducedMotion || mediaButtonBounds == Rect.Zero || stripBounds == Rect.Zero) {
                 pendingExpandDeckForTabId = tab.id
                 viewModel.moveTabToMediaPlayer(tab.id)
@@ -720,9 +732,9 @@ fun TrueSeekrBrowserScreen(viewModel: BrowserViewModel) {
                 hideMediaButtonGlyph = isFloatingDiscOrCapsuleVisible,
                 onRestoreMediaCircle = { floatingMedia = floatingMedia.onRestoreFromHidden() },
                 isHome = isHomePage,
-                isLoading = state.activeLiveState.isLoading,
-                canGoBack = state.activeLiveState.canGoBack && !isHomePage,
-                canGoForward = state.activeLiveState.canGoForward && !isHomePage,
+                isLoading = displayedLiveState.isLoading,
+                canGoBack = displayedLiveState.canGoBack && !isHomePage,
+                canGoForward = displayedLiveState.canGoForward && !isHomePage,
                 canSaveManga = UrlUtils.isHttpOrHttps(activeUrl),
                 mangaJobActive = jobActive,
                 mangaJobProgressText = progressText,
@@ -764,12 +776,18 @@ fun TrueSeekrBrowserScreen(viewModel: BrowserViewModel) {
                             onSeekTo = { pos -> viewModel.mediaController.seekTo(pos) },
                             hasMediaTab = activeMediaTab != null,
                             mediaTabHost = UrlUtils.displayHostOrUrl(activeMediaTab?.url),
+                            thumbnailBitmap = if (activeMediaTab != null) {
+                                mediaTabSnapshot ?: mediaState.artworkBitmap
+                            } else {
+                                mediaState.artworkBitmap
+                            },
                             onBrowseMediaTab = {
                                 com.example.media.MediaEventLog.record(
                                     "TAP",
-                                    "deck_browse activeMediaTab=${activeMediaTab?.id}",
+                                    "deck_view_tab activeMediaTab=${activeMediaTab?.id}",
                                 )
-                                viewModel.setMediaBrowseMode(true)
+                                floatingMedia = floatingMedia.onCollapse()
+                                viewModel.openMediaTabView()
                             },
                             onReturnMediaTab = if (activeMediaTab != null) {
                                 {
@@ -777,38 +795,24 @@ fun TrueSeekrBrowserScreen(viewModel: BrowserViewModel) {
                                         "TAP",
                                         "deck_return activeMediaTab=${activeMediaTab.id}",
                                     )
-                                    if (!reducedMotion &&
-                                        mediaVideoBounds != Rect.Zero &&
-                                        stripBounds != Rect.Zero
-                                    ) {
-                                        mediaCardFlightState = MediaCardFlightState.ReturnToStrip(
-                                            snapshot = mediaTabSnapshot ?: mediaState.artworkBitmap,
-                                            title = activeMediaTab.title.ifBlank {
-                                                UrlUtils.displayHostOrUrl(activeMediaTab.url)
-                                            },
-                                            startRect = mediaVideoBounds,
-                                            targetCenter = stripBounds.center,
-                                        )
-                                    } else {
-                                        viewModel.returnMediaTabToStrip(pausePlayback = false, selectTab = false)
-                                    }
+                                    viewModel.returnMediaTabToStrip(pausePlayback = false, selectTab = false)
                                 }
                             } else {
                                 null
                             },
-                            onMediaVideoBoundsChanged = { bounds -> mediaVideoBounds = bounds },
-                            videoSlotContent = if (activeMediaTab != null) {
-                                { videoModifier ->
-                                    val mediaSession = viewModel.getOrCreateSession(activeMediaTab)
-                                    MediaTabGeckoPlayerView(
-                                        session = mediaSession,
-                                        snapshotFallback = mediaTabSnapshot ?: mediaState.artworkBitmap,
-                                        showSnapshotOnly = isBrowsingMediaTab || mediaCardFlightState != null,
-                                        modifier = videoModifier,
-                                    )
+                            onSelectSoundSourceTab = { sourceTabId ->
+                                floatingMedia = floatingMedia.onCollapse()
+                                if (sourceTabId == activeMediaTab?.id) {
+                                    viewModel.openMediaTabView()
+                                } else {
+                                    viewModel.switchTab(sourceTabId)
                                 }
-                            } else {
-                                null
+                            },
+                            onToggleMuteSource = { sourceTabId ->
+                                viewModel.mediaController.toggleMuteForTab(sourceTabId)
+                            },
+                            onStopSource = { sourceTabId ->
+                                viewModel.mediaController.stopMediaForTab(sourceTabId)
                             },
                         )
                     }
@@ -848,7 +852,7 @@ fun TrueSeekrBrowserScreen(viewModel: BrowserViewModel) {
                         onMediaDragStart = { tab, pointer ->
                             com.example.media.MediaEventLog.record(
                                 "DRAG",
-                                "start tab=${tab.id} isYt=${UrlUtils.isYouTubeUrl(tab.url)}",
+                                "start tab=${tab.id} movable=${com.example.browser.MediaTabManager.isMovableWebUrl(tab.url)}",
                             )
                             tabMediaDragState = TabMediaDragState(
                                 tab = tab,
@@ -877,13 +881,13 @@ fun TrueSeekrBrowserScreen(viewModel: BrowserViewModel) {
                                 targetBounds = mediaButtonBounds,
                                 magnetRadiusPx = magnetPx,
                             )
-                            val isYt = UrlUtils.isYouTubeUrl(tab.url)
+                            val isMovable = com.example.browser.MediaTabManager.isMovableWebUrl(tab.url)
                             com.example.media.MediaEventLog.record(
                                 "DRAG",
-                                "end tab=${tab.id} hit=$hitTarget isYt=$isYt reduced=$reducedMotion",
+                                "end tab=${tab.id} hit=$hitTarget movable=$isMovable reduced=$reducedMotion",
                             )
                             if (hitTarget) {
-                                if (isYt) {
+                                if (isMovable) {
                                     if (reducedMotion) {
                                         pendingExpandDeckForTabId = tab.id
                                         viewModel.moveTabToMediaPlayer(tab.id, currentDrag?.snapshot)
@@ -921,12 +925,12 @@ fun TrueSeekrBrowserScreen(viewModel: BrowserViewModel) {
                     BrowserTopBar(
                         currentUrl = activeUrl,
                         pageTitle = activeTab?.title.orEmpty(),
-                        isLoading = state.activeLiveState.isLoading,
-                        progress = state.activeLiveState.progress,
-                        isBookmarked = state.isCurrentPageBookmarked,
+                        isLoading = displayedLiveState.isLoading,
+                        progress = displayedLiveState.progress,
+                        isBookmarked = displayedIsBookmarked,
                         isAdBlockActive = state.isAdBlockEnabledForCurrentSite,
                         isDesktopMode = activeTab?.isDesktopMode ?: false,
-                        hasSslError = state.activeLiveState.sslFailure != null,
+                        hasSslError = displayedLiveState.sslFailure != null,
                         isEditingAddress = isEditingAddress,
                         isInBottomZone = isBottomZone,
                         heightDp = barDesign.heightFor(BrowserBarBlock.ADDRESS_BAR),
@@ -973,8 +977,15 @@ fun TrueSeekrBrowserScreen(viewModel: BrowserViewModel) {
                 }
             }
 
+            if (isShowingMediaTabInViewport && activeMediaTab != null) {
+                MediaTabViewingBanner(
+                    host = UrlUtils.displayHostOrUrl(activeMediaTab.url),
+                    onReturnToMediaMode = { viewModel.closeMediaTabView() },
+                )
+            }
+
             PopupBlockedBanner(
-                blockedEvent = state.activeLiveState.lastBlockedEvent,
+                blockedEvent = displayedLiveState.lastBlockedEvent,
                 onAllowOnce = { viewModel.allowBlockedOnce() },
                 onDismiss = { viewModel.dismissBlockedBanner() },
             )
@@ -986,8 +997,8 @@ fun TrueSeekrBrowserScreen(viewModel: BrowserViewModel) {
                     .clipToBounds(),
             ) {
                 WebContentViewport(
-                    activeTab = activeTab,
-                    liveState = state.activeLiveState,
+                    activeTab = displayedTab,
+                    liveState = displayedLiveState,
                     bookmarks = state.bookmarks,
                     bookmarkFolders = state.bookmarkFolders,
                     isProtectionActive =
@@ -1030,43 +1041,6 @@ fun TrueSeekrBrowserScreen(viewModel: BrowserViewModel) {
                 barDesign.bottomBars.forEachIndexed { idx, block ->
                     renderBarBlock(block, true, idx, barDesign.bottomBars.size)
                 }
-            }
-        }
-
-        // Full-height YouTube browse overlay (separate temporary GeckoSession created in ViewModel)
-        if (isBrowsingMediaTab && activeMediaTab != null) {
-            val browseSession = browseMediaSession
-            val bottomZoneReserveDp = barDesign.bottomBars.sumOf { block ->
-                when (block) {
-                    BrowserBarBlock.BUTTON_BAR -> barDesign.heightFor(block) + if (floatBottomBarAsOverlay) 12 else 0
-                    else -> barDesign.heightFor(block)
-                }
-            }
-            if (browseSession != null) {
-                MediaTabBrowseOverlay(
-                    session = browseSession,
-                    browseState = browseMediaUiState,
-                    currentMediaTitle = mediaState.title.ifBlank { activeMediaTab.title },
-                    isPlaying = mediaState.isPlaying,
-                    supportsPrevious = mediaState.supportsPrevious,
-                    supportsNext = mediaState.supportsNext,
-                    onBackToMedia = {
-                        com.example.media.MediaEventLog.record("TAP", "browse_back_to_media")
-                        viewModel.setMediaBrowseMode(false)
-                    },
-                    onRetry = { viewModel.retryBrowseMediaPage() },
-                    onTogglePlayPause = {
-                        com.example.media.MediaEventLog.record("TAP", "browse_play_pause")
-                        viewModel.mediaController.togglePlayPause(caller = "browse_bar")
-                    },
-                    onSkipPrevious = { viewModel.mediaController.skipPrevious() },
-                    onSkipNext = { viewModel.mediaController.skipNext() },
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .statusBarsPadding()
-                        .windowInsetsPadding(bottomZoneInsets)
-                        .padding(bottom = bottomZoneReserveDp.dp),
-                )
             }
         }
 

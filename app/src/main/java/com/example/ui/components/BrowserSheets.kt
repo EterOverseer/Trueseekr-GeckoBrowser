@@ -115,6 +115,7 @@ import com.example.browser.BrowserCustomLayoutConfig
 import com.example.browser.BrowserCustomLayoutManager
 import com.example.browser.GroupManagementExitAction
 import com.example.browser.GroupOrganizerDraft
+import com.example.browser.MediaTabManager
 import com.example.browser.MenuAnimationConfig
 import com.example.browser.MenuAnimationSpeed
 import com.example.browser.MenuStyle
@@ -374,7 +375,7 @@ fun TabsBottomSheet(
                 }
 
             fun beginSheetDrag(tab: TabEntity, cardBounds: Rect, localOffset: Offset) {
-                if (isReturningDrag || !canPlayInMediaPlayer || !UrlUtils.isYouTubeUrl(tab.url) || currentOnPlayInMediaPlayer == null) {
+                if (isReturningDrag || !canPlayInMediaPlayer || !MediaTabManager.isMovableWebUrl(tab.url) || currentOnPlayInMediaPlayer == null) {
                     return
                 }
                 haptics.performHapticFeedback(HapticFeedbackType.LongPress)
@@ -518,12 +519,11 @@ fun TabsBottomSheet(
                                         isActive = entry.tab.id == activeTabId,
                                         isBeingDragged = draggedTab?.id == entry.tab.id,
                                         canDragToMediaPlayer = canPlayInMediaPlayer &&
-                                            UrlUtils.isYouTubeUrl(entry.tab.url) &&
                                             onPlayInMediaPlayer != null,
                                         onSelectTab = onSelectTab,
                                         onCloseTab = onCloseTab,
-                                        onDragStart = { cardBounds, localOffset ->
-                                            beginSheetDrag(entry.tab, cardBounds, localOffset)
+                                        onDragStart = { latestTab, cardBounds, localOffset ->
+                                            beginSheetDrag(latestTab, cardBounds, localOffset)
                                         },
                                         onDragMove = { dragAmount -> moveSheetDrag(dragAmount) },
                                         onDragEnd = { finishSheetDrag(cancelled = false) },
@@ -636,12 +636,11 @@ fun TabsBottomSheet(
                                                             isActive = member.id == activeTabId,
                                                             isBeingDragged = draggedTab?.id == member.id,
                                                             canDragToMediaPlayer = canPlayInMediaPlayer &&
-                                                                UrlUtils.isYouTubeUrl(member.url) &&
                                                                 onPlayInMediaPlayer != null,
                                                             onSelectTab = onSelectTab,
                                                             onCloseTab = onCloseTab,
-                                                            onDragStart = { cardBounds, localOffset ->
-                                                                beginSheetDrag(member, cardBounds, localOffset)
+                                                            onDragStart = { latestMember, cardBounds, localOffset ->
+                                                                beginSheetDrag(latestMember, cardBounds, localOffset)
                                                             },
                                                             onDragMove = { dragAmount -> moveSheetDrag(dragAmount) },
                                                             onDragEnd = { finishSheetDrag(cancelled = false) },
@@ -657,7 +656,7 @@ fun TabsBottomSheet(
                         }
                     }
 
-                    // Pinned bottom drop zone shown strictly while dragging a YouTube tab card
+                    // Pinned bottom drop zone shown while dragging a web page tab card
                     AnimatedVisibility(visible = draggedTab != null) {
                         Surface(
                             shape = RoundedCornerShape(TsRadius.card),
@@ -1047,7 +1046,7 @@ private fun OrganizerTabRow(
                     expanded = menuExpanded,
                     onDismissRequest = { menuExpanded = false },
                 ) {
-                    if (canPlayInMediaPlayer && UrlUtils.isYouTubeUrl(tab.url) && onPlayInMediaPlayer != null) {
+                    if (canPlayInMediaPlayer && MediaTabManager.isMovableWebUrl(tab.url) && onPlayInMediaPlayer != null) {
                         DropdownMenuItem(
                             text = { Text(stringResource(R.string.media_tab_action_play_in_player)) },
                             leadingIcon = {
@@ -1096,7 +1095,7 @@ private fun TabSheetRowCard(
     canDragToMediaPlayer: Boolean = false,
     onSelectTab: (Long) -> Unit,
     onCloseTab: (Long) -> Unit,
-    onDragStart: ((cardBounds: Rect, localOffset: Offset) -> Unit)? = null,
+    onDragStart: ((tab: TabEntity, cardBounds: Rect, localOffset: Offset) -> Unit)? = null,
     onDragMove: ((dragAmount: Offset) -> Unit)? = null,
     onDragEnd: (() -> Unit)? = null,
     onDragCancel: (() -> Unit)? = null,
@@ -1113,6 +1112,7 @@ private fun TabSheetRowCard(
         UrlUtils.displayHostOrUrl(tab.url)
     }
     var cardBounds by remember { mutableStateOf(Rect.Zero) }
+    val currentTab by rememberUpdatedState(tab)
     val currentCanDrag by rememberUpdatedState(canDragToMediaPlayer)
     val currentOnDragStart by rememberUpdatedState(onDragStart)
     val currentOnDragMove by rememberUpdatedState(onDragMove)
@@ -1147,8 +1147,9 @@ private fun TabSheetRowCard(
                     Modifier.pointerInput(tab.id) {
                         detectDragGesturesAfterLongPress(
                             onDragStart = { localOffset ->
-                                if (currentCanDrag) {
-                                    currentOnDragStart?.invoke(cardBounds, localOffset)
+                                val latestTab = currentTab
+                                if (currentCanDrag && MediaTabManager.isMovableWebUrl(latestTab.url)) {
+                                    currentOnDragStart?.invoke(latestTab, cardBounds, localOffset)
                                 }
                             },
                             onDrag = { change, dragAmount ->

@@ -18,11 +18,15 @@ data class MediaTabRestoreResult(
 )
 
 /**
- * Pure workspace rules for the single YouTube media tab living inside the Media Player.
+ * Pure workspace rules for the single hidden media tab living inside the Media Player.
  * Keeps Room schema unchanged: the media tab row stays in the tabs table while hidden from
  * the tab strip, tab organizer, tab count, grouping, and bulk close actions.
  */
 object MediaTabManager {
+
+    /** Any http/https web page (excluding start page and blank tabs) may be moved into Media Player. */
+    fun isMovableWebUrl(url: String?): Boolean =
+        UrlUtils.isHttpOrHttps(url) && !UrlUtils.isHomeUrl(url)
 
     /** Returns only non-media tabs and groups containing at least one visible tab. */
     fun visibleWorkspace(
@@ -37,8 +41,8 @@ object MediaTabManager {
     }
 
     /**
-     * Moves a YouTube tab into the Media Player without deleting it from [workspace].
-     * - Rejects non-YouTube URLs by returning null.
+     * Moves any web page tab into the Media Player without deleting it from [workspace].
+     * - Rejects start page and blank/non-web URLs by returning null.
      * - Only one media tab can exist: if [currentMediaTabId] differs, it is returned next to
      *   the active visible tab (ungrouped) via [MediaTabMoveResult.replacedPreviousMediaTabId].
      * - If the moved tab was active, picks the right neighbour, else left neighbour; if it was
@@ -52,7 +56,7 @@ object MediaTabManager {
         startPageFactory: () -> TabEntity,
     ): MediaTabMoveResult? {
         val targetTab = workspace.tabs.firstOrNull { it.id == targetTabId } ?: return null
-        if (!UrlUtils.isYouTubeUrl(targetTab.url)) return null
+        if (!isMovableWebUrl(targetTab.url)) return null
 
         val replacedId = currentMediaTabId?.takeIf { it > 0L && it != targetTabId && workspace.tabs.any { t -> t.id == it } }
         val sortedAll = workspace.tabs.sortedWith(compareBy<TabEntity> { it.position }.thenBy { it.id })
@@ -171,7 +175,7 @@ object MediaTabManager {
 
     /**
      * Restores persisted [savedMediaTabId] on app startup:
-     * - Keeps it as media tab only if the tab still exists and is a YouTube URL.
+     * - Keeps it as media tab only if the tab still exists and is a movable web URL.
      * - Ensures [resolvedActiveTabId] always points to a visible non-media tab (creates a start
      *   page if the restored media tab was the only tab in the DB).
      */
@@ -182,7 +186,7 @@ object MediaTabManager {
         startPageFactory: () -> TabEntity,
     ): MediaTabRestoreResult {
         val validMediaTab = savedMediaTabId.takeIf { it > 0L }?.let { id ->
-            workspace.tabs.firstOrNull { it.id == id && UrlUtils.isYouTubeUrl(it.url) }
+            workspace.tabs.firstOrNull { it.id == id && isMovableWebUrl(it.url) }
         }
         val visible = visibleWorkspace(workspace, validMediaTab?.id)
         if (visible.tabs.isEmpty()) {

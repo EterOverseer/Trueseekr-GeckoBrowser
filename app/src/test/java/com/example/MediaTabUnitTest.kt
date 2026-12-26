@@ -82,16 +82,39 @@ class MediaTabUnitTest {
     }
 
     @Test
-    fun resolveMoveToMediaPlayer_rejectsNonYouTubeTab() {
-        val t1 = tab(1, position = 0)
-        val result = MediaTabManager.resolveMoveToMediaPlayer(
-            workspace = TabWorkspaceState(listOf(t1), emptyList()),
+    fun resolveMoveToMediaPlayer_acceptsAnyWebTabAndRejectsStartOrBlank() {
+        val webTab = tab(1, url = "https://example.com/article", position = 0)
+        val accepted = MediaTabManager.resolveMoveToMediaPlayer(
+            workspace = TabWorkspaceState(listOf(webTab), emptyList()),
             currentActiveTabId = 1L,
             currentMediaTabId = null,
             targetTabId = 1L,
             startPageFactory = { tab(99, url = UrlUtils.HOME_URL, position = 0) },
         )
-        assertNull(result)
+        assertNotNull(accepted)
+        assertEquals(1L, accepted!!.activeMediaTabId)
+
+        val homeTab = tab(2, url = UrlUtils.HOME_URL, position = 0)
+        assertNull(
+            MediaTabManager.resolveMoveToMediaPlayer(
+                workspace = TabWorkspaceState(listOf(homeTab), emptyList()),
+                currentActiveTabId = 2L,
+                currentMediaTabId = null,
+                targetTabId = 2L,
+                startPageFactory = { tab(99, url = UrlUtils.HOME_URL, position = 0) },
+            ),
+        )
+
+        val blankTab = tab(3, url = "about:blank", position = 0)
+        assertNull(
+            MediaTabManager.resolveMoveToMediaPlayer(
+                workspace = TabWorkspaceState(listOf(blankTab), emptyList()),
+                currentActiveTabId = 3L,
+                currentMediaTabId = null,
+                targetTabId = 3L,
+                startPageFactory = { tab(99, url = UrlUtils.HOME_URL, position = 0) },
+            ),
+        )
     }
 
     @Test
@@ -224,18 +247,28 @@ class MediaTabUnitTest {
         assertEquals(200L, restoredOnly.resolvedActiveTabId)
         assertEquals(200L, restoredOnly.createdStartTab?.id)
 
-        val normalTab = tab(8, position = 0)
-        val restoredInvalidUrl = MediaTabManager.resolveStartupRestore(
-            workspace = TabWorkspaceState(listOf(normalTab), emptyList()),
+        val webTab = tab(8, url = "https://example.com/music", position = 0)
+        val restoredWeb = MediaTabManager.resolveStartupRestore(
+            workspace = TabWorkspaceState(listOf(webTab), emptyList()),
             savedActiveTabId = 8L,
             savedMediaTabId = 8L,
             startPageFactory = { tab(201, url = UrlUtils.HOME_URL, title = "Home", position = 0) },
         )
+        assertEquals(8L, restoredWeb.resolvedMediaTabId)
+        assertEquals(201L, restoredWeb.resolvedActiveTabId)
+
+        val homeTab = tab(9, url = UrlUtils.HOME_URL, position = 0)
+        val restoredInvalidUrl = MediaTabManager.resolveStartupRestore(
+            workspace = TabWorkspaceState(listOf(homeTab), emptyList()),
+            savedActiveTabId = 9L,
+            savedMediaTabId = 9L,
+            startPageFactory = { tab(203, url = UrlUtils.HOME_URL, title = "Home", position = 0) },
+        )
         assertNull(restoredInvalidUrl.resolvedMediaTabId)
-        assertEquals(8L, restoredInvalidUrl.resolvedActiveTabId)
+        assertEquals(9L, restoredInvalidUrl.resolvedActiveTabId)
 
         val restoredMissing = MediaTabManager.resolveStartupRestore(
-            workspace = TabWorkspaceState(listOf(normalTab), emptyList()),
+            workspace = TabWorkspaceState(listOf(webTab), emptyList()),
             savedActiveTabId = 8L,
             savedMediaTabId = 999L,
             startPageFactory = { tab(202, url = UrlUtils.HOME_URL, title = "Home", position = 0) },

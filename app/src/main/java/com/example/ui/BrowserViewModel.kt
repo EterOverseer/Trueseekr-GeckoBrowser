@@ -174,6 +174,7 @@ data class BrowserUiState(
     val activeTab: TabEntity? = null,
     val mediaTabId: Long? = null,
     val mediaTab: TabEntity? = null,
+    val mediaTabLiveState: TabLiveState = TabLiveState(),
     val activeLiveState: TabLiveState = TabLiveState(),
     val isCurrentPageBookmarked: Boolean = false,
     val isAdBlockEnabledForCurrentSite: Boolean = true,
@@ -283,14 +284,8 @@ class BrowserViewModel(application: Application) :
     private val downloadItemsFlow = MutableStateFlow<List<DownloadItemUi>>(emptyList())
     private val _mediaTabSnapshot = MutableStateFlow<Bitmap?>(null)
     val mediaTabSnapshot: StateFlow<Bitmap?> = _mediaTabSnapshot.asStateFlow()
-    private val _isMediaBrowseMode = MutableStateFlow(false)
-    val isMediaBrowseMode: StateFlow<Boolean> = _isMediaBrowseMode.asStateFlow()
-    private val _browseMediaSession = MutableStateFlow<BrowserEngineSession?>(null)
-    val browseMediaSession: StateFlow<BrowserEngineSession?> = _browseMediaSession.asStateFlow()
-    private val _browseMediaUiState = MutableStateFlow(com.example.ui.components.MediaBrowseUiState())
-    val browseMediaUiState: StateFlow<com.example.ui.components.MediaBrowseUiState> = _browseMediaUiState.asStateFlow()
-    private var lastInterceptedBrowseUrl: String = ""
-    private var lastInterceptedBrowseAtMs: Long = 0L
+    private val _isViewingMediaTab = MutableStateFlow(false)
+    val isViewingMediaTab: StateFlow<Boolean> = _isViewingMediaTab.asStateFlow()
 
     private val _events = MutableSharedFlow<BrowserUiEvent>(extraBufferCapacity = 16)
     val events: SharedFlow<BrowserUiEvent> = _events.asSharedFlow()
@@ -336,6 +331,18 @@ class BrowserViewModel(application: Application) :
             ctrl.attachSessionProvider { tabId -> sessions[tabId] }
             ctrl.attachKeepAliveListener { tabId, keepAlive ->
                 sessions[tabId]?.setKeepAwakeForBackgroundMedia(keepAlive)
+            }
+            ctrl.attachNoPlayableMediaListener { tabId ->
+                viewModelScope.launch {
+                    if (tabId == uiState.value.mediaTabId) {
+                        openMediaTabView()
+                        _events.tryEmit(
+                            BrowserUiEvent.ShowMessage(
+                                appContext.getString(R.string.media_view_no_playable_media),
+                            ),
+                        )
+                    }
+                }
             }
         }
     val mediaState: StateFlow<com.example.media.BrowserMediaUiState> = mediaController.state
@@ -658,6 +665,7 @@ class BrowserViewModel(application: Application) :
             else -> -1L
         }
         val activeTab = tabs.firstOrNull { it.id == resolvedActiveId }
+        val mediaLive = resolvedMediaTabId?.let { liveMapOrDefault(base.liveMap, it) } ?: TabLiveState()
         val activeLive = liveMapOrDefault(base.liveMap, resolvedActiveId)
         val currentUrl = activeTab?.url.orEmpty()
         val isBookmarked =
@@ -679,6 +687,7 @@ class BrowserViewModel(application: Application) :
             activeTab = activeTab,
             mediaTabId = resolvedMediaTabId,
             mediaTab = mediaTab,
+            mediaTabLiveState = mediaLive,
             activeLiveState = activeLive,
             isCurrentPageBookmarked = isBookmarked,
             isAdBlockEnabledForCurrentSite = isSiteAdBlockOn,
@@ -1019,16 +1028,34 @@ class BrowserViewModel(application: Application) :
         }
     }
 
+    private fun currentDisplayedTab(): TabEntity? {
+        val state = uiState.value
+        return if (_isViewingMediaTab.value && state.mediaTab != null) {
+            state.mediaTab
+        } else {
+            state.activeTab
+        }
+    }
+
+    private fun currentDisplayedLiveState(): TabLiveState {
+        val state = uiState.value
+        return if (_isViewingMediaTab.value && state.mediaTab != null) {
+            state.mediaTabLiveState
+        } else {
+            state.activeLiveState
+        }
+    }
+
     fun submitOmnibox(rawInput: String) {
-        val active = uiState.value.activeTab ?: return
+        val target = currentDisplayedTab() ?: return
         val settings = uiState.value.settings
         val resolvedUrl = UrlUtils.resolveInputToUrl(rawInput, settings.searchEngine)
-        navigateTab(active.id, resolvedUrl)
+        navigateTab(target.id, resolvedUrl)
     }
 
     fun navigateTab(tabId: Long, url: String) {
         viewModelScope.launch {
-            val tab = uiState.value.tabs.firstOrNull { it.id == tabId } ?: return@launch
+            val tab = findTabById(tabId) ?: return@launch
             val runtime = runtimes.getOrPut(tabId) { TabRuntime(tabId, url) }
             runtime.clearInteractionSignals()
             runtime.markExplicitNavigation()
@@ -1064,42 +1091,45 @@ class BrowserViewModel(application: Application) :
                     ),
                 )
                 getOrCreateSession(tab).loadUrl(url)
+                if (tabId == uiState.value.mediaTabId) {
+                    mediaController.syncDedicatedTabNavigation(tabId, url, tab.title)
+                }
             }
         }
     }
 
     fun goBack() {
-        val active = uiState.value.activeTab ?: return
-        val session = sessions[active.id] ?: return
+        val target = currentDisplayedTab() ?: return
+        val session = sessions[target.id] ?: return
         if (session.canGoBack) {
-            runtimes[active.id]?.markExplicitNavigation()
-            updateLiveState(active.id) { it.copy(sslFailure = null, pageError = null) }
+            runtimes[target.id]?.markExplicitNavigation()
+            updateLiveState(target.id) { it.copy(sslFailure = null, pageError = null) }
             session.goBack()
         }
     }
 
     fun goForward() {
-        val active = uiState.value.activeTab ?: return
-        val session = sessions[active.id] ?: return
+        val target = currentDisplayedTab() ?: return
+        val session = sessions[target.id] ?: return
         if (session.canGoForward) {
-            runtimes[active.id]?.markExplicitNavigation()
-            updateLiveState(active.id) { it.copy(sslFailure = null, pageError = null) }
+            runtimes[target.id]?.markExplicitNavigation()
+            updateLiveState(target.id) { it.copy(sslFailure = null, pageError = null) }
             session.goForward()
         }
     }
 
     fun reloadOrStop() {
-        val active = uiState.value.activeTab ?: return
-        if (UrlUtils.isHomeUrl(active.url)) return
-        val session = sessions[active.id] ?: return
-        if (uiState.value.activeLiveState.isLoading) {
+        val target = currentDisplayedTab() ?: return
+        if (UrlUtils.isHomeUrl(target.url)) return
+        val session = sessions[target.id] ?: return
+        if (currentDisplayedLiveState().isLoading) {
             session.stop()
-            updateLiveState(active.id) { it.copy(isLoading = false, progress = 0) }
+            updateLiveState(target.id) { it.copy(isLoading = false, progress = 0) }
         } else {
-            runtimes[active.id]?.markExplicitNavigation()
-            updateLiveState(active.id) { it.copy(sslFailure = null, pageError = null) }
+            runtimes[target.id]?.markExplicitNavigation()
+            updateLiveState(target.id) { it.copy(sslFailure = null, pageError = null) }
             if (session.currentUrl.isBlank() || session.currentUrl == "about:blank") {
-                session.loadUrl(active.url)
+                session.loadUrl(target.url)
             } else {
                 session.reload()
             }
@@ -1107,6 +1137,11 @@ class BrowserViewModel(application: Application) :
     }
 
     fun goHome() {
+        if (_isViewingMediaTab.value) {
+            // Home leaves the hidden media tab view and shows the previous active tab.
+            closeMediaTabView()
+            return
+        }
         val active = uiState.value.activeTab ?: return
         val destination = resolveHomeDestination(uiState.value.settings.homepageUrl)
         navigateTab(active.id, destination)
@@ -1138,7 +1173,12 @@ class BrowserViewModel(application: Application) :
 
     fun switchTab(tabId: Long) {
         viewModelScope.launch {
-            if (tabId == uiState.value.mediaTabId) return@launch
+            if (tabId == uiState.value.mediaTabId) {
+                openMediaTabView()
+                activeSheetFlow.value = BrowserSheet.NONE
+                return@launch
+            }
+            _isViewingMediaTab.value = false
             val currentTabs = repository.getTabsOnce()
             val targetTab = currentTabs.firstOrNull { it.id == tabId }
             val targetGroupId = targetTab?.groupId
@@ -1269,276 +1309,18 @@ class BrowserViewModel(application: Application) :
         }
     }
 
-    fun setMediaBrowseMode(enabled: Boolean) {
-        val currentMediaId = uiState.value.mediaTabId
-        com.example.media.MediaEventLog.record(
-            "BROWSE",
-            "setMediaBrowseMode enabled=$enabled mediaTabId=$currentMediaId hasSession=${_browseMediaSession.value != null}",
-        )
-        if (enabled) {
-            if (currentMediaId == null) {
-                com.example.media.MediaEventLog.record("BROWSE", "early return: mediaTabId == null")
-                _isMediaBrowseMode.value = false
-                _events.tryEmit(
-                    BrowserUiEvent.ShowMessage(appContext.getString(R.string.media_browse_open_failed)),
-                )
-                return
-            }
-            val session = createOrActivateBrowseMediaSession()
-            if (session == null) {
-                com.example.media.MediaEventLog.record("BROWSE", "early return: session creation failed")
-                _isMediaBrowseMode.value = false
-                _events.tryEmit(
-                    BrowserUiEvent.ShowMessage(appContext.getString(R.string.media_browse_open_failed)),
-                )
-                return
-            }
-            _isMediaBrowseMode.value = true
-            com.example.media.MediaEventLog.record("BROWSE", "opened browse overlay")
-        } else {
-            _isMediaBrowseMode.value = false
-            _browseMediaSession.value?.let { browse ->
-                runCatching { browse.pauseMedia() }
-                runCatching { browse.stop() }
-                runCatching { browse.setActive(false) }
-            }
-            com.example.media.MediaEventLog.record("BROWSE", "closed browse overlay")
-        }
+    /** Shows the hidden media tab in the main viewport without restoring it to the strip. */
+    fun openMediaTabView() {
+        val currentMediaId = uiState.value.mediaTabId ?: return
+        _isViewingMediaTab.value = true
+        com.example.media.MediaEventLog.record("VIEW", "openMediaTabView tab=$currentMediaId")
     }
 
-    private fun createOrActivateBrowseMediaSession(): BrowserEngineSession? {
-        val currentMediaId = uiState.value.mediaTabId
-        if (currentMediaId == null) {
-            com.example.media.MediaEventLog.record("BROWSE", "createSession skipped: mediaTabId == null")
-            return null
-        }
-        _browseMediaSession.value?.let { existing ->
-            runCatching { existing.setActive(true) }
-            com.example.media.MediaEventLog.record("BROWSE", "reused existing browse session")
-            return existing
-        }
-        val browseDelegate = object : BrowserEngineNavigationDelegate {
-            override fun onNavigationStarted(tabId: Long, url: String, canGoBack: Boolean, canGoForward: Boolean) {
-                if (handleBrowseUrlIntercept(url)) return
-                _browseMediaUiState.update {
-                    it.copy(
-                        isLoading = true,
-                        errorMessage = null,
-                        canGoBack = canGoBack,
-                        url = url.ifBlank { it.url },
-                    )
-                }
-            }
-
-            override fun onNavigationProgress(tabId: Long, progress: Int) {
-                if (progress >= 90) {
-                    _browseMediaUiState.update { it.copy(isLoading = false) }
-                }
-            }
-
-            override fun onNavigationFinished(
-                tabId: Long,
-                url: String,
-                title: String,
-                canGoBack: Boolean,
-                canGoForward: Boolean,
-                savedStateBlob: ByteArray?,
-            ) {
-                if (handleBrowseUrlIntercept(url)) return
-                _browseMediaUiState.update {
-                    it.copy(
-                        isLoading = false,
-                        hasLoadedFirstPaint = true,
-                        canGoBack = canGoBack,
-                        url = url.ifBlank { it.url },
-                    )
-                }
-            }
-
-            override fun onTitleChanged(tabId: Long, title: String) = Unit
-
-            override fun onVisitedHistoryUpdated(
-                tabId: Long,
-                url: String,
-                canGoBack: Boolean,
-                canGoForward: Boolean,
-            ) {
-                if (handleBrowseUrlIntercept(url)) return
-                _browseMediaUiState.update {
-                    it.copy(
-                        canGoBack = canGoBack,
-                        url = url.ifBlank { it.url },
-                    )
-                }
-            }
-
-            override fun onAdBlocked(tabId: Long, totalBlockedOnPage: Int) = Unit
-            override fun onPopupOrRedirectBlocked(tabId: Long, decision: NavigationDecision.Block) = Unit
-            override fun onOpenNewTabRequested(sourceTabId: Long, url: String, selectTab: Boolean): BrowserEngineSession? {
-                if (handleBrowseUrlIntercept(url)) return null
-                if (UrlUtils.isHttpOrHttps(url)) {
-                    _browseMediaSession.value?.loadUrl(url)
-                }
-                return null
-            }
-
-            override fun onSslErrorBlocked(tabId: Long, info: SslFailureInfo) {
-                _browseMediaUiState.update {
-                    it.copy(isLoading = false, errorMessage = info.host)
-                }
-            }
-
-            override fun onPageError(tabId: Long, info: PageErrorInfo) {
-                _browseMediaUiState.update {
-                    it.copy(isLoading = false, errorMessage = info.description.ifBlank { info.url })
-                }
-            }
-
-            override fun onFullscreenChanged(tabId: Long, isFullscreen: Boolean) = Unit
-            override fun onLongPress(tabId: Long, target: WebLongPressTarget) = Unit
-            override fun onApplyPageCustomHideRules(tabId: Long, session: BrowserEngineSession, pageUrl: String) = Unit
-            override fun onSessionTouched() = Unit
-            override fun onSessionStateUpdated(tabId: Long, savedStateBlob: ByteArray?) = Unit
-
-            override fun onFirstComposite(tabId: Long) {
-                _browseMediaUiState.update {
-                    it.copy(hasLoadedFirstPaint = true)
-                }
-            }
-        }
-        val noOpMediaDelegate = object : BrowserEngineMediaDelegate {
-            override fun onMediaActivated(tabId: Long, pageUrl: String, pageTitle: String) = Unit
-            override fun onMediaDeactivated(tabId: Long) = Unit
-            override fun onMediaMetadata(tabId: Long, metadata: EngineMediaMetadata) = Unit
-            override fun onMediaPlay(tabId: Long) = Unit
-            override fun onMediaPause(tabId: Long) = Unit
-            override fun onMediaStop(tabId: Long) = Unit
-            override fun onMediaPositionState(tabId: Long, state: EngineMediaPositionState) = Unit
-            override fun onMediaFeaturesChanged(tabId: Long, supportsNext: Boolean, supportsPrev: Boolean, supportsSeek: Boolean) = Unit
-        }
-        val noOpDownloadDelegate = object : BrowserEngineDownloadDelegate {
-            override fun onDownloadRequested(tabId: Long, request: EngineDownloadRequest) = Unit
-        }
-        val session = try {
-            browserEngine.createSession(
-                tabId = MEDIA_BROWSE_SESSION_ID,
-                settings = BrowserEngineSettings(
-                    javaScriptEnabled = true,
-                    desktopMode = false,
-                    privateMode = false,
-                    trackingProtectionEnabled = uiState.value.settings.adBlockTrackingProtection,
-                    allowAutoplayMedia = false,
-                    allowBackgroundMedia = false,
-                ),
-                navigationDelegate = browseDelegate,
-                downloadDelegate = noOpDownloadDelegate,
-                mediaDelegate = noOpMediaDelegate,
-                permissionDelegate = this,
-            )
-        } catch (err: Throwable) {
-            com.example.media.MediaEventLog.record(
-                "BROWSE",
-                "createSession FAIL: ${err.javaClass.simpleName}: ${err.message.orEmpty().take(100)}",
-            )
-            return null
-        }
-        _browseMediaSession.value = session
-        _browseMediaUiState.value = com.example.ui.components.MediaBrowseUiState(
-            isLoading = true,
-            hasLoadedFirstPaint = false,
-            errorMessage = null,
-            canGoBack = false,
-            url = com.example.ui.components.MediaBrowseUiState.YOUTUBE_BROWSE_HOME_URL,
-        )
-        runCatching {
-            session.setActive(true)
-            session.loadUrl(com.example.ui.components.MediaBrowseUiState.YOUTUBE_BROWSE_HOME_URL)
-        }.onFailure { err ->
-            com.example.media.MediaEventLog.record(
-                "BROWSE",
-                "initial loadUrl FAIL: ${err.javaClass.simpleName}",
-            )
-        }
-        com.example.media.MediaEventLog.record("BROWSE", "created browse session ok")
-        return session
-    }
-
-    fun retryBrowseMediaPage() {
-        val targetUrl = _browseMediaUiState.value.url
-            .takeIf { UrlUtils.isHttpOrHttps(it) }
-            ?: com.example.ui.components.MediaBrowseUiState.YOUTUBE_BROWSE_HOME_URL
-        _browseMediaUiState.update {
-            it.copy(
-                isLoading = true,
-                hasLoadedFirstPaint = false,
-                errorMessage = null,
-            )
-        }
-        val session = _browseMediaSession.value ?: createOrActivateBrowseMediaSession()
-        if (session == null) {
-            _events.tryEmit(
-                BrowserUiEvent.ShowMessage(appContext.getString(R.string.media_browse_open_failed)),
-            )
-        } else {
-            runCatching { session.loadUrl(targetUrl) }
-        }
-    }
-
-    private fun handleBrowseUrlIntercept(url: String): Boolean {
-        if (!UrlUtils.isYouTubeWatchOrShortsUrl(url)) return false
-        val now = System.currentTimeMillis()
-        if (url == lastInterceptedBrowseUrl && now - lastInterceptedBrowseAtMs < 1500L) {
-            return true
-        }
-        lastInterceptedBrowseUrl = url
-        lastInterceptedBrowseAtMs = now
-        com.example.media.MediaEventLog.record("BROWSE", "intercepted watch/shorts navigation")
-
-        val browse = _browseMediaSession.value
-        if (browse != null) {
-            runCatching { browse.pauseMedia() }
-            runCatching { browse.stop() }
-            if (browse.canGoBack) {
-                runCatching { browse.goBack() }
-            } else {
-                runCatching { browse.loadUrl(com.example.ui.components.MediaBrowseUiState.YOUTUBE_BROWSE_HOME_URL) }
-            }
-        }
-
-        val mediaId = uiState.value.mediaTabId ?: return true
-        val mediaTab = findTabById(mediaId) ?: return true
-        val loaded = runCatching {
-            val mediaSession = getOrCreateSession(mediaTab)
-            mediaSession.setKeepAwakeForBackgroundMedia(true)
-            mediaSession.setCompactVideoMode(true)
-            mediaSession.loadUrl(url)
-            mediaSession.playMedia()
-        }.isSuccess
-
-        if (!loaded) {
-            com.example.media.MediaEventLog.record("BROWSE", "switch video failed tab=$mediaId")
-            _events.tryEmit(
-                BrowserUiEvent.ShowMessage(appContext.getString(R.string.media_browse_switch_failed)),
-            )
-        } else {
-            com.example.media.MediaEventLog.record("BROWSE", "switch video requested tab=$mediaId")
-            mediaController.play(caller = "browse_select")
-        }
-        setMediaBrowseMode(false)
-        return true
-    }
-
-    private fun closeBrowseMediaSession() {
-        _isMediaBrowseMode.value = false
-        lastInterceptedBrowseUrl = ""
-        lastInterceptedBrowseAtMs = 0L
-        _browseMediaSession.value?.let { session ->
-            runCatching { session.stop() }
-            runCatching { session.close() }
-        }
-        _browseMediaSession.value = null
-        _browseMediaUiState.value = com.example.ui.components.MediaBrowseUiState()
-        com.example.media.MediaEventLog.record("BROWSE", "closed and released browse session")
+    /** Leaves the hidden media tab view and returns viewport to the previous active tab. */
+    fun closeMediaTabView() {
+        if (!_isViewingMediaTab.value) return
+        _isViewingMediaTab.value = false
+        com.example.media.MediaEventLog.record("VIEW", "closeMediaTabView")
     }
 
     fun moveTabToMediaPlayer(tabId: Long, preCapturedSnapshot: Bitmap? = null) {
@@ -1553,20 +1335,19 @@ class BrowserViewModel(application: Application) :
                     com.example.media.MediaEventLog.record("MOVE", "abort: tab not found tabId=$tabId")
                     return@launch
                 }
-                val isYouTube = UrlUtils.isYouTubeUrl(targetTab.url)
+                val isMovable = MediaTabManager.isMovableWebUrl(targetTab.url)
                 com.example.media.MediaEventLog.record(
                     "MOVE",
-                    "start tab=$tabId active=$currentActiveId curMedia=$currentMediaId isYt=$isYouTube tabs=${currentTabs.size}",
+                    "start tab=$tabId active=$currentActiveId curMedia=$currentMediaId movable=$isMovable tabs=${currentTabs.size}",
                 )
-                if (!isYouTube) {
+                if (!isMovable) {
                     _events.tryEmit(
-                        BrowserUiEvent.ShowMessage(appContext.getString(R.string.media_drag_hint_youtube_only)),
+                        BrowserUiEvent.ShowMessage(appContext.getString(R.string.media_drag_hint_web_only)),
                     )
                     return@launch
                 }
                 if (currentMediaId == tabId) {
-                    _isMediaBrowseMode.value = false
-                    sessions[tabId]?.setCompactVideoMode(true)
+                    _isViewingMediaTab.value = false
                     com.example.media.MediaEventLog.record("MOVE", "already in player tab=$tabId")
                     return@launch
                 }
@@ -1604,26 +1385,19 @@ class BrowserViewModel(application: Application) :
                 // If replacing an existing media tab, return the previous one paused without deleting it.
                 moveResult.replacedPreviousMediaTabId?.let { prevId ->
                     sessions[prevId]?.pauseMedia()
-                    sessions[prevId]?.setCompactVideoMode(false)
                     sessions[prevId]?.setKeepAwakeForBackgroundMedia(false)
                 }
 
-                // Detach dragged tab from main viewport BEFORE player view attaches the same GeckoSession
-                // so a single GeckoSession is never simultaneously bound to two GeckoViews.
-                if (currentActiveId == tabId) {
-                    sessions[tabId]?.detachFromView()
-                }
+                // Keep the exact GeckoSession alive without reload or interrupting sound.
+                val targetSession = getOrCreateSession(targetTab)
+                targetSession.setKeepAwakeForBackgroundMedia(true)
 
                 repository.saveTabWorkspace(moveResult.updatedWorkspace)
                 repository.setActiveTabId(moveResult.nextActiveTabId)
                 repository.setMediaTabId(moveResult.activeMediaTabId)
                 activeSheetFlow.value = BrowserSheet.NONE
-                _isMediaBrowseMode.value = false
+                _isViewingMediaTab.value = false
 
-                // Keep exact GeckoSession alive without reload and enable background keep-alive.
-                val targetSession = getOrCreateSession(targetTab)
-                targetSession.setKeepAwakeForBackgroundMedia(true)
-                targetSession.setCompactVideoMode(true)
                 mediaController.attachDedicatedMediaTab(
                     tabId = targetTab.id,
                     title = targetTab.title,
@@ -1641,7 +1415,7 @@ class BrowserViewModel(application: Application) :
                     "FAIL tab=$tabId err=${err.javaClass.simpleName}: ${err.message.orEmpty().take(100)}",
                 )
                 _events.tryEmit(
-                    BrowserUiEvent.ShowMessage(appContext.getString(R.string.media_browse_switch_failed)),
+                    BrowserUiEvent.ShowMessage(appContext.getString(R.string.media_move_failed)),
                 )
             }
         }
@@ -1666,9 +1440,8 @@ class BrowserViewModel(application: Application) :
                 val currentGroups = repository.getTabGroupsOnce()
                 val currentActiveId = uiState.value.activeTabId
 
-                closeBrowseMediaSession()
+                _isViewingMediaTab.value = false
                 sessions[mediaId]?.let { session ->
-                    session.setCompactVideoMode(false)
                     if (pausePlayback) {
                         session.pauseMedia()
                         session.setKeepAwakeForBackgroundMedia(false)
@@ -1871,12 +1644,12 @@ class BrowserViewModel(application: Application) :
     }
 
     fun toggleDesktopMode() {
-        val active = uiState.value.activeTab ?: return
-        val newMode = !active.isDesktopMode
+        val target = currentDisplayedTab() ?: return
+        val newMode = !target.isDesktopMode
         viewModelScope.launch {
-            repository.updateTabDesktopMode(active.id, newMode)
-            val session = sessions[active.id]
-            val runtime = runtimes[active.id]
+            repository.updateTabDesktopMode(target.id, newMode)
+            val session = sessions[target.id]
+            val runtime = runtimes[target.id]
             if (session != null && runtime != null) {
                 session.applySettings(
                     BrowserEngineSettings(
@@ -1888,9 +1661,9 @@ class BrowserViewModel(application: Application) :
                         allowBackgroundMedia = mediaController.state.value.backgroundPlaybackEnabled,
                     ),
                 )
-                if (!UrlUtils.isHomeUrl(active.url)) {
+                if (!UrlUtils.isHomeUrl(target.url)) {
                     runtime.markExplicitNavigation()
-                    session.loadUrl(active.url)
+                    session.loadUrl(target.url)
                 }
             }
             val msgRes = if (newMode) R.string.desktop_mode_on else R.string.desktop_mode_off
@@ -1899,7 +1672,7 @@ class BrowserViewModel(application: Application) :
     }
 
     fun toggleBookmarkForCurrentPage() {
-        val active = uiState.value.activeTab ?: return
+        val active = currentDisplayedTab() ?: return
         if (!UrlUtils.isHttpOrHttps(active.url)) return
         viewModelScope.launch {
             when (val result = repository.toggleBookmarkWithResult(active.url, active.title)) {
@@ -2253,7 +2026,7 @@ class BrowserViewModel(application: Application) :
 
     private fun probeMediaInTab(tabId: Long) {
         // GeckoView reports active media state natively via MediaSession.Delegate callbacks.
-        if (sessions[tabId] == null && uiState.value.tabs.none { it.id == tabId }) {
+        if (sessions[tabId] == null && findTabById(tabId) == null) {
             mediaProbeMisses.remove(tabId)
             mediaController.onMediaUnavailable(tabId)
         }
@@ -2913,7 +2686,10 @@ class BrowserViewModel(application: Application) :
     }
 
     fun persistAllSessionStates() {
-        val tabs = uiState.value.tabs
+        val tabs = buildList {
+            addAll(uiState.value.tabs)
+            uiState.value.mediaTab?.let { add(it) }
+        }
         val media = mediaController.state.value
         val keepPlayingMediaTabId = media.sourceTabId.takeIf {
             media.isPlaying && media.backgroundPlaybackEnabled
@@ -2952,7 +2728,7 @@ class BrowserViewModel(application: Application) :
             )
         }
         viewModelScope.launch {
-            val tab = uiState.value.tabs.firstOrNull { it.id == tabId } ?: return@launch
+            val tab = findTabById(tabId) ?: return@launch
             if (url.isNotEmpty() && url != "about:blank" && tab.url != url) {
                 repository.upsertTab(
                     tab.copy(
@@ -2960,6 +2736,9 @@ class BrowserViewModel(application: Application) :
                         lastAccessedAt = System.currentTimeMillis(),
                     ),
                 )
+                if (tabId == uiState.value.mediaTabId) {
+                    mediaController.syncDedicatedTabNavigation(tabId, url, tab.title)
+                }
             }
         }
     }
@@ -3020,6 +2799,9 @@ class BrowserViewModel(application: Application) :
             val tab = findTabById(tabId) ?: return@launch
             if (!UrlUtils.isHomeUrl(tab.url) && tab.title != title) {
                 repository.upsertTab(tab.copy(title = title))
+                if (tabId == uiState.value.mediaTabId) {
+                    mediaController.syncDedicatedTabNavigation(tabId, tab.url, title)
+                }
             }
         }
     }
@@ -3129,8 +2911,8 @@ class BrowserViewModel(application: Application) :
 
     override fun onOpenNewTabRequested(sourceTabId: Long, url: String, selectTab: Boolean): BrowserEngineSession? {
         if (UrlUtils.isHttpOrHttps(url)) {
-            if (sourceTabId == uiState.value.mediaTabId && _isMediaBrowseMode.value) {
-                setMediaBrowseMode(false)
+            if (sourceTabId == uiState.value.mediaTabId && _isViewingMediaTab.value) {
+                _isViewingMediaTab.value = false
             }
             if (selectTab) openNewTab(url) else openUrlInBackgroundNewTab(url)
         }
@@ -3176,22 +2958,16 @@ class BrowserViewModel(application: Application) :
     override fun onMediaActivated(tabId: Long, pageUrl: String, pageTitle: String) {
         val activeMediaId = uiState.value.mediaTabId
         com.example.media.MediaEventLog.record("DELEGATE", "onMediaActivated tab=$tabId activeMedia=$activeMediaId")
-        if (activeMediaId != null && tabId != activeMediaId) return
-        if (mediaController.state.value.autoDetectEnabled) {
-            mediaController.onNativeMediaMetadata(tabId, pageTitle, pageUrl, pageTitle)
-        }
+        mediaController.onNativeMediaActivated(tabId, pageUrl, pageTitle)
     }
 
     override fun onMediaDeactivated(tabId: Long) {
         val activeMediaId = uiState.value.mediaTabId
         com.example.media.MediaEventLog.record("DELEGATE", "onMediaDeactivated tab=$tabId activeMedia=$activeMediaId")
-        if (activeMediaId != null && tabId != activeMediaId) return
         mediaController.onNativeMediaDeactivated(tabId)
     }
 
     override fun onMediaMetadata(tabId: Long, metadata: EngineMediaMetadata) {
-        val activeMediaId = uiState.value.mediaTabId
-        if (activeMediaId != null && tabId != activeMediaId) return
         val tab = findTabById(tabId)
         val pageUrl = sessions[tabId]?.currentUrl?.ifBlank { tab?.url.orEmpty() }.orEmpty()
         mediaController.onNativeMediaMetadata(
@@ -3207,21 +2983,18 @@ class BrowserViewModel(application: Application) :
     override fun onMediaPlay(tabId: Long) {
         val activeMediaId = uiState.value.mediaTabId
         com.example.media.MediaEventLog.record("DELEGATE", "onMediaPlay tab=$tabId activeMedia=$activeMediaId")
-        if (activeMediaId != null && tabId != activeMediaId) return
         mediaController.onNativeMediaPlay(tabId)
     }
 
     override fun onMediaPause(tabId: Long) {
         val activeMediaId = uiState.value.mediaTabId
         com.example.media.MediaEventLog.record("DELEGATE", "onMediaPause tab=$tabId activeMedia=$activeMediaId")
-        if (activeMediaId != null && tabId != activeMediaId) return
         mediaController.onNativeMediaPause(tabId)
     }
 
     override fun onMediaStop(tabId: Long) {
         val activeMediaId = uiState.value.mediaTabId
         com.example.media.MediaEventLog.record("DELEGATE", "onMediaStop tab=$tabId activeMedia=$activeMediaId")
-        if (activeMediaId != null && tabId != activeMediaId) return
         mediaController.onNativeMediaStop(tabId)
     }
 
@@ -4656,14 +4429,9 @@ class BrowserViewModel(application: Application) :
         quickMoveFailedCoordinator.cleanupTemp()
         seriesMoveCasCoordinator.cleanupTemp()
         libraryCoordinator.cleanupReaderTemp()
-        closeBrowseMediaSession()
         sessions.values.forEach { it.close() }
         sessions.clear()
         runtimes.clear()
-    }
-
-    companion object {
-        private const val MEDIA_BROWSE_SESSION_ID = -9001L
     }
 
     private fun resolveHomeDestination(homepageUrl: String): String =

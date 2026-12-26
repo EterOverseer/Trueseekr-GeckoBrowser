@@ -1093,24 +1093,32 @@
     <string name="excluder_manga_quick_access_cd">Excluder Manga</string>
     <string name="action_save">Save</string>
 
-    <!-- YouTube Tab in Media Player -->
+    <!-- Hidden Tab Media Player -->
     <string name="media_drag_hint_default">ลากมาที่ปุ่มเพลง</string>
-    <string name="media_drag_hint_ready">ปล่อยเพื่อเล่นใน Player</string>
-    <string name="media_drag_hint_youtube_only">Media Player รับเฉพาะแท็บ YouTube</string>
+    <string name="media_drag_hint_ready">ปล่อยเพื่อย้ายเข้า Media</string>
+    <string name="media_drag_hint_web_only">ย้ายได้เฉพาะหน้าเว็บ (ไม่รับหน้าเริ่มต้นหรือแท็บว่าง)</string>
     <string name="media_tab_action_play_in_player">เล่นใน Media Player</string>
-    <string name="media_tab_source_subtitle">%1$s · แท็บของ Media Player</string>
-    <string name="media_tab_browse_done">เสร็จ</string>
-    <string name="media_tab_browse_cd">เรียกดูหน้า YouTube</string>
+    <string name="media_tab_source_subtitle">%1$s · ใน Media</string>
+    <string name="media_tab_browse_cd">ดูแท็บในหน้าเว็บ</string>
     <string name="media_tab_return_cd">ส่งกลับเป็นแท็บปกติ</string>
-    <string name="media_tab_drop_target_cd">วางแท็บ YouTube เพื่อเล่นใน Media Player</string>
+    <string name="media_tab_drop_target_cd">วางแท็บเพื่อเล่นใน Media Player</string>
     <string name="media_tab_sheet_drop_zone">วางที่นี่เพื่อเล่นใน Media Player</string>
-    <string name="media_browse_back_to_media">← โหมด Media</string>
-    <string name="media_browse_title_youtube">YouTube</string>
-    <string name="media_browse_loading">กำลังโหลด YouTube…</string>
-    <string name="media_browse_error_title">ไม่สามารถโหลด YouTube ได้</string>
-    <string name="media_browse_retry">ลองใหม่</string>
-    <string name="media_browse_switch_failed">ไม่สามารถเปิดวิดีโอที่เลือกได้ กำลังเล่นรายการเดิมต่อ</string>
-    <string name="media_browse_open_failed">ไม่สามารถเปิดหน้าเรียกดู YouTube ได้</string>
+    <string name="media_move_failed">ไม่สามารถย้ายแท็บเข้า Media Player ได้</string>
+    <string name="media_view_banner_label">แท็บใน Media</string>
+    <string name="media_view_banner_button">โหมด Media</string>
+    <string name="media_view_no_playable_media">หน้านี้ยังไม่มีสื่อให้เล่น เปิดแท็บให้แล้ว</string>
+    <string name="media_state_playing">กำลังเล่น</string>
+    <string name="media_state_paused">หยุดชั่วคราว</string>
+    <string name="media_state_loading">กำลังโหลด…</string>
+    <string name="media_sound_source_chip_cd">เลือกแหล่งเสียง</string>
+    <string name="media_sound_sources_title">แหล่งเสียง</string>
+    <string name="media_sound_sources_back_cd">กลับไปที่ตัวเล่น</string>
+    <string name="media_sound_sources_empty">ยังไม่มีแท็บที่กำลังเล่นเสียง</string>
+    <string name="media_sound_source_in_media">ใน Media</string>
+    <string name="media_sound_source_top_tab">แท็บบน</string>
+    <string name="media_sound_source_mute">ปิดเสียง</string>
+    <string name="media_sound_source_unmute">เปิดเสียง</string>
+    <string name="media_sound_source_stop">หยุด</string>
 
     <!-- Crash Recorder -->
     <string name="crash_dialog_title">แอปปิดตัวครั้งก่อน</string>
